@@ -1,0 +1,1 @@
+import fs from 'node:fs';let s=fs.readFileSync('web/manage.mjs','utf8');const old=".join('')).join('')+'<div class=\"note-box\">更换";if(!s.includes(old))throw Error('Missing template fix');s=s.replace(old,".join('')}"+String.fromCharCode(96)+").join('')+'<div class=\"note-box\">更换");fs.writeFileSync('web/manage.mjs',s);

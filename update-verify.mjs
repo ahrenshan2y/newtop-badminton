@@ -1,0 +1,1 @@
+import fs from 'node:fs';let s=fs.readFileSync('verify.mjs','utf8');s=s.replaceAll('b.extras[0]','b.losers.matches[0]').replaceAll('s.extras[0]','s.losers.matches[0]').replaceAll('d.seasons[1].extras[0]','d.seasons[1].losers.matches[0]');fs.writeFileSync('verify.mjs',s);

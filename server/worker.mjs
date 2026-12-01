@@ -26,7 +26,7 @@ async function api(req,env){const path=new URL(req.url).pathname;if(!env.DB)retu
  }
  if(path==='/api/state'&&req.method==='GET'){
   const row=await loadState(env),etag='"'+row.revision+'"';if(req.headers.get('If-None-Match')===etag)return new Response(null,{status:304,headers:{ETag:etag,'Cache-Control':'no-store'}});
-  return reply({revision:row.revision,state:JSON.parse(row.data),updatedAt:row.updated_at,updatedBy:row.changed_by},200,{ETag:etag});
+  return reply({revision:row.revision,state:validateImport(JSON.parse(row.data)),updatedAt:row.updated_at,updatedBy:row.changed_by},200,{ETag:etag});
  }
  if(path==='/api/state'&&req.method==='PUT'){
   const editor=await session(req,env);if(!editor)return reply({error:'请先输入编辑口令，开启协作编辑。'},401);
