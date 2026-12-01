@@ -55,19 +55,29 @@ export function initialState(){
  s1.archived=true;s1.notes='S1 原图：云南冠军；未标注比分。底部有额外连线与涂改，未计入主赛结果。';
  const s2=makeSeason('S2',['猩猩','海报','福报','GXC','怒布','可拉','梨阿','麦生']);
  [1,3,5,6].forEach((t,i)=>setResult(s2,s2.matches[i],s2.teams[t].id,[],'source'));
- s2.notes='已确认：梨阿尚未夺冠；复活赛猩猩战胜怒布。复活赛后续对阵尚未提供，单独记录，不自动接入主赛。原图未标注局分，补录后才计入个人积分。';
+ s2.notes='已确认：梨阿尚未夺冠；复活赛猩猩战胜怒布。复活赛后续对阵尚未提供，单独记录，不自动接入主赛。原图未标注局分，按已确认胜出场次计入个人积分。';
  s2.extras=[{id:'S2-revival-1',round:-1,index:0,a:s2.teams[0].id,b:s2.teams[4].id,winner:s2.teams[0].id,sets:[],status:'done',method:'source',court:'',time:''}];
  const players=[];for(const s of [s1,s2])for(const t of s.teams){let p=players.find(p=>p.name===t.name);if(!p){p={id:`p-${players.length}`,name:t.name,avatar:'',bio:'',location:'',discipline:'',hand:'',aliases:{},confirmed:false};players.push(p);}p.aliases[s.id]=t.id;}
- s2.notes='已确认：梨阿尚未夺冠；败者组首场猩猩战胜怒布。所有首轮负者均进入败者组，后续对阵可手动调整，胜者可接入主赛指定位置。原图未标注局分，补录后才计入个人积分。';
+ s2.notes='已确认：梨阿尚未夺冠；败者组首场猩猩战胜怒布。所有首轮负者均进入败者组，后续对阵可手动调整，胜者可接入主赛指定位置。原图未标注局分，按已确认胜出场次计入个人积分。';
  [s1,s2].forEach(ensureLosers);
  return {version:1,schemaVersion:3,seasons:[s1,s2],players,active:'S2',logs:[{at:new Date().toISOString(),text:'导入 S1、S2 原图中的队伍及已确认晋级关系；确认 S2 复活赛猩猩胜出'}]};
 }
 export function validGame(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&Math.min(x,y)>=0&&Math.max(x,y)===GAME_POINTS&&Math.min(x,y)<GAME_POINTS;}
-export function rankings(seasons){const accounts=new Map();for(const s of seasons){for(const t of s.teams){const names=t.members?.trim()?t.members.split(/[/、,，\n]/).map(n=>n.trim()).filter(Boolean):[t.name];for(const name of new Set(names)){if(!accounts.has(name))accounts.set(name,{name,points:0,games:0,wins:0,teams:new Set()});accounts.get(name).teams.add(t.name);}}
- for(const m of [...s.matches,...(s.extras||[])]){if(m.method==='bye')continue;const p=participants(s,m);for(const pair of m.sets){if(!validGame(...pair))continue;for(let side=0;side<2;side++){const t=team(s,p[side]);if(!t)continue;const names=t.members?.trim()?t.members.split(/[/、,，\n]/).map(n=>n.trim()).filter(Boolean):[t.name];for(const name of new Set(names)){const ac=accounts.get(name);ac.games++;if((pair[0]>pair[1]?0:1)===side){ac.points++;ac.wins++;}}}}}}
- return [...accounts.values()].sort((a,b)=>b.points-a.points||a.name.localeCompare(b.name,'zh'));
+export function playerRankings(state,seasons=state.seasons){
+ return state.players.map(p=>{
+  let games=0,matchWins=0;
+  for(const s of seasons){const tid=p.aliases[s.id];if(!tid)continue;
+   for(const m of allSeasonMatches(s)){
+    if(m.method==='bye')continue;
+    if(!participants(s,m).includes(tid))continue;
+    if(m.status==='done'&&m.winner===tid)matchWins++;
+    games+=m.sets.filter(pair=>validGame(...pair)).length;
+   }
+  }
+  return {...p,points:matchWins,games,matchWins};
+ }).filter(p=>seasons===state.seasons||seasons.some(s=>p.aliases[s.id]))
+ .sort((a,b)=>b.points-a.points||a.name.localeCompare(b.name,'zh'));
 }
-export function playerRankings(state,seasons=state.seasons){return state.players.map(p=>{let points=0,games=0,matchWins=0;for(const s of seasons){const tid=p.aliases[s.id];if(!tid)continue;for(const m of allSeasonMatches(s)){if(m.method==='bye')continue;const ids=participants(s,m),side=ids.indexOf(tid);if(side<0)continue;if(m.winner===tid)matchWins++;for(const pair of m.sets){if(validGame(...pair)){games++;if((pair[0]>pair[1]?0:1)===side)points++;}}}}return {...p,points,games,matchWins};}).filter(p=>seasons===state.seasons||seasons.some(s=>p.aliases[s.id])).sort((a,b)=>b.points-a.points||b.matchWins-a.matchWins||a.name.localeCompare(b.name,'zh'));}
 export function confirmedRankings(state,seasons=state.seasons){return playerRankings(state,seasons).filter(p=>p.confirmed&&seasons.some(s=>p.aliases[s.id]));}
 export function validateImport(d){
  const isId=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);

@@ -1,0 +1,9 @@
+import fs from 'node:fs';let s=fs.readFileSync('verify.mjs','utf8');
+s=s.replace('playerRankings(d).reduce((n,p)=>n+p.points,0),0','playerRankings(d).reduce((n,p)=>n+p.points,0),12');
+s=s.replace('每胜一局+1，败方胜局也计分，刷新无重复','整场胜出+1，失败不扣分，刷新无重复');
+s=s.replace("find(p=>p.name==='海报').points,4","find(p=>p.name==='海报').points,3");
+s=s.replace("find(p=>p.name==='猩猩').points,2","find(p=>p.name==='猩猩').points,1");
+s=s.replace("find(x=>x.id===p.id).points,4","find(x=>x.id===p.id).points,2").replace("playerRankings(d,[s2]).find(x=>x.id===p.id).points,2","playerRankings(d,[s2]).find(x=>x.id===p.id).points,1");
+const start=s.indexOf("test('进行中完整胜局先计分，撤销后归零'"),end=s.indexOf("\ntest('备份导入",start);if(start<0||end<0)throw Error('Missing live score test');s=s.slice(0,start)+"test('进行中局分不追加积分，撤销后保留已有胜出积分',()=>{const d=initialState(),s=d.seasons[1],m=s.matches[4];const original=playerRankings(d).find(p=>p.name==='海报').points;assert.equal(original,1);setResult(s,m,null,[[7,4],[3,4]],'score','live');assert.equal(playerRankings(d).find(p=>p.name==='海报').points,original);validateImport(d);setResult(s,m,null,[],'','pending');assert.equal(playerRankings(d).find(p=>p.name==='海报').points,original);});"+s.slice(end);fs.writeFileSync('verify.mjs',s);
+s=fs.readFileSync('verify-schedule.mjs','utf8').replace("find(p=>p.name==='猩猩').points,4","find(p=>p.name==='猩猩').points,3").replace("find(p=>p.name==='猩猩').points,0","find(p=>p.name==='猩猩').points,1");s=s.replace('confirmedRankings(d)[0].points,2','confirmedRankings(d)[0].points,1').replace('confirmedRankings(d)[0].points,4','confirmedRankings(d)[0].points,2').replace('confirmedRankings(d,[s2])[0].points,2','confirmedRankings(d,[s2])[0].points,1');fs.writeFileSync('verify-schedule.mjs',s);
+const pkg=JSON.parse(fs.readFileSync('package.json','utf8'));pkg.scripts.test+=' && node verify-points.mjs';fs.writeFileSync('package.json',JSON.stringify(pkg)+'\n');
