@@ -60,25 +60,33 @@ export function initialState(){
  const players=[];for(const s of [s1,s2])for(const t of s.teams){let p=players.find(p=>p.name===t.name);if(!p){p={id:`p-${players.length}`,name:t.name,avatar:'',bio:'',location:'',discipline:'',hand:'',aliases:{},confirmed:false};players.push(p);}p.aliases[s.id]=t.id;}
  s2.notes='已确认：梨阿尚未夺冠；败者组首场猩猩战胜怒布。所有首轮负者均进入败者组，后续对阵可手动调整，胜者可接入主赛指定位置。原图未标注局分，按已确认胜出场次计入个人积分。';
  [s1,s2].forEach(ensureLosers);
- return {version:1,schemaVersion:3,seasons:[s1,s2],players,active:'S2',logs:[{at:new Date().toISOString(),text:'导入 S1、S2 原图中的队伍及已确认晋级关系；确认 S2 复活赛猩猩胜出'}]};
+ return {version:1,schemaVersion:4,seasons:[s1,s2],players,challenges:[],active:'S2',logs:[{at:new Date().toISOString(),text:'导入 S1、S2 原图中的队伍及已确认晋级关系；确认 S2 复活赛猩猩胜出'}]};
 }
 export function validGame(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&Math.min(x,y)>=0&&Math.max(x,y)===GAME_POINTS&&Math.min(x,y)<GAME_POINTS;}
+export function setChallengeResult(state,challenge,winner,sets=[],method='manual'){
+ const ids=[challenge.a,challenge.b];if(ids[0]===ids[1]||ids.some(id=>!state.players.some(p=>p.id===id)))throw Error('请选择两名不同的选手。');
+ if(winner&&!ids.includes(winner))throw Error('胜者必须是本场挑战赛的参赛选手。');
+ if(winner&&method==='score'&&ids[validateScores(sets,3).side]!==winner)throw Error('指定胜者与挑战赛比分不一致。');
+ Object.assign(challenge,{winner:winner||null,sets:winner&&method==='score'?sets:[],method:winner?method:'',status:winner?'done':'pending'});
+}
 export function playerRankings(state,seasons=state.seasons){
  return state.players.map(p=>{
-  let games=0,matchWins=0;
+  let games=0,tournamentWins=0,challengeWins=0;
   for(const s of seasons){const tid=p.aliases[s.id];if(!tid)continue;
    for(const m of allSeasonMatches(s)){
     if(m.method==='bye')continue;
     if(!participants(s,m).includes(tid))continue;
-    if(m.status==='done'&&m.winner===tid)matchWins++;
+    if(m.status==='done'&&m.winner===tid)tournamentWins++;
     games+=m.sets.filter(pair=>validGame(...pair)).length;
    }
   }
-  return {...p,points:matchWins,games,matchWins};
+  if(seasons===state.seasons)for(const c of state.challenges||[]){if(c.a!==p.id&&c.b!==p.id)continue;if(c.status==='done'&&c.winner===p.id)challengeWins++;games+=c.sets.filter(pair=>validGame(...pair)).length;}
+  const matchWins=tournamentWins+challengeWins;return {...p,points:matchWins,games,matchWins,tournamentWins,challengeWins};
  }).filter(p=>seasons===state.seasons||seasons.some(s=>p.aliases[s.id]))
  .sort((a,b)=>b.points-a.points||a.name.localeCompare(b.name,'zh'));
 }
-export function confirmedRankings(state,seasons=state.seasons){return playerRankings(state,seasons).filter(p=>p.confirmed&&seasons.some(s=>p.aliases[s.id]));}
+export function confirmedRankings(state,seasons=state.seasons){return playerRankings(state,seasons).filter(p=>p.confirmed&&(seasons.some(s=>p.aliases[s.id])||seasons===state.seasons&&(state.challenges||[]).some(c=>c.a===p.id||c.b===p.id)));}
+export function challengeRankings(state){return state.players.filter(p=>p.confirmed&&(state.challenges||[]).some(c=>c.a===p.id||c.b===p.id)).map(p=>{const matches=(state.challenges||[]).filter(c=>c.a===p.id||c.b===p.id),wins=matches.filter(c=>c.status==='done'&&c.winner===p.id).length;return {...p,points:wins,matchWins:wins,challengeWins:wins,tournamentWins:0,games:matches.reduce((n,c)=>n+c.sets.filter(pair=>validGame(...pair)).length,0)};}).sort((a,b)=>b.points-a.points||a.name.localeCompare(b.name,'zh'));}
 export function validateImport(d){
  const isId=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);
  const isText=(x,max)=>typeof x==='string'&&x.length<=max;
@@ -114,5 +122,14 @@ export function validateImport(d){
  }
  if(!Array.isArray(d.players)||d.players.length>1000)throw Error('备份缺少有效的选手档案。');const pids=new Set();
  for(const p of d.players){if(!p||!isId(p.id)||pids.has(p.id)||!isText(p.name,60)||!p.name.trim()||!p.aliases||typeof p.aliases!=='object'||Array.isArray(p.aliases))throw Error('选手档案无效。');pids.add(p.id);for(const [sid,tid]of Object.entries(p.aliases)){const s=d.seasons.find(s=>s.id===sid);if(!s||!team(s,tid))throw Error('选手绑定了不存在的战队。');}if(p.avatar&&(!isText(p.avatar,500000)||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p.avatar)))throw Error('头像资料无效。');for(const key of ['bio','location','discipline','hand'])p[key]=isText(p[key],key==='bio'?2000:100)?p[key]:'';p.confirmed=!!p.confirmed;}
- if(!seasonIds.has(d.active))d.active=d.seasons[0].id;d.schemaVersion=3;d.logs=Array.isArray(d.logs)?d.logs.filter(l=>l&&isText(l.text,1000)&&typeof l.at==='string'&&!Number.isNaN(Date.parse(l.at))).slice(0,200):[];return d;
+ d.challenges??=[];if(!Array.isArray(d.challenges)||d.challenges.length>2000)throw Error('个人挑战赛记录无效或过多。');const cids=new Set();
+ for(const c of d.challenges){
+  if(!c||!isId(c.id)||cids.has(c.id)||globalMatches.has(c.id)||!pids.has(c.a)||!pids.has(c.b)||c.a===c.b||!['pending','done'].includes(c.status)||!Array.isArray(c.sets)||c.sets.length>3||!['','manual','score'].includes(c.method)||!isText(c.title,80))throw Error('个人挑战赛资料无效。');cids.add(c.id);
+  if(c.sets.some(pair=>!Array.isArray(pair)||pair.length!==2||pair.some(x=>!Number.isInteger(x)||x<0||x>GAME_POINTS)))throw Error('个人挑战赛局分无效。');
+  if(c.status==='pending'&&(c.winner||c.sets.length||c.method)||c.status==='done'&&![c.a,c.b].includes(c.winner))throw Error('挑战赛状态与胜者不一致。');
+  if(c.status==='done'&&c.method==='score'){const result=validateScores(c.sets,3);if([c.a,c.b][result.side]!==c.winner)throw Error('挑战赛比分与胜者不一致。');}
+  if(c.status==='done'&&(!c.method||c.method==='manual'&&c.sets.length))throw Error('挑战赛赛果类型无效。');
+  for(const key of ['court','time','createdAt','updatedAt'])c[key]=isText(c[key],100)?c[key]:'';c.notes=isText(c.notes,2000)?c.notes:'';
+ }
+ if(!seasonIds.has(d.active))d.active=d.seasons[0].id;d.schemaVersion=4;d.logs=Array.isArray(d.logs)?d.logs.filter(l=>l&&isText(l.text,1000)&&typeof l.at==='string'&&!Number.isNaN(Date.parse(l.at))).slice(0,200):[];return d;
 }

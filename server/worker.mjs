@@ -32,8 +32,9 @@ async function api(req,env){const path=new URL(req.url).pathname;if(!env.DB)retu
   const editor=await session(req,env);if(!editor)return reply({error:'请先输入编辑口令，开启协作编辑。'},401);
   if(Number(req.headers.get('Content-Length')||0)>MAX_BYTES)return reply({error:'赛事数据过大，请压缩头像或导出备份。'},413);
   const raw=await req.text();if(encoder.encode(raw).length>MAX_BYTES)return reply({error:'赛事数据超过 1.5 MB，请减少头像大小。'},413);let payload;
-  try{payload=JSON.parse(raw);if(!Number.isSafeInteger(payload.revision)||payload.revision<0)throw Error('数据版本无效。');validateImport(payload.state);}catch(e){return reply({error:e.message||'赛事数据无效。'},400);}
+  let clientSchema;try{payload=JSON.parse(raw);clientSchema=payload.state?.schemaVersion||1;if(!Number.isSafeInteger(payload.revision)||payload.revision<0)throw Error('数据版本无效。');validateImport(payload.state);}catch(e){return reply({error:e.message||'赛事数据无效。'},400);}
   const old=await loadState(env);if(old.revision!==payload.revision)return reply({error:'另一位编辑已更新赛事，请加载最新数据后重试。',revision:old.revision,state:JSON.parse(old.data),updatedBy:old.changed_by},409);
+  if(clientSchema<4&&JSON.parse(old.data).challenges?.length)return reply({error:'网站已加入个人挑战赛，请刷新页面后再编辑，避免覆盖新的挑战赛记录。',revision:old.revision,state:validateImport(JSON.parse(old.data)),updatedBy:old.changed_by},409);
   const now=new Date().toISOString();const next=await env.DB.prepare('UPDATE tournament_state SET revision = revision + 1, data = ?, updated_at = ?, changed_by = ? WHERE id = ? AND revision = ? RETURNING revision').bind(JSON.stringify(payload.state),now,editor.name,'main',payload.revision).first();
   if(!next){const latest=await loadState(env);return reply({error:'检测到同时编辑，请加载最新数据后重试。',revision:latest.revision,state:JSON.parse(latest.data),updatedBy:latest.changed_by},409);}
   await env.DB.prepare('INSERT OR IGNORE INTO tournament_history (revision, data, created_at, changed_by) VALUES (?, ?, ?, ?)').bind(old.revision,old.data,old.updated_at,old.changed_by).run();
