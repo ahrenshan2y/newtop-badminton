@@ -1,0 +1,1 @@
+import fs from 'node:fs';let s=fs.readFileSync('upgrade-shared.mjs','utf8');s=s.replace(String.fromCharCode(96)+'<div class="field">',"'<div class=\"field\">");s=s.replace('</p>'+String.fromCharCode(96)+',btn',"</p>',btn");fs.writeFileSync('upgrade-shared.mjs',s);

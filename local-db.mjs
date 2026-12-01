@@ -1,0 +1,2 @@
+import {DatabaseSync} from 'node:sqlite';import fs from 'node:fs';
+export function localDB(filename=':memory:') {const sqlite=new DatabaseSync(filename);sqlite.exec(fs.readFileSync('drizzle/0000_shared_tournament.sql','utf8').replace(/--> statement-breakpoint/g,''));return {sqlite,prepare(sql){return {bind(...values){return {async first(){return sqlite.prepare(sql).get(...values)||null;},async run(){return sqlite.prepare(sql).run(...values);}};}};}};}

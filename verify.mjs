@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {initialState,makeSeason,participants,setResult,validateScores,playerRankings,validateImport,validGame} from './dist/engine.mjs';
+import {initialState,makeSeason,participants,setResult,validateScores,playerRankings,validateImport,validGame} from './web/engine.mjs';
 let checks=0;const test=(name,fn)=>{fn();checks++;console.log('PASS '+name);};
 test('原图队伍与已确认赛果',()=>{const d=initialState(),[a,b]=d.seasons;assert.equal(a.teams.find(t=>t.id===a.matches.at(-1).winner).name,'云南');assert.equal(b.matches.at(-1).winner,null);assert.equal(b.teams.find(t=>t.id===b.extras[0].winner).name,'猩猩');assert.equal(d.players.length,16);assert.equal(playerRankings(d).reduce((n,p)=>n+p.points,0),0);assert.doesNotThrow(()=>validateImport(d));});
 test('局分规则和30分封顶',()=>{for(const p of [[21,0],[21,19],[22,20],[29,27],[30,28],[30,29]])assert.ok(validGame(...p));for(const p of [[21,20],[20,18],[22,19],[30,27],[31,29],[30,30]])assert.ok(!validGame(...p));assert.equal(validateScores([[21,18],[19,21],[30,29]]).side,0);assert.throws(()=>validateScores([[21,18],[21,19],[21,0]]));assert.throws(()=>validateScores([['',''],[21,18],[21,19]]));assert.throws(()=>validateScores([[21,18]]));});

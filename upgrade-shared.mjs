@@ -1,0 +1,36 @@
+import fs from 'node:fs';
+const appPath='web/app.mjs';let app=fs.readFileSync(appPath,'utf8');
+function replace(old,next){if(!app.includes(old))throw Error('Missing replacement '+old.slice(0,80));app=app.replace(old,next);}
+replace("from './engine.mjs';","from './engine.mjs';\nimport {cloud,cloudLogin,cloudLogout,cloudLoad,cloudSave} from './sync.mjs';");
+const start=app.indexOf('function commit('),end=app.indexOf('\nfunction btn(',start);if(start<0||end<0)throw Error('Commit not found');
+app=app.slice(0,start)+`let recoveryDraft=null;
+function canEdit(){return cloud.ready&&!!cloud.token;}
+function keepLocal(d){try{localStorage.setItem(KEY,JSON.stringify(d));}catch{}}
+function adoptRemote(data){if(!data)return;const active=state.active;state=validateImport(data.state);if(state.seasons.some(s=>s.id===active))state.active=active;history=[];keepLocal(state);}
+function refreshCloudStatus(){const status=$('#save-status');if(status)status.textContent=cloud.status;const button=$('#collaboration');if(button){button.textContent=cloud.token?'编辑中 · '+cloud.editor:'开启协作编辑';button.classList.toggle('editing',!!cloud.token);}const side=$('.storage-label');if(side)side.innerHTML=cloud.pending?'正在同步修改… <span>●</span>':cloud.ready?'共享数据 · 自动同步 <span>●</span>':'共享服务连接中 <span>○</span>';}
+function commit(text,fn){if(!canEdit()){collaborationModal();return false;}if(cloud.pending){toast('上一项修改正在同步，请稍候。');return false;}const before=structuredClone(state);try{fn();state.logs.unshift({at:new Date().toISOString(),text:cloud.editor+'：'+text});state.logs=state.logs.slice(0,200);validateImport(state);}catch(e){state=before;toast(e.message);return false;}const attempted=structuredClone(state);cloud.pending=true;cloud.status='正在同步修改…';render();cloudSave(attempted).then(()=>{history.push(before);if(history.length>15)history.shift();keepLocal(state);cloud.lastError='';render();toast('已同步：'+text);}).catch(async e=>{recoveryDraft=attempted;try{localStorage.setItem('newtop-recovery-draft',JSON.stringify(attempted));}catch{}state=before;if(e.status===409&&e.data?.state){cloud.revision=e.data.revision;adoptRemote(e.data);}cloud.lastError=e.status===409?'另一位编辑已先保存。您的修改未覆盖对方数据，可下载恢复草稿后重新录入。':'修改未同步：'+e.message+'。可下载恢复草稿，确认连接后重试。';cloud.status=e.status===401?'编辑登录已过期':'同步未完成';render();toast(cloud.lastError);});return true;}
+function collaborationModal(){if(!cloud.ready){toast('共享数据尚未连接，请检查网络后重试。');return;}if(cloud.token){confirmAction('退出协作编辑','退出后仍可查看赛事和积分，再次编辑需重新输入口令。',()=>{cloudLogout();render();});return;}modal('开启协作编辑','使用管理员分享的编辑口令，所有人看到同一份赛事数据','<div class="field"><label for="editor-name">编辑者姓名</label><input id="editor-name" maxlength="40" placeholder="用于记录谁修改了赛事" autocomplete="name"></div><div class="field"><label for="editor-password">共享编辑口令</label><input id="editor-password" type="password" autocomplete="current-password" placeholder="输入赛事管理员提供的口令"></div><p class="note-mini">浏览赛事无需登录。编辑登录在当前标签页内有效，8 小时后需要重新登录。</p>',btn('取消','close')+'<button class="button primary" id="login-editor">开始编辑</button>');$('#login-editor').onclick=async()=>{const name=$('#editor-name').value.trim(),password=$('#editor-password').value;if(!name||!password){error('请填写姓名和编辑口令。');return;}$('#login-editor').disabled=true;try{await cloudLogin(name,password);adoptRemote(await cloudLoad(true));$('#modal').close();render();toast('已开启协作编辑：'+cloud.editor);}catch(e){error(e.message);$('#login-editor').disabled=false;}};}
+`+app.slice(end);
+replace("function render(){const s=season();","function render(){const s=season();refreshCloudStatus();");
+replace("requestAnimationFrame(drawConnectors);}","if(cloud.lastError)$('#main').insertAdjacentHTML('afterbegin',`<div class=\"cloud-notice\" role=\"alert\">${escape(cloud.lastError)} ${recoveryDraft?btn('下载恢复草稿','recover','small'):''}</div>`);requestAnimationFrame(drawConnectors);}");
+replace("const ids=participants(s,m),ready=ids.every(Boolean),locked=s.archived;","const ids=participants(s,m),ready=ids.every(Boolean),locked=s.archived||!canEdit();");
+replace("function editPlayer(id){const p=","function editPlayer(id){if(!canEdit()){collaborationModal();return;}const p=");
+replace("function editTeams(){const s=season();","function editTeams(){if(!canEdit()){collaborationModal();return;}const s=season();");
+replace("function formatModal(){const s=season();","function formatModal(){if(!canEdit()){collaborationModal();return;}const s=season();");
+replace("function newSeason(){modal(","function newSeason(){if(!canEdit()){collaborationModal();return;}modal(");
+replace("${locked?' · 历史赛季已归档，需在设置中解锁':''}","${!canEdit()?' · 浏览模式，请先点击右上角开启协作编辑':locked?' · 历史赛季已归档，需在设置中解锁':''}");
+replace("switch(b.dataset.action){","switch(b.dataset.action){\n case'collaboration':collaborationModal();break;\n case'recover':if(recoveryDraft)download(JSON.stringify(recoveryDraft,null,2),'NEWTOP未同步恢复草稿.json');break;");
+replace("$('#undo').onclick=()=>{if(!history.length)return;const before=history.at(-1);try{localStorage.setItem(KEY,JSON.stringify(before));state=history.pop();render();toast('已撤销上次修改，积分同步恢复。');}catch{toast('存储失败，无法撤销，请先导出备份。');}};","$('#undo').onclick=()=>{if(!history.length)return;const before=history.at(-1);commit('撤销本人上次修改',()=>{state=structuredClone(before);});};");
+replace("render();if(corrupted)toast('本机历史数据无法读取，已展示原始赛季；未覆盖原存储，请先导出备份。');",`$('#collaboration').onclick=collaborationModal;
+$('#modal').addEventListener('close',()=>{if(cloud.ready&&!cloud.pending)pollCloud();});
+async function pollCloud(){if(cloud.pending||$('#modal').open||document.hidden)return;try{const data=await cloudLoad();if(data){adoptRemote(data);render();}else refreshCloudStatus();}catch(e){cloud.status='共享连接暂时中断';refreshCloudStatus();}}
+render();cloudLoad(true).then(data=>{adoptRemote(data);render();}).catch(e=>{cloud.lastError='无法连接共享数据：'+e.message;cloud.status='共享服务未连接';render();});setInterval(pollCloud,3000);
+`);
+replace('赛果、积分、头像与个人资料保存在当前浏览器。换设备前请导出完整备份，再在新设备导入；不同设备之间不会自动同步。','赛果、积分、头像与个人资料保存在共享数据库，所有同事看到同一份内容。页面约每 3 秒自动更新，编辑需先输入共享口令。仍建议定期导出完整备份。');
+replace('导入将替换当前本机数据。系统会先校验内容，并可撤销本次导入。','导入会替换所有人共享的数据。仅编辑者可操作，导入前请导出备份。');
+replace('导入赛事备份','导入共享赛事备份');replace('替换本机数据。建议先导出当前备份；本次操作可撤销。','替换所有人共享的数据。建议先导出当前备份。');
+fs.writeFileSync(appPath,app);
+let html=fs.readFileSync('web/index.html','utf8');html=html.replace('本机自动保存','共享数据同步').replace('已保存至本机','正在连接共享数据').replace('<div class="header-right">','<div class="header-right"><button class="button small collaboration" id="collaboration">开启协作编辑</button>');fs.writeFileSync('web/index.html',html);
+fs.appendFileSync('web/style.css','\n.collaboration{border-color:#c61e2c;color:#b71e2a;font-size:12px}.collaboration.editing{background:#242c3a;color:#fff;border-color:#242c3a}.cloud-notice{margin:0 0 20px;border-left:3px solid #bb2634;background:#fff0f1;padding:13px 16px;font-size:12px;color:#974852;line-height:1.9}.cloud-notice .button{margin:6px 0 0 8px}.save-status{max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}@media(max-width:800px){.collaboration{font-size:11px;padding:6px 9px}.admin-avatar{display:none}.header-right{gap:4px}}');
+let verify=fs.readFileSync('verify.mjs','utf8').replace('./dist/engine.mjs','./web/engine.mjs');fs.writeFileSync('verify.mjs',verify);
+console.log('Upgraded browser app for shared editing.');
