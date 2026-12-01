@@ -1,0 +1,6 @@
+function chooseWinner(id,winner){
+ if(!canEdit()){collaborationModal();return;}const s=season(),m=findMatch(id);if(!m)return;
+ const ids=participants(s,m);if(!ids.every(Boolean)||!ids.includes(winner)||ids[0]===ids[1]){toast('请先确定本场的双方队伍。');return;}if(m.winner===winner){toast('该队已经是本场胜者。');return;}
+ const unlocked=s.archived;const selected=named(s,winner),opponent=named(s,ids.find(tid=>tid!==winner));
+ confirmAction(unlocked?'解锁赛季并确认胜者':'确认本场胜者',`${unlocked?s.title+' 已归档，本次将解锁该赛季。':''}确定 ${selected} 战胜 ${opponent} 并晋级？本场只记录胜负，不推测局分；原有局分将清空，相关后续赛果与积分会自动重算。`,()=>commit(`确认 ${selected} 战胜 ${opponent}`,()=>{if(unlocked)s.archived=false;setResult(s,m,winner,[],'manual');}));
+}

@@ -67,6 +67,7 @@ export function rankings(seasons){const accounts=new Map();for(const s of season
  return [...accounts.values()].sort((a,b)=>b.points-a.points||a.name.localeCompare(b.name,'zh'));
 }
 export function playerRankings(state,seasons=state.seasons){return state.players.map(p=>{let points=0,games=0,matchWins=0;for(const s of seasons){const tid=p.aliases[s.id];if(!tid)continue;for(const m of allSeasonMatches(s)){if(m.method==='bye')continue;const ids=participants(s,m),side=ids.indexOf(tid);if(side<0)continue;if(m.winner===tid)matchWins++;for(const pair of m.sets){if(validGame(...pair)){games++;if((pair[0]>pair[1]?0:1)===side)points++;}}}}return {...p,points,games,matchWins};}).filter(p=>seasons===state.seasons||seasons.some(s=>p.aliases[s.id])).sort((a,b)=>b.points-a.points||b.matchWins-a.matchWins||a.name.localeCompare(b.name,'zh'));}
+export function confirmedRankings(state,seasons=state.seasons){return playerRankings(state,seasons).filter(p=>p.confirmed&&seasons.some(s=>p.aliases[s.id]));}
 export function validateImport(d){
  const isId=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);
  const isText=(x,max)=>typeof x==='string'&&x.length<=max;
