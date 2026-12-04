@@ -1,15 +1,21 @@
 import {playerRankings} from './engine.mjs';
 import {renderHonors} from './honors.mjs';
+export function currentLobbySeason(state){return state.seasons.findLast(s=>!s.archived)||state.seasons.at(-1)||null;}
+export function lobbySeasonIdentity(state,player){
+ const current=currentLobbySeason(state),seasons=[...(current?[current]:[]),...state.seasons.slice().reverse().filter(s=>s!==current)];
+ for(const season of seasons){const team=season.teams.find(t=>t.id===player.aliases?.[season.id]);if(team)return {title:season.title,name:team.name};}
+ return {title:current?.title||'',name:'尚无参赛战队'};
+}
 export function createPlayerLobby(ui){
  const {escape:e,btn,icon}=ui,state=()=>ui.state();
  const image=(p,cls='',eager=false)=>p.portrait?`<img class="${cls}" src="${e(p.portrait)}" alt="${e(p.name)}的参赛照片" loading="${eager?'eager':'lazy'}" decoding="async">`:`<div class="portrait-placeholder ${cls}"><svg viewBox="0 0 120 160" aria-hidden="true"><circle cx="60" cy="47" r="24"/><path d="M16 150v-27a44 44 0 0 1 88 0v27"/></svg><span>上传参赛照片</span></div>`;
  const shuttle=`<svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="m14 24 11-18 9 9-18 11m0-2L28 9m-9 12L33 13M14 24c-7-2-10 5-6 9s11 1 9-6Z" stroke="currentColor" stroke-width="1.5"/></svg>`;
  let cleanup=()=>{},activeId=null,autoPlaying=true,observedSelection=ui.selected()||'';
- function seasonIdentity(s,p){const season=s.seasons.find(x=>x.id===s.active),t=season?.teams.find(t=>t.id===p.aliases[season.id]);return {title:season?.title||'',name:t?.name||'本赛季未报名'};}
+ const seasonIdentity=lobbySeasonIdentity;
  function lobby(){
-  const s=state(),players=s.players.filter(p=>p.confirmed),ranks=playerRankings(s),currentSeason=s.seasons.find(x=>x.id===s.active),seasonRanks=currentSeason?playerRankings(s,[currentSeason]):[];
+  const s=state(),players=s.players.filter(p=>p.confirmed),ranks=playerRankings(s),currentSeason=currentLobbySeason(s),seasonRanks=currentSeason?playerRankings(s,[currentSeason]):[];
   return `<section class="immersive-lobby noise-inspired" aria-label="NEWTOP 参赛选手展示大厅">
-   <header class="lobby-masthead"><a class="lobby-brand" href="#" aria-label="NEWTOP 选手大厅"><img src="newtop-logo.jpg" alt="NEWTOP"><span>NEWTOP<small>牛刀铺国际羽毛球锦标赛</small></span></a><nav aria-label="赛事快捷入口">${btn('赛程看板','lobby-bracket','small')}<button class="button small" data-view="rules">场地与规则</button>${btn('选手管理','lobby-players','small')}</nav></header>
+   <header class="lobby-masthead"><a class="lobby-brand" href="#" aria-label="NEWTOP 选手大厅"><img src="newtop-logo.jpg" alt="NEWTOP"><span>NEWTOP<small>牛刀铺国际羽毛球锦标赛</small></span></a></header>
    <div class="lobby-reel" tabindex="0" aria-label="上下滚动浏览选手">${players.map((p,i)=>{
     const rank=ranks.find(x=>x.id===p.id),identity=seasonIdentity(s,p),number=String(i+1).padStart(2,'0');
     return `<article class="lobby-slide" data-slide-player="${e(p.id)}" aria-label="${e(p.name)}">
