@@ -1,5 +1,67 @@
 export const COLORS=['#3c7c65','#6474a6','#a57b45','#7d66a2','#478494','#a56374','#64844b','#8b795f'];
 export const GAME_POINTS=7;
+export const MAX_GAME_POINTS=12;
+export const CURRENT_SCORE_RULE='seven-deuce12';
+export const LEGACY_SCORE_RULE='seven-cap7';
+export const DEFAULT_RULES_TEXT=`NEWTOP 牛刀铺国际羽毛球锦标赛 · 场地与规则
+
+场地尺寸
+• 全场总长：13.40 m，球网居中，两边各 6.70 m。
+• 双打全场宽：6.10 m；单打使用宽度：5.18 m，使用内侧边线。
+• 界线宽度：40 mm，宜为白色或黄色；线本身属于它所界定的有效区域，压线算好球。
+• 短发球线：距离球网 1.98 m。
+• 双打后发球线：距离底线向内 0.76 m。
+• 球网高度：网柱处 1.55 m，中央顶端 1.524 m。
+• 网柱位置：放在双打边线上，单打也一样。
+• 场馆建议：一般建议净高 ≥ 9 m；正式赛事按其级别和场馆要求执行，此处为场地建议。
+
+计分（牛刀铺现行 7 分每球得分制）
+• 赛制：三局两胜，每球得分。赢下这一拍的一方得 1 分，并获得或保留发球权。
+• 常规：先到 7 分且领先至少 2 分，赢得一局。
+• 6:6 之后须拉开 2 分，例如 8:6、9:7、11:9。
+• 12 分封顶：11:11 后，先得第 12 分的一方获胜；12:10、12:11 均可结束一局。
+• 每局结束交换场地；局间可短暂休息，具体时长由赛事约定。
+• 个人积分：每赢下一整场比赛 +1 分，失败不扣分。2:0 和 2:1 都只加 1 分；轮空不计分。
+• 本 7 分制是牛刀铺自定赛制，不是 BWF 官方标准计分。
+
+发球规则要点
+• 方向：对角发到对方对应发球区，发球落在线上有效。
+• 发球区：以发球方当前得分为准，0 或偶数从右区发，奇数从左区发。
+• 牛刀铺约定口径：击球瞬间，球整体低于发球者腰部；拍头不高于持拍手，按过腰、过手判定。
+• BWF 标准口径：击球瞬间，球整体须低于场地表面以上 1.15 m；正式规则不以“过腰、过手”替代该高度标准。
+• 发球员、接发球员应站在各自对角发球区内，不能踩线；从发球开始至发出，双脚的一部分保持接触地面并静止。
+• 双方准备好后不得无故延误；发球开始后球拍须连续向前，不得用停顿、假动作拖延发球。
+• 单打发球：使用单打边线，最外底线有效；须越过短发球线。
+• 双打发球：使用双打边线和双打后发球线，不能越过后发球线。
+
+常见违例（Fault）与重发球（Let）
+• 界外球：球落在有效边界外；压线算好球。
+• 未过网：球未越过球网，或从网下穿过。
+• 触网：球在比赛进行中，球拍、身体或衣服碰到球网或网柱等支撑物。
+• 过网击球：首次触球点须在己方一侧；合法触球后的随挥可过网，但不能妨碍对手合法击球。
+• 连击：同一人连续击球两次，或同一方两名队员先后击球；一次挥拍中球先碰拍框再碰拍弦不单独算连击。
+• 持球、拖带：球被拍面接住后再抛出，属于违例。
+• 身体或场外物体：球碰到球员身体、衣服，或天花板、墙壁等场外物体，一般判违例。
+• 发球违例：不符合约定高度、踩线、无故延误或其他不合法发球。发接球错区应在发现时纠正，已有比分保留。
+• 卡网应区分情形：发球时球挂在网顶或越网后挂网为违例；发球被回击后，球挂在网顶或越网后挂网，按 BWF 规则重发球。
+
+单打与双打主要区别
+• 边线：单打用内侧边线，宽 5.18 m；双打用最外侧边线，宽 6.10 m。
+• 后场：单打发球用最外底线；双打发球用距底线 0.76 m 的后发球线。进入对打后，双打也使用最外底线。
+• 双打轮转：发球方赢下一拍后，同一发球员继续发球，并与搭档交换左右发球区；接发方不因此轮换。
+• 接发方赢下一拍后得分并取得发球权，不因这一拍而自行交换左右位置；按本方得分的奇偶数确定发球员。
+
+BWF 规则对照（核对日期：2026-12-04）
+• 截至核对日，官方标准仍为三局两胜、每局 21 分；20:20 后领先 2 分获胜，29:29 后先得 30 分者胜。
+• BWF 已通过三局两胜、每局 15 分的新制，于 2027-01-04 生效；不会自动改变牛刀铺的 7 分赛制。
+• BWF 现行 21 分制：决胜局一方先到 11 分时换边；每局领先方到 11 分时休息不超过 60 秒，局间不超过 120 秒。本赛事休息安排按上方本地约定执行。
+
+参考来源
+BWF Laws of Badminton（丹麦羽协发布的 BWF 原文）：https://badminton.dk/wp-content/uploads/2024/12/Section-4.1-Laws-of-Badminton-12-December-2024-V5.0-.pdf
+BWF 官方规则入口：https://corporate.bwfbadminton.com/statutes/
+Badminton Europe 计分改革公告：https://cms-prod.badmintoneurope.com/en/web/guest/w/new-scoring-system-3-x-15`;
+export function scoreRuleForEdit(record,raw){return record?.scoreRule===LEGACY_SCORE_RULE&&record.sets.length&&JSON.stringify(raw.filter(p=>p.some(x=>x!=='')).map(p=>p.map(Number)))===JSON.stringify(record.sets)?LEGACY_SCORE_RULE:CURRENT_SCORE_RULE;}
+
 export function makeSeason(id,names){
  const teams=names.map((name,i)=>({id:`${id}-t${i}`,name,members:'',color:COLORS[i%8]}));
  const size=2**Math.ceil(Math.log2(teams.length));const matches=[];let cursor=0;
@@ -38,24 +100,51 @@ export function configureOpponents(s,m,slots){const before=m.slots;m.slots=slots
 export function additionalMatch(s,id,title,slots,champion=false){const m={id,title,branch:'custom',round:-1,index:s.extras.length,a:null,b:null,slots,winner:null,sets:[],status:'pending',method:'',court:'',time:''};s.extras.push(m);try{validateGraph(s);}catch(e){s.extras.pop();throw e;}if(champion)s.championMatchId=id;return m;}
 export function thirdPlaceMatch(s){const existing=s.extras.find(m=>m.placement==='third'||m.title==='三四名决赛');if(existing)return existing;const semis=s.matches.filter(m=>m.round===Math.log2(s.size)-2).sort((a,b)=>b.index-a.index);if(semis.length!==2)throw Error('至少需要四支队伍，才能安排两场半决赛负者争夺季军。');const m=additionalMatch(s,s.id+'-third-place','三四名决赛',semis.map(m=>({type:'loser',matchId:m.id})));m.placement='third';return m;}
 export function matchRoundName(s,m){if(m.title)return m.title;if(m.branch==='losers'){const n=s.losers.size/2**m.round;return '败者组 · '+(n===2?'决赛':n===4?'半决赛':`${n}进${n/2}`);}return m.round<0?'附加赛':'主赛 · '+roundName(s,m.round);}
-export function setResult(s,m,winner,sets=[],method='score',status='done'){
+export function setResult(s,m,winner,sets=[],method='score',status='done',scoreRule=CURRENT_SCORE_RULE){
  const ids=participants(s,m);if(!ids[0]||!ids[1])throw Error('双方队伍尚未确定。');if(ids[0]===ids[1])throw Error('同一战队不能同时占据两个对手位，请调整晋级来源。');
  if(winner&&!ids.includes(winner))throw Error('获胜队伍不在本场对阵中。');
- if(status==='done'&&method==='score'&&ids[validateScores(sets,s.format).side]!==winner)throw Error('获胜队伍与局分不一致。');
+ if(status==='done'&&method==='score'&&ids[validateScores(sets,s.format,scoreRule).side]!==winner)throw Error('获胜队伍与局分不一致。');
  if(m.winner!==winner)invalidate(s,m);
- Object.assign(m,{winner,sets,status,method});
+ if(status==='live')sets=validateLiveScores(sets,s.format,scoreRule);
+ Object.assign(m,{winner,sets,status,method,scoreRule});
  updateLoserByes(s);
 }
-export function validateScores(sets,format=3){
- if(format!==3)throw Error('本赛事固定为三局两胜。');const needed=2;let a=0,b=0;let ended=false,blank=false;const clean=[];
- for(const pair of sets){if(pair[0]===''&&pair[1]===''){blank=true;continue;}if(blank)throw Error('请按顺序填写局分，不可跳过前一局。');if(ended)throw Error('比赛已分出胜负，请清空多余局数。');
-  if(pair.some(x=>x===''||!Number.isInteger(Number(x))||Number(x)<0||Number(x)>GAME_POINTS))throw Error('每局双方比分须为 0–7 的整数。');
-  const [x,y]=pair.map(Number);
-  if(!validGame(x,y))throw Error('每局先到 7 分获胜，请填写 7:0 至 7:6，或相反方向的完整局分。');
-  x>y?a++:b++;clean.push([x,y]);ended=a===needed||b===needed;
+function scoreRows(sets,format,scoreRule){
+ if(format!==3)throw Error('本赛事固定为三局两胜。');
+ if(![CURRENT_SCORE_RULE,LEGACY_SCORE_RULE].includes(scoreRule))throw Error('计分规则无效。');
+ if(!Array.isArray(sets)||sets.length>3)throw Error('最多记录三局。');
+ const max=scoreRule===LEGACY_SCORE_RULE?7:MAX_GAME_POINTS,clean=[];let blank=false;
+ for(const pair of sets){
+  if(!Array.isArray(pair)||pair.length!==2)throw Error('请填写双方比分。');
+  if(pair.every(x=>x==='')){blank=true;continue;}
+  if(blank)throw Error('请按顺序填写局分，不可跳过前一局。');
+  if(pair.some(x=>x===''||!['number','string'].includes(typeof x)||!Number.isInteger(Number(x))||Number(x)<0||Number(x)>max))throw Error(`每局双方比分须为 0–${max} 的整数。`);
+  clean.push(pair.map(Number));
  }
- if(!ended)throw Error('本赛事为三局两胜，请补齐获胜所需的两局胜局。');
+ return clean;
+}
+export function validateScores(sets,format=3,scoreRule=CURRENT_SCORE_RULE){
+ const clean=scoreRows(sets,format,scoreRule);let a=0,b=0;
+ for(const [x,y] of clean){
+  if(a===2||b===2)throw Error('比赛已分出胜负，请清空多余局数。');
+  if(!validGame(x,y,scoreRule))throw Error(scoreRule===LEGACY_SCORE_RULE?'历史局分须为 7:0 至 7:6。':'须先到 7 分且领先 2 分；6:6 后继续，12 分封顶（12:10、12:11 有效）。');
+  x>y?a++:b++;
+ }
+ if(a!==2&&b!==2)throw Error('本赛事为三局两胜，请补齐获胜所需的两局胜局。');
  return {side:a>b?0:1,sets:clean};
+}
+export function validateLiveScores(sets,format=3,scoreRule=CURRENT_SCORE_RULE){
+ const clean=scoreRows(sets,format,scoreRule);let a=0,b=0;
+ for(let i=0;i<clean.length;i++){
+  if(a===2||b===2)throw Error('比赛已分出胜负，请确认完赛并清空多余局数。');
+  const [x,y]=clean[i];
+  if(validGame(x,y,scoreRule)){x>y?a++:b++;continue;}
+  const max=Math.max(x,y),ongoing=scoreRule===LEGACY_SCORE_RULE?max<7:max<7||max<=11&&Math.abs(x-y)<=1;
+  if(!ongoing)throw Error('局分已超过应结束的比分，请检查；现行规则为领先 2 分、12 分封顶。');
+  if(i<clean.length-1)throw Error('请先完成前一局，再录入下一局。');
+ }
+ if(a===2||b===2)throw Error('比赛已分出胜负，请点击确认完赛。');
+ return clean;
 }
 export function initialState(){
  const s1=makeSeason('S1',['本地','瑞安','温州','黑龙','NPC','浙江','云南','可丢']);
@@ -69,14 +158,20 @@ export function initialState(){
  const players=[];for(const s of [s1,s2])for(const t of s.teams){let p=players.find(p=>p.name===t.name);if(!p){p={id:`p-${players.length}`,name:t.name,avatar:'',bio:'',location:'',discipline:'',hand:'',aliases:{},confirmed:false};players.push(p);}p.aliases[s.id]=t.id;}
  s2.notes='已确认：梨阿尚未夺冠；败者组首场猩猩战胜怒布。所有首轮负者均进入败者组，后续对阵可手动调整，胜者可接入主赛指定位置。原图未标注局分，按已确认胜出场次计入个人积分。';
  [s1,s2].forEach(ensureLosers);
- return {version:1,schemaVersion:5,seasons:[s1,s2],players,challenges:[],active:'S2',logs:[{at:new Date().toISOString(),text:'导入 S1、S2 原图中的队伍及已确认晋级关系；确认 S2 复活赛猩猩胜出'}]};
+ return {version:1,schemaVersion:6,rulesText:DEFAULT_RULES_TEXT,seasons:[s1,s2],players,challenges:[],active:'S2',logs:[{at:new Date().toISOString(),text:'导入 S1、S2 原图中的队伍及已确认晋级关系；确认 S2 复活赛猩猩胜出'}]};
 }
-export function validGame(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&Math.min(x,y)>=0&&Math.max(x,y)===GAME_POINTS&&Math.min(x,y)<GAME_POINTS;}
-export function setChallengeResult(state,challenge,winner,sets=[],method='manual'){
+export function validGame(x,y,scoreRule=CURRENT_SCORE_RULE){
+ if(!Number.isInteger(x)||!Number.isInteger(y)||Math.min(x,y)<0)return false;
+ const w=Math.max(x,y),l=Math.min(x,y);
+ if(scoreRule===LEGACY_SCORE_RULE)return w===7&&l<7;
+ if(scoreRule!==CURRENT_SCORE_RULE)return false;
+ return w===7&&l<=5||w>=8&&w<=11&&w-l===2||w===12&&(l===10||l===11);
+}
+export function setChallengeResult(state,challenge,winner,sets=[],method='manual',scoreRule=CURRENT_SCORE_RULE){
  const ids=[challenge.a,challenge.b];if(ids[0]===ids[1]||ids.some(id=>!state.players.some(p=>p.id===id)))throw Error('请选择两名不同的选手。');
  if(winner&&!ids.includes(winner))throw Error('胜者必须是本场挑战赛的参赛选手。');
- if(winner&&method==='score'&&ids[validateScores(sets,3).side]!==winner)throw Error('指定胜者与挑战赛比分不一致。');
- Object.assign(challenge,{winner:winner||null,sets:winner&&method==='score'?sets:[],method:winner?method:'',status:winner?'done':'pending'});
+ if(winner&&method==='score'&&ids[validateScores(sets,3,scoreRule).side]!==winner)throw Error('指定胜者与挑战赛比分不一致。');
+ Object.assign(challenge,{scoreRule,winner:winner||null,sets:winner&&method==='score'?sets:[],method:winner?method:'',status:winner?'done':'pending'});
 }
 export function playerRankings(state,seasons=state.seasons){
  return state.players.map(p=>{
@@ -86,20 +181,23 @@ export function playerRankings(state,seasons=state.seasons){
     if(m.method==='bye')continue;
     if(!participants(s,m).includes(tid))continue;
     if(m.status==='done'&&m.winner===tid)tournamentWins++;
-    games+=m.sets.filter(pair=>validGame(...pair)).length;
+    games+=m.sets.filter(pair=>validGame(...pair,m.scoreRule)).length;
    }
   }
-  if(seasons===state.seasons)for(const c of state.challenges||[]){if(c.a!==p.id&&c.b!==p.id)continue;if(c.status==='done'&&c.winner===p.id)challengeWins++;games+=c.sets.filter(pair=>validGame(...pair)).length;}
+  if(seasons===state.seasons)for(const c of state.challenges||[]){if(c.a!==p.id&&c.b!==p.id)continue;if(c.status==='done'&&c.winner===p.id)challengeWins++;games+=c.sets.filter(pair=>validGame(...pair,c.scoreRule)).length;}
   const matchWins=tournamentWins+challengeWins;return {...p,points:matchWins,games,matchWins,tournamentWins,challengeWins};
  }).filter(p=>seasons===state.seasons||seasons.some(s=>p.aliases[s.id]))
  .sort((a,b)=>b.points-a.points||a.name.localeCompare(b.name,'zh'));
 }
 export function confirmedRankings(state,seasons=state.seasons){return playerRankings(state,seasons).filter(p=>p.confirmed&&(seasons.some(s=>p.aliases[s.id])||seasons===state.seasons&&(state.challenges||[]).some(c=>c.a===p.id||c.b===p.id)));}
-export function challengeRankings(state){return state.players.filter(p=>p.confirmed&&(state.challenges||[]).some(c=>c.a===p.id||c.b===p.id)).map(p=>{const matches=(state.challenges||[]).filter(c=>c.a===p.id||c.b===p.id),wins=matches.filter(c=>c.status==='done'&&c.winner===p.id).length;return {...p,points:wins,matchWins:wins,challengeWins:wins,tournamentWins:0,games:matches.reduce((n,c)=>n+c.sets.filter(pair=>validGame(...pair)).length,0)};}).sort((a,b)=>b.points-a.points||a.name.localeCompare(b.name,'zh'));}
+export function challengeRankings(state){return state.players.filter(p=>p.confirmed&&(state.challenges||[]).some(c=>c.a===p.id||c.b===p.id)).map(p=>{const matches=(state.challenges||[]).filter(c=>c.a===p.id||c.b===p.id),wins=matches.filter(c=>c.status==='done'&&c.winner===p.id).length;return {...p,points:wins,matchWins:wins,challengeWins:wins,tournamentWins:0,games:matches.reduce((n,c)=>n+c.sets.filter(pair=>validGame(...pair,c.scoreRule)).length,0)};}).sort((a,b)=>b.points-a.points||a.name.localeCompare(b.name,'zh'));}
 export function validateImport(d){
  const isId=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);
  const isText=(x,max)=>typeof x==='string'&&x.length<=max;
  if(!d||d.version!==1||!Array.isArray(d.seasons)||!d.seasons.length||d.seasons.length>30)throw Error('备份格式无效。');
+ const legacyScores=(d.schemaVersion||1)<6;
+ if(d.rulesText===undefined)d.rulesText=DEFAULT_RULES_TEXT;
+ if(!isText(d.rulesText,20000))throw Error('规则文字最多 20000 字。');
  const seasonIds=new Set(),globalMatches=new Set();for(const s of d.seasons){
   if(!s||!isId(s.id)||seasonIds.has(s.id)||!isText(s.title,120)||!Array.isArray(s.teams)||s.teams.length<2||s.teams.length>32||s.size!==2**Math.ceil(Math.log2(s.teams.length))||!Array.isArray(s.matches)||s.matches.length!==s.size-1||s.format!==3||!Array.isArray(s.extras)||s.extras.length>100)throw Error('赛季结构无效；本赛事固定为三局两胜。');seasonIds.add(s.id);s.gamePoints??=GAME_POINTS;if(s.gamePoints!==GAME_POINTS)throw Error('本赛事固定为每局 7 分。');
   const ids=new Set();for(const t of s.teams){if(!t||!isId(t.id)||ids.has(t.id)||!isText(t.name,60)||!t.name.trim())throw Error('队伍资料无效。');ids.add(t.id);}
@@ -114,14 +212,17 @@ export function validateImport(d){
    if(s.extras.includes(m)&&(m.round!==-1||m.branch!=='custom'&&(!ids.has(m.a)||!ids.has(m.b)||m.a===m.b)))throw Error('附加赛资料无效。');
    if(m.slots){if(!Array.isArray(m.slots)||m.slots.length!==2)throw Error('对手来源无效。');for(const slot of m.slots){if(slot===null)continue;if(!slot||slot.type==='team'&&!ids.has(slot.teamId)||['winner','loser'].includes(slot.type)&&!all.some(x=>x.id===slot.matchId)||!['team','winner','loser'].includes(slot.type))throw Error('对手来源指向不存在的队伍或比赛。');}}
    if(m.title!==undefined&&!isText(m.title,80))throw Error('比赛名称无效。');
-   if(m.sets.some(pair=>!Array.isArray(pair)||pair.length!==2||pair.some(x=>!Number.isInteger(x)||x<0||x>GAME_POINTS)||pair.every(x=>x===GAME_POINTS)))throw Error('局分资料无效：每局为 7 分制，不允许超过 7 分或 7:7。');
+   m.scoreRule??=legacyScores&&m.sets.length?LEGACY_SCORE_RULE:CURRENT_SCORE_RULE;
+   if(![CURRENT_SCORE_RULE,LEGACY_SCORE_RULE].includes(m.scoreRule))throw Error('比赛计分规则无效。');
+   if(m.sets.some(pair=>!Array.isArray(pair)||pair.length!==2||pair.some(x=>!Number.isInteger(x))))throw Error('局分资料无效。');
+   scoreRows(m.sets,s.format,m.scoreRule);
    const p=participants(s,m);if(m.winner&&!p.includes(m.winner))throw Error('晋级队伍不在对应对阵中。');if(m.status==='done'&&!m.winner||m.status!=='done'&&m.winner)throw Error('比赛状态与胜者不一致。');
    if(m.method==='bye'&&(m.round!==0||p[1]!==null||m.winner!==p[0]||m.sets.length))throw Error('轮空资料无效。');
    if(m.method!=='bye'&&(m.sets.length||m.winner)&&!p.every(Boolean))throw Error('缺少上轮晋级结果。');
    if(m.status==='pending'&&(m.sets.length||m.method))throw Error('未开始比赛包含赛果。');
    if(m.sets.length&&m.method!=='score')throw Error('局分与赛果类型不一致。');
-   if(m.method==='score'&&m.status==='done'){const result=validateScores(m.sets,s.format);if(m.winner!==p[result.side])throw Error('比分与胜者不一致。');}
-   if(m.status==='live'){let a=0,b=0;for(let i=0;i<m.sets.length;i++){if(a===(s.format===3?2:1)||b===(s.format===3?2:1))throw Error('进行中的比赛已经结束。');const pair=m.sets[i];if(validGame(...pair))pair[0]>pair[1]?a++:b++;else if(i<m.sets.length-1)throw Error('未完成的局分后仍有下一局。');}if(a===(s.format===3?2:1)||b===(s.format===3?2:1))throw Error('进行中的比赛已经结束。');}
+   if(m.method==='score'&&m.status==='done'){const result=validateScores(m.sets,s.format,m.scoreRule);if(m.winner!==p[result.side])throw Error('比分与胜者不一致。');}
+   if(m.status==='live')validateLiveScores(m.sets,s.format,m.scoreRule);
    m.court=isText(m.court,100)?m.court:'';m.time=isText(m.time,40)?m.time:'';
   }
   validateGraph(s);if(s.championMatchId&&!all.some(m=>m.id===s.championMatchId))throw Error('总决赛场次不存在。');
@@ -134,11 +235,14 @@ export function validateImport(d){
  d.challenges??=[];if(!Array.isArray(d.challenges)||d.challenges.length>2000)throw Error('个人挑战赛记录无效或过多。');const cids=new Set();
  for(const c of d.challenges){
   if(!c||!isId(c.id)||cids.has(c.id)||globalMatches.has(c.id)||!pids.has(c.a)||!pids.has(c.b)||c.a===c.b||!['pending','done'].includes(c.status)||!Array.isArray(c.sets)||c.sets.length>3||!['','manual','score'].includes(c.method)||!isText(c.title,80))throw Error('个人挑战赛资料无效。');cids.add(c.id);
-  if(c.sets.some(pair=>!Array.isArray(pair)||pair.length!==2||pair.some(x=>!Number.isInteger(x)||x<0||x>GAME_POINTS)))throw Error('个人挑战赛局分无效。');
+  c.scoreRule??=legacyScores&&c.sets.length?LEGACY_SCORE_RULE:CURRENT_SCORE_RULE;
+  if(![CURRENT_SCORE_RULE,LEGACY_SCORE_RULE].includes(c.scoreRule))throw Error('挑战赛计分规则无效。');
+  if(c.sets.some(pair=>!Array.isArray(pair)||pair.length!==2||pair.some(x=>!Number.isInteger(x))))throw Error('个人挑战赛局分无效。');
+  scoreRows(c.sets,3,c.scoreRule);
   if(c.status==='pending'&&(c.winner||c.sets.length||c.method)||c.status==='done'&&![c.a,c.b].includes(c.winner))throw Error('挑战赛状态与胜者不一致。');
-  if(c.status==='done'&&c.method==='score'){const result=validateScores(c.sets,3);if([c.a,c.b][result.side]!==c.winner)throw Error('挑战赛比分与胜者不一致。');}
+  if(c.status==='done'&&c.method==='score'){const result=validateScores(c.sets,3,c.scoreRule);if([c.a,c.b][result.side]!==c.winner)throw Error('挑战赛比分与胜者不一致。');}
   if(c.status==='done'&&(!c.method||c.method==='manual'&&c.sets.length))throw Error('挑战赛赛果类型无效。');
   for(const key of ['court','time','createdAt','updatedAt'])c[key]=isText(c[key],100)?c[key]:'';c.notes=isText(c.notes,2000)?c.notes:'';
  }
- if(!seasonIds.has(d.active))d.active=d.seasons[0].id;d.schemaVersion=5;d.logs=Array.isArray(d.logs)?d.logs.filter(l=>l&&isText(l.text,1000)&&typeof l.at==='string'&&!Number.isNaN(Date.parse(l.at))).slice(0,200):[];return d;
+ if(!seasonIds.has(d.active))d.active=d.seasons[0].id;d.schemaVersion=6;d.logs=Array.isArray(d.logs)?d.logs.filter(l=>l&&isText(l.text,1000)&&typeof l.at==='string'&&!Number.isNaN(Date.parse(l.at))).slice(0,200):[];return d;
 }
