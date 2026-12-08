@@ -5,7 +5,7 @@ import {renderSchedule,drawScheduleConnectors} from './board.mjs';
 import {createManagers} from './manage.mjs';
 import {createChallengeUI} from './challenges.mjs';
 import {renderHonors} from './honors.mjs';
-import {createPlayerLobby,compressPortrait,compressPersonalPhoto} from './lobby.mjs';
+import {createPlayerLobby,compressPortrait,compressPersonalPhoto,currentLobbySeason} from './lobby.mjs';
 import {createSeasonCreationUI} from './season-create.mjs';
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -80,7 +80,7 @@ const seasonCreationUI=createSeasonCreationUI({$,escape,btn,modal,error,toast,co
 const challengeUI=createChallengeUI({$,escape,btn,icon,avatar,modal,error,toast,commit,confirmAction,canEdit,connectionNotice,pageHeading,render,state:()=>state,navigate:target=>{view=target;render();}});
 document.addEventListener('click',e=>{const b=e.target.closest('button,a');if(!b)return;if(b.dataset.pickPlayer){selectedPlayerId=b.dataset.pickPlayer;try{localStorage.setItem('newtop-selected-player',selectedPlayerId);}catch{}view='profile';render();window.scrollTo(0,0);return;}if(b.dataset.view){view=b.dataset.view;$('#sidebar').classList.remove('open');render();return;}if(b.dataset.season){state.active=b.dataset.season;try{localStorage.setItem(KEY,JSON.stringify(state));}catch{toast('赛季切换暂未保存。');}render();return;}if(b.dataset.match){editMatch(b.dataset.match);return;}if(b.dataset.player){editPlayer(b.dataset.player);return;}if(b.dataset.rank){rankScope=b.dataset.rank;render();return;}const id=b.dataset.id;switch(b.dataset.action){
  case'lobby-home':view='lobby';render();break;
- case'lobby-bracket':view='bracket';render();break;
+ case'lobby-bracket':{const current=currentLobbySeason(state);if(current)state.active=current.id;view='bracket';render();window.scrollTo(0,0);break;}
  case'lobby-players':view='players';render();break;
  case'upload-personal-photo':if(!canEdit()){connectionNotice();break;}uploadingPlayerId=id;$('#personal-photo-file').value='';$('#personal-photo-file').click();break;
  case'upload-portrait':if(!canEdit()){connectionNotice();break;}uploadingPlayerId=id;$('#portrait-file').value='';$('#portrait-file').click();break;

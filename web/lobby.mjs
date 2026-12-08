@@ -15,7 +15,7 @@ export function createPlayerLobby(ui){
  function lobby(){
   const s=state(),players=s.players.filter(p=>p.confirmed),ranks=playerRankings(s),currentSeason=currentLobbySeason(s),seasonRanks=currentSeason?playerRankings(s,[currentSeason]):[];
   return `<section class="immersive-lobby noise-inspired" aria-label="NEWTOP 参赛选手展示大厅">
-   <header class="lobby-masthead"><a class="lobby-brand" href="#" aria-label="NEWTOP 选手大厅"><img src="newtop-logo.jpg" alt="NEWTOP"><span>NEWTOP<small>牛刀铺国际羽毛球锦标赛</small></span></a></header>
+   <header class="lobby-masthead"><a class="lobby-brand" href="#" aria-label="NEWTOP 选手大厅"><img src="newtop-logo.jpg" alt="NEWTOP"><span>NEWTOP<small>牛刀铺国际羽毛球锦标赛</small></span></a>${btn(icon('bracket')+'赛程看板','lobby-bracket','lobby-board-link')}</header>
    <div class="lobby-reel" tabindex="0" aria-label="上下滚动浏览选手">${players.map((p,i)=>{
     const rank=ranks.find(x=>x.id===p.id),identity=seasonIdentity(s,p),number=String(i+1).padStart(2,'0');
     return `<article class="lobby-slide" data-slide-player="${e(p.id)}" aria-label="${e(p.name)}">
