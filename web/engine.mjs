@@ -97,6 +97,29 @@ export function ensureLosers(s){if(s.losers)return s.losers;const sourceIndices=
 }
 export function configureLosers(s,order){ensureLosers(s);const pool=s.matches.filter(m=>m.round===0&&m.a&&m.b).map(m=>m.index);if(order.length!==pool.length||new Set(order).size!==order.length||order.some(i=>!pool.includes(i)))throw Error('每个首轮负者须安排一次，不能遗漏或重复。');let cursor=0;for(const m of s.losers.matches.filter(m=>!m.round)){const next=[order[cursor++],m.sources[1]===null?null:order[cursor++]];if(JSON.stringify(next)!==JSON.stringify(m.sources)){invalidate(s,m);clearMatch(m);m.sources=next;m.slots=undefined;}}updateLoserByes(s);}
 export function configureOpponents(s,m,slots){const before=m.slots;m.slots=slots;try{validateGraph(s);}catch(e){m.slots=before;throw e;}if(JSON.stringify(before||[null,null])!==JSON.stringify(slots)){invalidate(s,m);clearMatch(m);}updateLoserByes(s);}
+export function firstRoundOrder(s){return s.matches.filter(m=>m.round===0).sort((a,b)=>a.index-b.index).flatMap(m=>[m.a,m.b].filter(Boolean));}
+export function shuffledFirstRound(s,nextIndex=randomIndex){
+ const order=firstRoundOrder(s);for(let i=order.length-1;i>0;i--){const j=nextIndex(i+1);if(!Number.isInteger(j)||j<0||j>i)throw Error('抽签结果无效，请重试。');[order[i],order[j]]=[order[j],order[i]];}return order;
+}
+function firstRoundPlan(s,order){
+ if(s.archived)throw Error('该赛季已归档，请先解锁再调整首轮对阵。');
+ const ids=new Set(s.teams.map(t=>t.id));if(!Array.isArray(order)||order.length!==ids.size||new Set(order).size!==ids.size||order.some(id=>!ids.has(id)))throw Error('首轮须包含全部参赛战队一次，不能重复、遗漏或新增战队。');
+ const first=s.matches.filter(m=>m.round===0).sort((a,b)=>a.index-b.index);let cursor=0;
+ const changes=first.map(m=>({id:m.id,a:order[cursor++],b:m.b===null?null:order[cursor++]})).filter(next=>{const m=first.find(m=>m.id===next.id);return m.a!==next.a||m.b!==next.b;});
+ const affected=new Set(changes.map(m=>m.id)),all=allSeasonMatches(s);let grew=true;
+ while(grew){grew=false;for(const m of all)if(!affected.has(m.id)&&dependencies(s,m).some(d=>affected.has(d.match.id))){affected.add(m.id);grew=true;}}
+ const clearedResults=all.filter(m=>affected.has(m.id)&&(m.status==='live'||m.status==='done'&&m.method!=='bye'||m.sets.length)).map(m=>({id:m.id,label:matchRoundName(s,m)+' · '+(m.branch==='losers'?'L':s.extras.includes(m)?'P':'M')+String((m.branch==='losers'?s.losers.matches:s.extras.includes(m)?s.extras:s.matches).indexOf(m)+1).padStart(2,'0'),status:m.status}));
+ return {changes,changedMatches:changes.map(m=>m.id),affectedMatches:[...affected],clearedResults};
+}
+export function reseedFirstRound(s,order,allowReset=false){
+ const plan=firstRoundPlan(s,order);
+ if(plan.clearedResults.length&&allowReset!==true)throw Error('调整会清除 '+plan.clearedResults.length+' 场已记录赛果，请先预览影响并确认。');
+ if(!plan.changes.length)return plan;
+ for(const next of plan.changes){const m=s.matches.find(m=>m.id===next.id);m.a=next.a;m.b=next.b;delete m.slots;}
+ for(const m of allSeasonMatches(s))if(plan.affectedMatches.includes(m.id)){clearMatch(m);if(s.matches.includes(m)&&m.round===0&&m.b===null)Object.assign(m,{winner:m.a,status:'done',method:'bye'});}
+ updateLoserByes(s);return plan;
+}
+export function previewFirstRound(s,order){const season=structuredClone(s),impact=reseedFirstRound(season,order,true);return {...impact,season};}
 export function additionalMatch(s,id,title,slots,champion=false){const m={id,title,branch:'custom',round:-1,index:s.extras.length,a:null,b:null,slots,winner:null,sets:[],status:'pending',method:'',court:'',time:''};s.extras.push(m);try{validateGraph(s);}catch(e){s.extras.pop();throw e;}if(champion)s.championMatchId=id;return m;}
 export function thirdPlaceMatch(s){const existing=s.extras.find(m=>m.placement==='third'||m.title==='三四名决赛');if(existing)return existing;const semis=s.matches.filter(m=>m.round===Math.log2(s.size)-2).sort((a,b)=>b.index-a.index);if(semis.length!==2)throw Error('至少需要四支队伍，才能安排两场半决赛负者争夺季军。');const m=additionalMatch(s,s.id+'-third-place','三四名决赛',semis.map(m=>({type:'loser',matchId:m.id})));m.placement='third';return m;}
 export function matchRoundName(s,m){if(m.title)return m.title;if(m.branch==='losers'){const n=s.losers.size/2**m.round;return '败者组 · '+(n===2?'决赛':n===4?'半决赛':`${n}进${n/2}`);}return m.round<0?'附加赛':'主赛 · '+roundName(s,m.round);}
