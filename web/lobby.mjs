@@ -56,7 +56,7 @@ export function createPlayerLobby(ui){
    </aside>
    <div class="lobby-bottom-bar">
     <button class="lobby-playback" data-lobby-play aria-label="暂停自动展示"><span class="play-ring"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" pathLength="100"/></svg><i></i></span><span class="play-caption">暂停轮播</span></button>
-    <nav class="lobby-filmstrip" aria-label="选择展示选手">${players.map((p,i)=>`<button data-lobby-slide="${e(p.id)}" aria-label="展示 ${e(p.name)}" title="${e(p.name)}" ${i===0?'aria-current="true"':''}><span class="lobby-thumb-image">${p.portrait?`<img src="${e(p.portrait)}" alt="" decoding="async">`:`<span>${e(p.name.slice(0,1))}</span>`}</span><b>${e(p.name)}</b></button>`).join('')}</nav>
+    <nav class="lobby-filmstrip" aria-label="选择展示选手">${players.map((p,i)=>`<button class="${/[\u3400-\u9fff]/.test(p.name)?'han-thumb':''}" data-lobby-slide="${e(p.id)}" aria-label="展示 ${e(p.name)}" title="${e(p.name)}" ${i===0?'aria-current="true"':''}><span class="lobby-thumb-image">${p.portrait?`<img src="${e(p.portrait)}" alt="" decoding="async">`:`<span>${e(p.name.slice(0,1))}</span>`}</span><b>${e(p.name)}</b></button>`).join('')}</nav>
     <button class="lobby-gallery-toggle" data-lobby-gallery-open aria-label="全部选手" aria-haspopup="dialog">${icon('grid')}全部选手</button>
    </div>`:''}
    <dialog id="lobby-gallery" class="lobby-gallery" aria-labelledby="lobby-gallery-title">

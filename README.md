@@ -12,7 +12,7 @@
 
 鼠标悬停或用键盘聚焦对阵卡时，赛程图高亮关联路线。录入比分时可预览有效局的胜负和大比分。保存成功后显示赛果和晋级动画。预览本身不改变积分。
 
-视觉分层参考 [NoiseWork](https://github.com/rcy1314/noisework)。本地加载 Anton 和 Barlow Condensed 字体，授权文件随字体保存在 web 目录。
+视觉分层参考 [NoiseWork](https://github.com/rcy1314/noisework)。中文优先使用设备上的华文行楷，未安装时加载[志莽行书](https://fonts.google.com/specimen/Zhi+Mang+Xing)的界面汉字子集，其余汉字使用设备上的楷体或系统字体。英文选手姓名使用 Kaushan Script，品牌和数字分别使用 Anton 和 Barlow Condensed。随站点提供的字体及授权文件保存在 web 目录。
 
 ## 赛事赛制
 
