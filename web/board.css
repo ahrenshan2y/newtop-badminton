@@ -1,0 +1,274 @@
+/* The bracket is a viewport of its own. Card sizes and connectors share one coordinate space. */
+.schedule-panel {
+ --board-blue:#2054ed;
+ --board-teal:#008676;
+ --board-gold:#b96509;
+ --board-text:#0a1832;
+ --board-muted:#566985;
+ --board-border:#dee6f2;
+ color:var(--board-text);
+}
+.schedule-panel .board-toolbar {flex-wrap:wrap;background:white;padding:13px 20px;gap:12px;border-color:var(--board-border)}
+.schedule-panel .board-toolbar .actions {gap:10px}
+.schedule-panel .board-toolbar .badge {color:#143fc5;background:#ebf1ff;font-size:14px;font-weight:650;padding:6px 10px;border-radius:6px}
+.schedule-panel .schedule-format {font-size:13px;color:var(--board-muted)}
+.schedule-panel .board-toolbar .button {font-size:14px;min-height:36px}
+.schedule-panel .schedule-legend {order:2;font-size:13px;color:var(--board-muted);border-color:var(--board-border);padding:11px 20px}
+.schedule-panel .schedule-legend i {border-color:var(--board-blue)}
+.schedule-panel .schedule-legend .loser-line {border-color:var(--board-teal)}
+.schedule-panel .schedule-legend .return-line {border-color:var(--board-gold)}
+.schedule-panel .schedule-legend small {color:var(--board-muted);font-size:13px}
+.schedule-panel .bracket-foot {color:var(--board-muted);font-size:12px;line-height:1.55;border-color:var(--board-border)}
+.schedule-panel>.schedule-honour {
+ order:1;
+ padding:17px 24px;
+ gap:clamp(24px,6vw,128px);
+ background:linear-gradient(105deg,#071635 4%,#0a2351ed 54%,#113ba7c7),url('arena.jpg') center 53% / cover;
+ color:#fff;
+ border:0;
+}
+.schedule-honour .podium-team {display:flex;align-items:center;gap:14px;min-width:0}
+.podium-team .icon {width:27px;height:27px;stroke-width:1.6;color:#ffda8b}
+.podium-team+.podium-team .icon {color:#6dfbe2}
+.podium-team>div {min-width:0}
+.schedule-honour .podium-team small,.schedule-honour .schedule-progress small {color:#c6d6ee;font-size:13px}
+.schedule-honour .podium-team strong {font-size:18px;line-height:1.3;color:white;overflow-wrap:anywhere}
+.schedule-honour .schedule-progress {margin-left:auto;width:clamp(170px,20vw,340px);flex-shrink:0;gap:10px}
+.schedule-progress small {display:flex;justify-content:space-between}
+.schedule-progress b {color:#fff;font-variant-numeric:tabular-nums}
+.schedule-progress>div {border-radius:8px;overflow:hidden;height:5px;background:#d6e5ff45}
+.schedule-progress i {background:linear-gradient(90deg,#57bfff,#71ffe1);border-radius:inherit}
+
+.schedule-panel .schedule-scroll {
+ padding:24px 6px;
+ scrollbar-color:#99afd3 #edf3fa;
+ overscroll-behavior-x:contain;
+ background-color:#f3f7ff;
+ background-image:radial-gradient(circle,#becce063 .85px,transparent 1px);
+ background-size:16px 16px;
+}
+.schedule-panel .schedule-graph {
+ --min-card:218px;
+ --gutter:16px;
+ padding-inline:12px;
+ min-width:calc((var(--min-card) + var(--gutter)) * var(--columns) - var(--gutter) + 24px) !important;
+}
+.schedule-panel .schedule-stage {margin:0 0 56px}
+.schedule-panel .schedule-stage:last-child {margin:0}
+.schedule-panel .stage-nodes {
+ display:flex;
+ gap:var(--gutter);
+ padding:0;
+ align-items:stretch;
+ justify-content:space-around;
+}
+.schedule-panel .graph-node {
+ --accent:var(--board-blue);
+ --accent-text:#1743c3;
+ --tint:#edf3ff;
+ width:auto;
+ flex:1 0 var(--min-card);
+ min-width:var(--min-card);
+ max-width:295px;
+ display:flex;
+ container-type:inline-size;
+}
+.schedule-panel .graph-node.losers {--accent:var(--board-teal);--accent-text:#006a5d;--tint:#e7f8f5}
+.schedule-panel .graph-node.custom {--accent:var(--board-gold);--accent-text:#974807;--tint:#fff4e3}
+.schedule-panel .graph-node .match-card {
+ display:flex;
+ flex-direction:column;
+ border:1px solid #d5e0f0;
+ border-radius:12px;
+ box-shadow:0 2px 3px #0e234008,0 6px 18px #0e34630a;
+ transition:border-color .22s,box-shadow .22s;
+}
+.schedule-panel .graph-node .match-meta {padding:0 10px;gap:4px;background:var(--tint);border-bottom:0}
+.schedule-panel .match-open {
+ color:var(--accent-text);
+ padding:8px 0;
+ font-weight:650;
+ font-size:13px;
+ min-height:38px;
+ line-height:1.4;
+ overflow-wrap:anywhere;
+}
+.schedule-panel .match-open span {display:block;color:inherit;font:inherit}
+.schedule-panel .match-open b {font-weight:750;letter-spacing:.03em}
+.schedule-panel .match-open:hover {text-decoration:underline;text-underline-offset:3px}
+.schedule-panel .match-meta .result-badge,.schedule-panel .match-meta .live-badge {
+ color:var(--board-muted);
+ font-size:12px;
+ font-weight:550;
+ flex-shrink:0;
+}
+.schedule-panel .completed .result-badge {color:var(--accent-text)}
+.schedule-panel .graph-node .live-card {border-color:#f47f91}
+.schedule-panel .match-meta .live-badge {color:#b91244}
+.schedule-panel .live-badge:before {
+ content:'';
+ width:6px;
+ height:6px;
+ display:inline-block;
+ margin:0 5px 2px 0;
+ border-radius:50%;
+ background:#f22957;
+}
+.schedule-panel .graph-node .team-row {
+ flex:1;
+ border-left:3px solid transparent;
+ padding:7px 10px 7px 7px;
+ min-height:55px;
+ gap:7px;
+ color:var(--board-text);
+}
+.schedule-panel .graph-node .team-row+.team-row {border-top-color:#e6edf7}
+.schedule-panel .graph-node .team-row.winner {border-left-color:var(--accent);background:var(--tint)}
+.schedule-panel .graph-node .team-row:is(.loser,.vacant) {color:var(--board-muted)}
+.schedule-panel .graph-node .team-icon {background:#e8eef9;color:#3e547e;border-radius:50%;width:30px;height:30px;font-size:13px}
+.schedule-panel .team-icon .icon {width:16px;height:16px}
+.schedule-panel .graph-node .team-row .name {font-size:15px;line-height:1.32;font-weight:650;white-space:normal;overflow-wrap:anywhere}
+.schedule-panel .graph-node .vacant .name {font-size:14px;font-weight:450}
+.schedule-panel .graph-node .team-row .name small {color:var(--board-muted);font-size:12px;margin-top:3px;white-space:nowrap;max-width:100%}
+.schedule-panel .graph-node .team-row .name:hover {color:var(--accent-text)}
+.schedule-panel .graph-node .team-row .score {
+ min-width:27px;
+ height:31px;
+ border-radius:6px;
+ background:#f1f5fb;
+ color:var(--board-muted);
+ font:700 21px/1 'Barlow Condensed',sans-serif;
+}
+.schedule-panel .graph-node .team-row.winner .score {background:var(--accent);color:white}
+.schedule-panel .graph-node .quick-win {
+ min-height:31px;
+ font-size:12px;
+ border:1px solid #c7d5e9;
+ padding:5px;
+ border-radius:6px;
+ font-weight:550;
+ background:white;
+ color:#334c74;
+ transition:background .16s,color .16s,border-color .16s;
+}
+.schedule-panel .graph-node .quick-win:hover:not(:disabled) {background:var(--accent);border-color:var(--accent);color:white}
+.schedule-panel .graph-node .quick-win.selected {background:transparent;border-color:transparent;color:var(--accent-text)}
+.schedule-panel .graph-node .quick-win:disabled:not(.selected) {opacity:.55;color:var(--board-muted)}
+.schedule-panel .vacant .quick-win {display:none}
+.schedule-panel .match-links {
+ display:flex;
+ align-items:center;
+ gap:7px;
+ padding:0 8px;
+ border-top:1px solid #e6edf7;
+ background:#fbfcff;
+}
+.schedule-panel .match-links button {
+ padding:4px 0;
+ display:flex;
+ align-items:center;
+ gap:4px;
+ color:#516889;
+ background:transparent;
+ border:0;
+ font-size:12px;
+ width:auto;
+ min-height:33px;
+ flex-shrink:0;
+}
+.schedule-panel .match-links .icon {width:14px;height:14px}
+.schedule-panel .match-links .edit-slot {margin-left:auto}
+.schedule-panel .match-links button:hover {color:var(--accent-text)}
+.schedule-panel .fixture-time {
+ padding:6px 10px;
+ background:#fff;
+ font-size:12px;
+ color:var(--board-muted);
+ overflow-wrap:anywhere;
+ border-bottom:1px solid #e6edf7;
+}
+.schedule-panel .graph-node button:focus-visible {outline:2px solid var(--accent);outline-offset:-1px}
+.schedule-connectors {position:absolute;inset:0;pointer-events:none;z-index:0}
+.schedule-connectors .route {color:var(--board-blue);opacity:.63;transition:opacity .16s}
+.schedule-connectors .route.losers {color:var(--board-teal)}
+.schedule-connectors .route.custom {color:var(--board-gold)}
+.schedule-connectors .wire,.schedule-connectors .spark {stroke:currentColor;stroke-width:1.6}
+.schedule-connectors .spark {opacity:0}
+.schedule-connectors .losers .wire {stroke-dasharray:5 4}
+.schedule-connectors .tip {fill:currentColor}
+.tracing .route:not(.linked) {opacity:.14}
+.schedule-connectors .route:is(.linked,.advancing) {opacity:1}
+.schedule-connectors .route.linked .wire {stroke-width:2.4}
+.schedule-panel .graph-node.linked .match-card {border-color:var(--accent)}
+.schedule-panel .graph-node:is(:hover,:focus-within,.advancing) .match-card {
+ border-color:var(--accent);
+ box-shadow:0 0 0 3px var(--tint),0 10px 28px #13398520;
+}
+@media (prefers-reduced-motion:no-preference) {
+ .schedule-panel .live-badge:before {animation:livePulse 2.2s ease-out infinite}
+ .schedule-connectors .route:is(.linked,.advancing) .spark {
+  stroke-width:4;
+  stroke-linecap:round;
+  stroke-dasharray:14 100;
+  animation:routeSpark .85s ease-in-out both;
+ }
+ .schedule-connectors .route.advancing .spark {animation-iteration-count:2}
+ .schedule-panel .graph-node.advancing .match-card {animation:advanceRing .95s ease-out}
+ .schedule-panel .team-row.advancing {animation:advanceGlow 1.15s .64s ease-out}
+}
+@keyframes livePulse {from{box-shadow:0 0 0 0 #f2295755}70%,to{box-shadow:0 0 0 5px #f2295700}}
+@keyframes routeSpark {from{opacity:0;stroke-dashoffset:14}20%,80%{opacity:1}to{opacity:0;stroke-dashoffset:-100}}
+@keyframes advanceRing {0%,30%{box-shadow:0 0 0 4px var(--accent)}}
+@keyframes advanceGlow {30%{box-shadow:inset 4px 0 0 var(--accent);background:var(--tint)}}
+@media (prefers-reduced-motion:reduce) {
+ .schedule-panel *,.schedule-panel *:before {transition:none!important;animation:none!important}
+ .schedule-panel .team-row.advancing {box-shadow:inset 3px 0 var(--accent)}
+}
+@container (max-width:255px) {
+ .schedule-panel .graph-node .team-row {gap:5px;padding-right:7px}
+ .schedule-panel .graph-node .team-icon {width:24px;height:24px}
+ .schedule-panel .graph-node .team-row .name {font-size:14px}
+ .schedule-panel .graph-node .win-label-full {display:none}
+ .schedule-panel .graph-node .win-label-short {display:inline}
+}
+@media screen and (max-width:800px) {
+ .schedule-panel>.schedule-honour {gap:16px;justify-content:space-between;padding:15px}
+ .schedule-panel .podium-team {gap:8px}
+ .podium-team .icon {width:22px;height:22px}
+ .schedule-panel .schedule-legend {gap:8px;padding:12px;font-size:12px}
+ .schedule-panel .schedule-legend i {width:14px}
+ .schedule-panel .schedule-legend span {gap:4px}
+ .schedule-panel .board-toolbar {padding:14px}
+ .schedule-panel .board-toolbar .actions {gap:8px}
+ .schedule-panel .board-toolbar .button {padding:6px 9px}
+ .schedule-panel .schedule-scroll {padding:16px 3px}
+ .schedule-panel .schedule-graph {--min-card:244px}
+ .schedule-panel .stage-nodes {justify-content:flex-start}
+ .schedule-panel .graph-node {max-width:calc(50vw - 42px)}
+ .schedule-panel .graph-node .quick-win {min-height:36px;font-size:14px;padding:5px 7px}
+ .schedule-panel .match-links button {min-height:36px}
+}
+@media screen and (max-width:580px) {
+ .schedule-honour .schedule-progress {width:100%;gap:6px}
+ .schedule-panel .graph-node {max-width:min(300px,100vw - 80px)}
+ .schedule-panel .schedule-legend small {display:block;margin-left:0;flex-basis:100%}
+ .schedule-panel .schedule-legend small:after {content:' · 左右滑动查看'}
+ .schedule-panel .bracket-foot {padding:12px 14px;flex-direction:column;gap:2px}
+}
+.present .schedule-panel .match-links button {display:none}
+.present .schedule-panel .match-links {display:none}
+.present .schedule-panel .graph-node .team-row .name {font-size:17px}
+@media print {
+ .schedule-panel .schedule-scroll {overflow:visible;padding:0;background:white}
+ .schedule-panel .schedule-graph {--min-card:0px;--gutter:6px}
+ .schedule-panel .graph-node .match-card {border-radius:3px;box-shadow:none}
+ .schedule-panel .graph-node .team-row {padding:5px;min-height:30px}
+ .schedule-panel .graph-node .team-row .name,.schedule-panel .match-open {font-size:11px}
+ .schedule-panel .graph-node .team-icon,.schedule-panel .match-links button,.schedule-panel .quick-win {display:none}
+ .schedule-panel .match-open b,.schedule-panel .match-meta .result-badge,.schedule-panel .graph-node .team-row .name small {font-size:9px}
+ .schedule-panel .graph-node .match-meta {padding:0 4px}
+ .schedule-panel .schedule-stage {margin-bottom:20px}
+ .schedule-panel .schedule-honour {background:white;color:#0a1832}
+ .schedule-panel .schedule-honour :is(small,b,strong) {color:#0a1832}
+ .schedule-panel .schedule-connectors {display:block}
+}
