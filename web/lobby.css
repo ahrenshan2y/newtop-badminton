@@ -19,7 +19,7 @@ body.lobby-mode #main{padding:0;margin:0;max-width:none;width:100%}
 .lobby-brand{gap:12px}
 .lobby-brand img{width:42px;height:42px;border-radius:8px}
 .lobby-brand b{font:400 29px/1 Anton,Impact,sans-serif;letter-spacing:1.2px;transform:skewX(-7deg);color:white}
-.lobby-brand>div{border-left:1px solid #cfe3ff4d;padding-left:21px;margin-left:9px;font-weight:650;font-size:16px;letter-spacing:1.7px;line-height:1.3}
+.lobby-brand>div{border-left:1px solid #cfe3ff4d;padding-left:21px;margin-left:9px;font-weight:600;font-size:16px;letter-spacing:.7px;line-height:1.3}
 .lobby-brand small{display:block;color:#a6bad7;font:700 12px/1 'Barlow Condensed',Arial;letter-spacing:1.15px;margin-top:5px}
 .lobby-live{gap:28px}.season-status{gap:10px;font-size:14px;color:#eff6ff;font-weight:500;letter-spacing:.5px}
 .season-status:before{content:'';width:7px;height:7px;border-radius:50%;background:var(--volt);box-shadow:0 0 0 4px #c5ff2e1f,0 0 14px #c5ff2e78}
@@ -36,10 +36,10 @@ body.lobby-mode #main{padding:0;margin:0;max-width:none;width:100%}
 .lobby-slide-copy{position:relative;min-width:0;z-index:2;pointer-events:none}
 .lobby-player-kicker,.lobby-current-team,.lobby-career,.lobby-hall-cta{display:flex;align-items:center}
 .lobby-player-kicker{color:var(--volt);letter-spacing:2.5px;gap:13px;font:700 17px 'Barlow Condensed',sans-serif}
-.lobby-player-kicker>span{font:500 14px 'Microsoft YaHei',sans-serif;letter-spacing:3px;color:#c3d5ec}
+.lobby-player-kicker>span{font:500 14px var(--ui-font);letter-spacing:3px;color:#c3d5ec}
 .speed-mark{width:25px;height:15px;background:repeating-linear-gradient(90deg,currentColor 0 5px,transparent 5px 9px);transform:skewX(-22deg)}
 .lobby-slide-copy h1{font:400 min(9.2vw,15dvh,172px)/1.14 Anton,Impact,sans-serif;margin:clamp(10px,1.9dvh,28px) 0 .11em -.035em;letter-spacing:-.02em;color:white;text-transform:uppercase;transform:skewX(-7deg);width:100%}
-.lobby-slide-copy h1.cjk{font-family:'Microsoft YaHei',sans-serif;font-weight:900;letter-spacing:-.05em}
+.lobby-slide-copy h1.cjk{font-family:var(--ui-font);font-weight:800;letter-spacing:-.035em;transform:none}
 .lobby-slide-copy h1 span{display:inline-block;max-width:100%;overflow-wrap:anywhere;white-space:nowrap}
 .lobby-current-team{gap:12px;line-height:1.4;flex-wrap:wrap;font-size:16px;color:#c5d6ec}
 .lobby-current-team svg{color:var(--volt);width:25px;height:25px;flex-shrink:0}
@@ -96,7 +96,7 @@ body.lobby-mode #main{padding:0;margin:0;max-width:none;width:100%}
 .lobby-filmstrip button:hover .lobby-thumb-image,.lobby-filmstrip button[aria-current] .lobby-thumb-image{filter:none}
 .lobby-filmstrip button[aria-current] .lobby-thumb-image{border-color:#07152a;box-shadow:0 0 0 2px var(--volt)}
 .lobby-filmstrip button[aria-current]>b{color:var(--volt);font-weight:700}
-.lobby-filmstrip b{font:500 12px/1.3 Arial,'Microsoft YaHei',sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;text-align:center}
+.lobby-filmstrip b{font:500 12px/1.3 var(--ui-font);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;text-align:center}
 .lobby-playback{padding:0;justify-self:start;display:flex;gap:12px;align-items:center;font-size:14px;color:#dae6f7}
 .play-ring{width:44px;height:44px;position:relative;border:2px solid #aac5f539;border-radius:50%;display:grid;place-items:center}
 .play-ring svg{position:absolute;width:48px;height:48px;transform:rotate(-90deg);fill:none;stroke-width:2;stroke:var(--volt);stroke-dasharray:100;stroke-dashoffset:100}
@@ -159,7 +159,7 @@ body.lobby-mode #main{padding:0;margin:0;max-width:none;width:100%}
  .immersive-lobby{--edge:5vw;--mast:calc(76px + env(safe-area-inset-top));--tray:calc(104px + env(safe-area-inset-bottom))}
  .lobby-masthead{inset-inline:0;padding:env(safe-area-inset-top) var(--edge) 0;border:none;background:linear-gradient(#010819dd,transparent)}
  .lobby-brand{gap:9px;display:grid;grid-template-columns:auto auto;row-gap:2px}.lobby-brand img{width:35px;height:35px;grid-row:span 2}
- .lobby-brand b{font-size:21px;letter-spacing:1px}.lobby-brand>div{border:0;margin:0;padding:0;letter-spacing:0;font:500 12px 'Microsoft YaHei',sans-serif}
+ .lobby-brand b{font-size:21px;letter-spacing:1px}.lobby-brand>div{border:0;margin:0;padding:0;letter-spacing:0;font:500 12px var(--ui-font)}
  .lobby-brand small,.season-status,.flight-lines,.shuttle-flight,.lobby-stage-controls,.lobby-slide-honors,.play-caption{display:none}
  .lobby-live .lobby-board-link{font-size:14px;padding:0 14px;gap:7px;height:41px;margin:0}
  .lobby-player-choice{display:block;width:100%;padding:0}
@@ -198,3 +198,5 @@ body.lobby-mode #main{padding:0;margin:0;max-width:none;width:100%}
  .lobby-stage-controls{gap:7px}#lobby-current i{height:12px}
 }
 @media(prefers-reduced-motion:reduce){.immersive-lobby *,.arena-backdrop:before{animation:none!important;transition:none!important}}
+
+@media(max-width:370px){.lobby-live .lobby-board-link{font-size:13px;padding:0 10px;gap:4px}.lobby-brand img{width:30px;height:30px}.lobby-brand>div{font-size:11px}}

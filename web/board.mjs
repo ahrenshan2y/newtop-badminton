@@ -37,50 +37,56 @@ function status(m, ready) {
  return m.sets.length ? '已完赛' : '已判胜';
 }
 
-function matchCard(s, m, {escape:e, icon, named, teamIcon}) {
- const ids = participants(s, m), ready = ids.every(Boolean) && ids[0] !== ids[1], wins = [0,0];
- for (const pair of m.sets) if (validGame(...pair, m.scoreRule)) wins[pair[0] > pair[1] ? 0 : 1]++;
- const group = m.branch === 'losers' ? 'losers' : m.branch === 'custom' ? 'custom' : 'main';
- const label = m.placement === 'third' ? '名次赛' : group === 'losers' ? '败者组' : group === 'custom' ? '附加晋级赛' : '主赛';
- const [prefix, matches] = group==='main' ? ['M',s.matches] : group==='losers' ? ['L',s.losers.matches] : ['P',s.extras];
- const code = prefix + String(matches.indexOf(m) + 1).padStart(2, '0');
- const title = matchRoundName(s, m).replace(/^主赛 · |^败者组 · /,'');
- const key = e(m.id);
- const fixture = [m.court,String(m.time||'').replace('T',' ')].filter(Boolean).join(' · ');
- function team(id, i) {
-  const won = !!m.winner && m.winner === id;
-  const choice = won ? '已胜出' : m.winner ? '改为胜者' : '设为胜者';
-  const bye = !id && (m.method === 'bye' || (m.branch==='losers' && m.sources?.[i]===null));
-  const name = e(named(s,id,bye ? '轮空' : m.branch==='losers'&&!m.round ? '待首轮负者' : '待晋级选手'));
-  const detail = m.sets.length ? m.sets.map(pair => pair[i]).join('  ·  ') : sourceLabel(s,m,i);
-  const tip = !ready ? '双方确定后可选择胜者' : s.archived ? '点击后可解锁本赛季并指定胜者' : m.placement==='third' ? '指定胜者并确定三四名' : '指定胜者并自动晋级';
-  return `<div class="team-row ${id ? '' : 'vacant'} ${m.winner ? won?'winner':'loser' : ''}">
-   ${id ? teamIcon(s,id) : `<span class="team-icon">${icon('users')}</span>`}
-   <button class="name team-name-button" data-match="${key}" title="${name} · ${e(sourceLabel(s,m,i))} · 查看或补录比分">${name}${bye?'':`<small>${e(detail)}</small>`}</button>
-   <button class="score" data-match="${key}" aria-label="${name}局分">${m.sets.length ? wins[i] : '–'}</button>
-   <button class="quick-win ${won?'selected':''}" data-action="quick-winner" data-id="${key}" data-winner="${e(id||'')}" aria-label="${won?'已胜出：':'设为胜者：'}${name}" title="${tip}" ${!ready||won||m.method==='bye'?'disabled':''}>
-    <span class="win-label-full">${choice}</span><span class="win-label-short">${won?'已胜':'胜出'}</span>
-   </button>
+export function matchCode(s,m) {
+ const [prefix,list] = m.branch==='losers' ? ['L',s.losers.matches] : m.branch==='custom' ? ['P',s.extras] : ['M',s.matches];
+ return prefix+String(list.indexOf(m)+1).padStart(2,'0');
+}
+
+export function slotLabel(s,m,side) {
+ const dep=dependencies(s,m).find(d=>d.side===side);
+ if (dep) return matchCode(s,dep.match)+(dep.kind==='loser'?' 负者':' 胜者');
+ if (m.method==='bye'||(m.branch==='losers' && m.sources?.[side]===null)) return '轮空';
+ return '待定';
+}
+
+function matchCard(s,m,{escape:e,icon,named,teamIcon}) {
+ const ids=participants(s,m), ready=ids.every(Boolean)&&ids[0]!==ids[1], wins=[0,0];
+ for (const pair of m.sets) if (validGame(...pair,m.scoreRule)) wins[pair[0]>pair[1]?0:1]++;
+ const group=m.branch==='losers'?'losers':m.branch==='custom'?'custom':'main';
+ const code=matchCode(s,m), key=e(m.id);
+ const fullTitle=matchRoundName(s,m);
+ const round=group==='custom'?fullTitle:fullTitle.replace(/^主赛 · /,'').replace(/^败者组 · /,'败者组').replace(/^8强赛$/,'八强');
+ const fixture=[m.court,String(m.time||'').replace('T',' ')].filter(Boolean).join(' · ');
+ function team(id,i) {
+  const won=!!m.winner&&m.winner===id;
+  const name=e(id?named(s,id):slotLabel(s,m,i));
+  const result=won?'已胜出':m.winner?'改为胜者':'设为胜者';
+  const hint=won?'本场胜者':s.archived?'解锁赛季并指定胜者':m.winner?'更改本场胜者':'选择本场胜者';
+  const score=m.sets.length?`<button class="score" data-match="${key}" aria-label="${name} 局分 ${wins[i]}">${wins[i]}</button>`:'';
+  const decide=ready||won?`<button class="quick-win ${won?'selected':''}" data-action="quick-winner" data-id="${key}" data-winner="${e(id)}" aria-label="${result}：${name}" title="${hint} · ${name}" ${!ready||won||m.method==='bye'?'disabled':''}>${icon('trophy')}</button>`:'';
+  return `<div class="team-row ${id?'':'vacant'} ${m.winner?won?'winner':'loser':''}">
+   ${id?teamIcon(s,id):`<span class="team-icon">${icon('users')}</span>`}
+   <button class="name team-name-button" data-match="${key}" title="${name} · ${e(sourceLabel(s,m,i))}">${name}${m.sets.length?`<small>${e(m.sets.map(pair=>pair[i]).join('  ·  '))}</small>`:''}</button>
+   ${score}${decide}
   </div>`;
  }
- const editable = m.round > 0 || m.branch === 'custom';
- const controls = editable
-  ? `<button class="edit-slot" data-action="opponents" data-id="${key}">${icon('edit')} 调整对手 / 晋级来源</button>`
-  : m.branch === 'losers' ? `<button class="edit-slot" data-action="loser-pairings">${icon('edit')} 调整败者组对阵</button>` : '';
+ const editable=m.round>0||group==='custom';
+ const adjust=editable?'调整对手与晋级来源':group==='losers'?'调整败者组对阵':'';
+ const scoreLabel=s.archived||m.sets.length?'比分':'录分';
  return `<div class="graph-node ${group}" data-node="${key}">
   <div class="match-card ${m.winner?'completed':''} ${m.status==='live'?'live-card':''}" id="card-${key}">
    <div class="match-meta">
-    <button class="match-open" data-match="${key}" aria-label="${code} 录入比分" title="${e(title)} · 比分 / 赛果">
-     <b>${code}</b><span>${label} · ${e(title)}</span>
+    <button class="match-open" data-match="${key}" aria-label="${code} ${e(fullTitle)}，${status(m,ready)}，查看赛果" title="${e(fullTitle)} · ${status(m,ready)}">
+     <b>${code}</b><span>${e(round)}</span>
     </button>
-    <span class="${m.status==='live'?'live-badge':'result-badge'}">${status(m,ready)}</span>
+    ${m.status==='live'?'<span class="live-badge">进行中</span>':''}
+    <div class="match-tools presentation-hide">
+     ${adjust?`<button class="edit-slot" data-action="${editable?'opponents':'loser-pairings'}" data-id="${key}" title="${adjust}" aria-label="${code} ${adjust}">${icon('swap')}</button>`:''}
+     ${ready?`<button class="record-score" data-match="${key}" aria-label="${code} ${s.archived?'查看比分':'录入比分'}" title="查看或录入比分">${icon(s.archived?'grid':'edit')}${scoreLabel}</button>`:''}
+    </div>
    </div>
-   ${fixture ? `<span class="fixture-time">${e(fixture)}</span>` : ''}
+   ${fixture?`<span class="fixture-time">${e(fixture)}</span>`:''}
    ${ids.map(team).join('')}
-   <div class="match-links">
-    <button data-match="${key}" title="查看或录入比分">${icon('grid')}比分</button>
-    ${controls}
-   </div>
   </div>
  </div>`;
 }
@@ -93,26 +99,27 @@ export function renderSchedule(s,ui) {
  const games = all.filter(m=>m.method!=='bye' && !(m.sources?.[1]===null && !m.slots?.[1]));
  const done = games.filter(m=>m.status==='done').length;
  const third = s.size>=4&&!s.extras.some(m=>m.placement==='third'||m.title==='三四名决赛');
+ const hasLosers=!!other;
  return `<div class="panel schedule-panel">
   <div class="board-toolbar">
-   <div class="actions"><span class="badge">${e(s.title)}</span><span class="schedule-format">7 分制 · 领先 2 分 · 12 分封顶 · 三局两胜</span></div>
-   <div class="actions presentation-hide">${btn('调整败者组','loser-pairings','small')}${btn(icon('plus')+'新增晋级赛','new-playoff','small')}${third?btn('新增三四名决赛','new-third-place','small'):''}</div>
+   <div class="schedule-legend">
+    <span><i class="main-line"></i>主赛</span>
+    ${hasLosers?'<span><i class="loser-line"></i>败者组</span>':''}
+    ${s.extras.length?`<span><i class="return-line"></i>${s.extras.some(m=>m.placement!=='third')?'附加赛':'名次赛'}</span>`:''}
+   </div>
+   <div class="actions presentation-hide">${hasLosers?btn('调整败者组','loser-pairings','small'):''}${btn(icon('plus')+'晋级赛','new-playoff','small')}${third?btn(icon('plus')+'季军赛','new-third-place','small'):''}</div>
   </div>
   <div class="schedule-honour">
-   <div class="podium-team">${icon('trophy')}<div><small>${s.championMatchId?'总决赛冠军':'主赛冠军'}</small><strong>${champion?e(named(s,champion)):'冠军待定'}</strong></div></div>
-   ${other ? `<div class="podium-team">${icon('flag')}<div><small>败者组冠军</small><strong>${other.winner?e(named(s,other.winner)):'待决出'}</strong></div></div>`:''}
-   <div class="schedule-progress"><small>比赛进度 <b>${done} / ${games.length} 场</b></small><div><i style="width:${100*done/(games.length||1)}%"></i></div></div>
-  </div>
-  <div class="schedule-legend">
-   <span><i class="main-line"></i>主赛</span><span><i class="loser-line"></i>败者组</span><span><i class="return-line"></i>名次赛与自定义路线</span>
-   <small>从下往上晋级 · 点击对阵录分</small>
+   <div class="schedule-progress${s.archived?' archived':''}"><span>${s.archived?'已归档':'已完赛'}</span><div><i style="width:${100*done/(games.length||1)}%"></i></div><b>${done} / ${games.length} 场</b></div>
+   ${champion?`<div class="podium-team">${icon('trophy')}冠军 <strong>${e(named(s,champion))}</strong></div>`:''}
+   ${other?.winner?`<div class="podium-team">${icon('flag')}败者组冠军 <strong>${e(named(s,other.winner))}</strong></div>`:''}
+   <div class="board-key presentation-hide"><span>${icon('trophy')}选胜者</span><span>${icon('swap')}换对手</span></div>
   </div>
   <div class="schedule-scroll" tabindex="0" role="region" aria-label="上下晋级图，可左右滚动查看全部对阵">
    <div class="schedule-graph" data-season-id="${e(s.id)}" style="--columns:${columns}">
     ${rows.map((row,i)=>`<section class="schedule-stage" aria-label="阶段 ${i+1}"><div class="stage-nodes">${row.map(m=>matchCard(s,m,ui)).join('')}</div></section>`).reverse().join('')}
    </div>
   </div>
-  <div class="bracket-foot"><span>调整对手可指定战队，或接入其他场次的胜者、负者。</span><span>改变来源会清除相关后续赛果与积分。</span></div>
  </div>`;
 }
 

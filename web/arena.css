@@ -1,5 +1,6 @@
+@font-face{font-family:"Noto Sans SC";src:url(noto-sans-sc.woff2) format("woff2");font-weight:100 900;font-display:swap}
 /* Championship visual system */
-:root{--ink:#0a1832;--muted:#5a6c87;--green:#2054ed;--lime:#cbff32;--line:#dce5f1;--bg:#f4f7fc;--blue:#2054ed;--nav:#07152d;--shadow:0 3px 4px #0e234004,0 8px 26px #0e346306;font:16px/1.5 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+:root{--ink:#0a1832;--muted:#5a6c87;--green:#2054ed;--lime:#cbff32;--line:#dce5f1;--bg:#f4f7fc;--blue:#2054ed;--nav:#07152d;--shadow:0 3px 4px #0e234004,0 8px 26px #0e346306;--ui-font:"Noto Sans SC","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;font:16px/1.5 var(--ui-font)}
 body{background:var(--bg);color:var(--ink)}
 button,a,.button,select{transition:color .2s,background-color .2s,border-color .2s,box-shadow .24s,transform .24s}
 button:focus-visible,a:focus-visible,input:focus,select:focus,textarea:focus{outline-color:#4683f0}
@@ -8,30 +9,30 @@ input[type=checkbox],input[type=radio]{accent-color:var(--blue)}
 select,textarea,input{font-size:16px}
 .sidebar{padding:25px 18px 22px;background:linear-gradient(180deg,#0b2148 0,#06132c 30%,#061631 100%);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#253d61 transparent}
 .sidebar .brand{gap:11px;padding-left:9px;font:400 25px/1 Anton,Impact,sans-serif;letter-spacing:1.6px}
-.brand small{font:500 12px/1.4 "Microsoft YaHei",sans-serif;color:#c0d0e7;margin-top:6px;letter-spacing:.6px}
+.brand small{font:500 12px/1.4 var(--ui-font);color:#c0d0e7;margin-top:6px;letter-spacing:.6px}
 .brand-mark{height:42px;width:42px;border-radius:9px}
 .side-label{font:700 14px/1.3 "Barlow Condensed",sans-serif;letter-spacing:1.6px;color:#90a9cc;margin:34px 0 15px 12px}
-.sidebar nav{gap:5px}
-.sidebar nav button{border:0;border-radius:9px;padding:12px 16px;font-size:15px;letter-spacing:.3px;color:#c4d2e9;position:relative}
+.sidebar nav{gap:5px;margin:32px 0 24px}.sidebar .season-side{border-top:1px solid #ffffff20;padding-top:22px}
+.sidebar nav button{border:0;border-radius:9px;padding:12px 16px;font-size:15px;font-weight:500;letter-spacing:.2px;color:#c4d2e9;position:relative}
 .sidebar nav button .icon{width:19px;height:19px;transition:transform .28s}
 .sidebar nav button.active{background:#1d50e6;color:#fff;box-shadow:0 6px 19px #0027794d;font-weight:650}
 .sidebar nav button.active:after{content:'';position:absolute;right:13px;width:5px;height:13px;transform:skew(-14deg);background:var(--lime)}
 .sidebar nav button:hover:not(.active){background:#173256}
 .sidebar nav button:hover .icon{transform:translateX(2px)}
-.season-side .side-label{margin-top:24px;font:500 13px "Microsoft YaHei",sans-serif;letter-spacing:.4px}
+.season-side .side-label{margin-top:24px;font:500 13px var(--ui-font);letter-spacing:.4px}
 .season-side>button{padding:11px 12px;color:#e4edff;font-size:14px;border:1px solid #bdceff42;background:#9cbeff0c;border-radius:8px;align-items:center;text-align:left;overflow-wrap:anywhere}
 .season-side>button:hover{border-color:#b3caeb}
 .season-line{font-size:13px;color:#b1c6e3}.season-line i,.storage-label span{background:none;color:#b8fa59}
 .season-line i{background:currentColor}.side-bottom{padding:8px 7px 0}.side-bottom small,.side-bottom b,.admin-name,.admin-avatar{display:none}
 .storage-label{border-color:#b7d2f932;color:#b1c6e3;font-size:13px}
-.shell>header{height:64px;background:#fff;border-color:#dbe4f3}
+.shell>header{height:56px;background:#fff;border-color:#dbe4f3}
 .breadcrumb,.save-status{font-size:14px;color:#61748d}
-.breadcrumb b{color:#122947;font-weight:600}
+.breadcrumb .event-title{font:600 15px var(--ui-font);color:#213959;margin:0;letter-spacing:.03em}.breadcrumb b{display:none}.save-status[data-synced]::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#00ab82;margin-right:8px;vertical-align:2px}
 #edit-access{background:#e8f7f3;color:#007360}
 .icon-button{color:#496385;border-radius:8px}
 .icon-button:hover{background:#e8efff;color:var(--blue)}
 .page-heading{margin-bottom:20px;flex-wrap:wrap}
-.page-heading h1{font-size:30px;font-weight:750;line-height:1.3;letter-spacing:.1px}
+.page-heading h1{font-size:27px;font-weight:700;line-height:1.3;letter-spacing:.1px}
 .page-heading p{margin-top:6px;font-size:14px;max-width:none;color:#556a86}
 .eyebrow,.section-title small{font:700 14px/1.3 "Barlow Condensed",sans-serif;letter-spacing:1.9px;color:#2459dd}
 .page-heading .eyebrow{display:flex;align-items:center;gap:10px;margin-bottom:6px}
@@ -60,8 +61,8 @@ select,textarea,input{font-size:16px}
  background:linear-gradient(98deg,#04132f 2%,#09255aaf 55%,#0d48de1a),url(arena.jpg) center 62%/cover;color:#fff;border:0;
  border-radius:16px;box-shadow:0 10px 26px -16px #16316e77
 }
-.hero{min-height:250px;padding:30px 34px}
-.hero-badges{margin-top:16px;flex-wrap:wrap}
+.hero{min-height:154px;padding:23px 30px}.hero h2{max-width:100%;overflow-wrap:anywhere}.hero-badges{margin-top:8px}.hero-sport img{max-width:132px}
+.hero-badges{flex-wrap:wrap}
 .hero-copy .eyebrow{margin-bottom:10px}
 @media(prefers-reduced-motion:no-preference){.hero-sport img{animation:shuttle-enter .8s cubic-bezier(.16,.88,.26,1) both}}
 @keyframes shuttle-enter{from{opacity:.42;transform:translate(24%,-16%) rotate(18deg) scale(.8)}}
@@ -75,11 +76,11 @@ select,textarea,input{font-size:16px}
 .stat,.stat:last-child{border-top:1px solid var(--line)}
 .stat-icon{background:#eaf1ff!important;color:#2856d3!important;border-radius:10px!important}
 .stat-value,.challenge-stats b,.profile-statistics strong{color:#0a2449;font-family:'Barlow Condensed',Arial;font-weight:700;font-size:40px;line-height:1.1}
-.stat-label,.profile-statistics span,.stat-value small{font-size:14px;color:#516581}
+.stat-label,.profile-statistics span,.stat-value small{font:500 14px/1.45 var(--ui-font);color:#516581}.stat-label{margin-bottom:4px}.stat-value{font-size:34px}.stat{padding-block:14px}
 .player-card,.stat,.challenge-card{transition:box-shadow .24s,border-color .24s,transform .24s}
 .player-card:hover,.challenge-card:hover,.stat:hover{border-color:#a8c1f3;box-shadow:0 7px 18px #0729780e;transform:translateY(-2px)}
 .profile-heading{padding:28px;position:relative;margin:0 0 24px}
-.profile-heading h1{font:400 46px/1.25 Anton,"Microsoft YaHei",sans-serif;text-transform:uppercase;transform:skew(-5deg);color:white;margin:6px 0;letter-spacing:1px;overflow-wrap:anywhere}
+.profile-heading h1{font:750 40px/1.25 var(--ui-font);color:white;margin:6px 0;letter-spacing:1px;overflow-wrap:anywhere}
 .profile-personal-identity{min-width:0}
 .profile-personal-identity>.avatar{border:3px solid white;color:white;background:#1e54cc;width:91px;height:91px}
 .profile-heading .button:not(.primary){background:#0c1a349e;border-color:#edf6ff73;color:white;backdrop-filter:blur(8px)}
@@ -153,14 +154,14 @@ select,textarea,input{font-size:16px}
 @media(max-height:820px){
  .sidebar{padding-block:18px}
  .side-label,.season-side .side-label{margin-block:20px 11px}
- .sidebar nav button{padding-block:10px}.sidebar nav{gap:3px}
+ .sidebar nav button{padding-block:10px}.sidebar nav{gap:3px;margin:21px 0}
  .side-bottom{padding:0}.storage-label{margin-top:7px;padding-top:10px}
 }
 @media(max-width:800px){
  .shell>header{height:60px;padding:0 15px;gap:10px}
  .breadcrumb{flex:1;white-space:nowrap;font-size:13px}
  .header-right{gap:7px}.header-right #edit-access{display:none}.save-status{max-width:38vw;font-size:12px}
- .page-heading{gap:15px;margin-bottom:16px}.page-heading h1{font-size:26px}
+ .breadcrumb .event-title{display:none}.breadcrumb b{display:inline;color:#122947;font-weight:600}.page-heading{gap:15px;margin-bottom:16px}.page-heading h1{font-size:26px}
  .page-heading .actions{justify-content:flex-start;gap:7px}
  .button,.button.small{font-size:14px;min-height:39px;padding:8px 11px}
  .tabs button,.tabs button.active{padding:7px 10px;font-size:14px}
@@ -192,3 +193,10 @@ select,textarea,input{font-size:16px}
  .header-right .save-status{display:block}
 }
 @media print{body{background:white}body:not(.lobby-mode) .sidebar{display:none}#toast{display:none}}
+
+.season-line.archived i{color:#8393ad}.note-box>summary{cursor:pointer;color:#27497b;font-weight:550}.note-box>summary+p{margin-top:8px}.season-source{display:block;color:#ccdefa;line-height:1.45;margin-top:3px}.season-rule-details summary{cursor:pointer}
+@media (max-width:540px){.page-heading{gap:12px}.page-heading .actions .button{padding-inline:9px;gap:5px}.page-heading .actions .button[data-action=print] .icon{display:none}.season-rule-summary{flex-wrap:wrap}}
+@media(max-width:370px){.page-heading .actions .button .icon{display:none}.lobby-brand img{width:30px;height:30px}}
+
+@media screen and (max-width:800px){body:not(.present) .page-heading>h1{position:absolute;height:1px;width:1px;overflow:hidden;clip-path:inset(50%)}body:not(.present) .page-heading:has(h1:only-child){margin:0}.breadcrumb b{font-size:17px;font-weight:650}.hero-sport{display:flex;right:4%}.hero .hero-sport img{width:85px}.hero .hero-copy{max-width:71%}.hero h2{font-size:24px}.score-help{font-size:13px}}
+@media(max-width:370px){.hero .hero-sport img{width:68px}.score-help{font-size:12px}}
