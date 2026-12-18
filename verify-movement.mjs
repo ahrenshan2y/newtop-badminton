@@ -69,7 +69,7 @@ test('移动发球可控方向，网前与后场极限站位的轨迹均在画�
    const q=shuttleAt(f,f.duration*n/36);
    for(const s of [-1,1]){
     const a=project(q.x*s,q.z*s,q.h);
-    assert.ok(a.x>20&&a.x<1180&&a.y>=23&&a.y<600);
+    assert.ok(a.x>20&&a.x<1180&&a.y>=23&&a.y<750);
    }
   }
  }

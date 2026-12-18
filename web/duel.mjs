@@ -8,7 +8,7 @@ import {createCourt} from './duel-court.mjs';
 
 roster();
 const $=q=>document.querySelector(q);
-const court=createCourt($('canvas')),dialog=$('#dialog'),controls=$('#controls'),prompt=$('#prompt');
+const court=createCourt($('.court>canvas')),dialog=$('#dialog'),controls=$('#controls'),prompt=$('#prompt');
 const teams=['蓝方','橙方'];
 const action=(text,id,primary=true)=>`<button class="dialog-action ${primary?'primary':''}" id="${id}">${text}</button>`;
 let game=null,fb=null,sound=true,modal='',tick=0;
@@ -58,6 +58,7 @@ dialog.oncancel=e=>{e.preventDefault();dismiss()};
 $('#dismiss').onclick=dismiss;
 $('#help').onclick=()=>{
  box('help','玩法说明',`<p><strong>按住蓄力，松开挥拍。</strong>同一球种按得越久，球打得越深。650 毫秒蓄满，满力后仍要松开出拍。</p>
+ <p><strong>看影子跑位。</strong>球下的虚线连着球影，影子越靠近底线，越需要往后退。右上小地图的黄点是球的当前位置，点一下可收起。</p>
  <p><strong>A</strong> 高远　<strong>S</strong> 吊球　<strong>D</strong> 扣杀<br>用高远或吊球发球，扣杀要在高点击球。</p>
  <p>方向键跑位，蓄力时轻点 ← 或 → 选边，不选边就打直线。比如按住 S，轻点 ← 后迅速松开 S，就能吊到左前场。</p>
  <p><strong>同屏</strong>　蓝方 WASD 移动、FGH 挥拍，橙方方向键移动、JKL 挥拍。左右以屏幕为准。</p>
@@ -81,7 +82,7 @@ function buildControls(g){
  prompt.textContent=g?'':'娱乐对局，不计入赛事积分';
  controls.classList.toggle('vs',vs);
  controls.innerHTML=!g?'':(vs?[0,1]:[g.side]).map(side=>padHTML(vs,side)).join('');
- $('canvas').setAttribute('aria-label',g?vs?'近场蓝方，远场橙方':teams[g.side]+'在近场，使用方向键移动':'羽球对决');
+ $('.court>canvas').setAttribute('aria-label',g?vs?'近场蓝方，远场橙方':teams[g.side]+'在近场，使用方向键移动':'羽球对决');
 }
 function displayRoles(g){
  document.querySelectorAll('.team').forEach((item,side)=>{

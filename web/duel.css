@@ -51,7 +51,7 @@ body:not(.playing) .court>canvas{visibility:hidden}
 .period strong{font-size:.94em}.period small{font-size:.69em;color:#bed3fc}
 #rally,#moment{left:50%;transform:translateX(-50%);white-space:nowrap;border-radius:20px;text-shadow:0 2px 5px #030e24aa}
 #rally{top:21%;font-size:clamp(12px,1.3cqw,20px);color:#e3f2ff;letter-spacing:.04em}
-#moment{top:42%;font-size:clamp(14px,3cqw,52px);font-weight:850;font-style:italic;max-width:86%;overflow:hidden;text-overflow:ellipsis;padding:.12em .65em .16em .5em;background:#021431d9;border:1px solid #addcff4d;border-radius:.28em;color:var(--lime)}
+#moment{top:3.5%;font-size:clamp(14px,3cqw,52px);font-weight:850;font-style:italic;max-width:86%;overflow:hidden;text-overflow:ellipsis;padding:.12em .65em .16em .5em;background:#021431d9;border:1px solid #addcff4d;border-radius:.28em;color:var(--lime)}
 #dock{width:100%;z-index:1}
 .home-actions,#controls,.bank{display:grid;gap:13px}
 .home-actions{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -322,4 +322,53 @@ dialog.picking{width:min(754px,calc(100% - 24px));padding:22px;background:linear
  .role-fields input[name]{height:34px;font-size:16px}
  .picking .dialog-action{height:39px;align-self:end}
  .role-select+.dialog-action{grid-column:1/-1}
+}
+
+/* Play uses a deeper field of view than the wide menu poster. */
+.playing .court{aspect-ratio:8/5;align-self:center}
+.playing .court>canvas{position:absolute;inset:0;border-radius:inherit}
+.playing #rally{left:1.75%;right:auto;top:calc(3.4% + clamp(94px,12.5cqw,184px));bottom:auto;font-weight:650}
+@media(min-height:531px) and (min-width:691px){
+ .playing main{align-items:center;gap:12px;padding:4px 0 8px}
+ .playing .court{width:min(100%,calc((100dvh - var(--head) - 145px)*1.6));min-width:min(100%,526px)}
+ .playing #dock{width:min(100%,max(820px,calc((100dvh - var(--head) - 145px)*1.6)))}
+}
+@media(max-height:530px) and (orientation:landscape){
+ .playing .court{height:calc(100dvh - 102px);width:min(100%,calc((100dvh - 102px)*1.6))}
+ .playing #rally{top:calc(1.75% + 7.7em);bottom:auto}
+}
+@media(max-width:690px) and (orientation:portrait){
+ .playing main{gap:14px;padding-block:76px 8px;min-height:calc(100svh - var(--head))}
+ .playing .court{width:min(100%,max(320px,calc((100svh - 318px)*1.6)));height:clamp(62.5vw,calc(100svh - 318px),103.2vw)}
+ .playing main:has(#controls.vs) .court{height:clamp(62.5vw,calc(100svh - 367px),103.2vw)}
+ .playing #rally{left:2%;top:3%;bottom:auto}
+ .playing .line{margin:10px auto 0}
+ .playing #prompt{font-size:15px}
+}
+
+/* In phone landscape the space beside the court keeps the far corners clear. */
+@media(max-height:530px) and (orientation:landscape) and (min-aspect-ratio:17/10){
+ .playing .court{overflow:visible}
+ .playing .hud{left:auto;right:calc(100% + 9px);min-width:0;width:min(154px,calc(50vw - 50cqw - 15px));max-width:none}
+ .playing .hud .team{gap:3px;padding:0 0 0 4px}
+ .playing .team div{gap:2px}
+ .playing .team em:empty{display:none}
+ .playing .team b{min-width:1.32em}
+ .playing .duel-radar{left:calc(100% + 10px);right:auto;width:clamp(52px,14cqw,76px)}
+ .playing #rally{left:auto;right:calc(100% + 10px);top:7.7em}
+}
+@media (max-height:530px) and (orientation:landscape) and (max-aspect-ratio:17/10){
+ .playing .hud{min-width:0;width:27cqw}
+ .playing .team span em{display:none}
+}
+
+@media (min-height:531px) and (min-width:691px){
+ .playing #dock{container-type:inline-size}
+ .vs .stroke{white-space:nowrap;gap:6px;padding:0 3px}
+ @container (max-width:980px){
+  .vs .bank{grid-template-columns:78px repeat(3,minmax(0,1fr));gap:7px}
+  .vs .stroke{font-size:16px}
+  .vs .stroke svg{display:none}
+  .vs .stroke .force{font-size:13px;white-space:normal}
+ }
 }

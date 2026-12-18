@@ -1,0 +1,27 @@
+.duel-radar{
+ display:none;position:absolute;top:3.4%;right:1.75%;z-index:1;
+ width:clamp(54px,9cqw,112px);aspect-ratio:100/136;
+ background:linear-gradient(145deg,#102f56ef,#04152ee8);
+ border:1px solid #a4d8ff55;border-radius:clamp(7px,.9cqw,13px);
+ box-shadow:inset 0 1px #e0f6ff19,0 4px 12px #020f2c42;
+ -webkit-touch-callout:none;
+}
+body.playing .duel-radar{display:grid;place-items:center}
+.duel-radar svg{display:block;width:100%;height:auto;stroke:none;pointer-events:none}
+.duel-radar[aria-expanded=false]{width:clamp(36px,4cqw,44px);aspect-ratio:1}
+.duel-radar .dr-icon{width:62%}
+.duel-radar[aria-expanded=true] .dr-icon,.duel-radar[aria-expanded=false] .dr-map{display:none}
+.duel-radar:focus-visible{outline-offset:1px}
+@media(hover:hover){
+ .duel-radar:hover{border-color:#b9eaff;box-shadow:0 0 0 2px #81dfff36}
+}
+@media(max-width:690px) and (orientation:portrait){
+ .duel-radar{width:clamp(54px,16.4cqw,64px)}
+}
+@media(max-height:530px) and (orientation:landscape){
+ .duel-radar{top:1.75%;width:clamp(46px,9cqw,74px)}
+}
+body:has(#duel-chat:not([hidden])) .duel-radar{visibility:hidden}
+@media(max-width:1139px) and (min-width:691px),(max-height:530px) and (orientation:landscape){
+ body:has(#duel-chat-preview:not([hidden])) .duel-radar{visibility:hidden}
+}
