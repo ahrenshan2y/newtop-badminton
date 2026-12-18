@@ -41,12 +41,12 @@ export function pointBreak(old,m){
  if(m.phase!=='serve'||m.last?.kind!=='miss'||old?.phase!=='rally')return null;
  const newRound=m.round>old.round;
  return {
-  duration:newRound?5000:3000,
+  duration:newRound?5000:1500,
   next:newRound?'第 '+m.round+' 局':'下一球',
   title:m.names[m.turn]+(newRound?' 拿下第 '+old.round+' 局':' 得分')
  };
 }
 export function breakNotice(next,remaining,server){
- const seconds=Math.ceil(remaining/1000)+' 秒';
+ const seconds=Math.ceil(remaining/500)/2+' 秒';
  return {seconds,tip:next+' · '+seconds+'后由'+server+'发球'};
 }

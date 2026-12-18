@@ -73,13 +73,14 @@ test('辅助提示与实际回击的高度、距离、时机一致',()=>{
   }
  }
 });
-test('得分后停 3 秒，换局停 5 秒，比赛结束不再发球',()=>{
+test('得分后停 1.5 秒，每半秒倒数，换局停 5 秒，比赛结束不再发球',()=>{
  const rally=playLocal(freshMatch(),serveFrom({side:0,x:0,z:365},'drop',0,50));
  const miss={kind:'miss',at:1400};
  const rest=pointBreak(rally,playLocal(rally,miss));
- assert.equal(rest.duration,3000);
- assert.equal(breakNotice(rest.next,rest.duration,'陪练').tip,'下一球 · 3 秒后由陪练发球');
- assert.equal(breakNotice(rest.next,1,'你').seconds,'1 秒');
+ assert.equal(rest.duration,1500);
+ assert.equal(breakNotice(rest.next,rest.duration,'陪练').tip,'下一球 · 1.5 秒后由陪练发球');
+ assert.deepEqual([1500,1001,1000,501,500,1].map(ms=>breakNotice(rest.next,ms,'你').seconds),
+  ['1.5 秒','1.5 秒','1 秒','1 秒','0.5 秒','0.5 秒']);
  const gamePoint={...rally,score:[6,2]};
  const next=playLocal(gamePoint,miss);
  const interval=pointBreak(gamePoint,next);
