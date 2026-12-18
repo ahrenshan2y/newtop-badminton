@@ -3,16 +3,21 @@ import {powerOf} from './duel-movement.mjs';
 
 const arrows=['ArrowUp','ArrowLeft','ArrowDown','ArrowRight'];
 const wasd=['KeyW','KeyA','KeyS','KeyD'];
+// Remote opponents have their own keyboard. Only the second player sharing
+// this device needs separate keys.
+const primary={move:wasd,labels:'WASD',shots:'123'};
+const secondary={move:arrows,labels:'↑←↓→',shots:'789'};
+const layoutFor=(vs,side)=>vs&&side===1?secondary:primary;
 const kinds=Object.keys(shotName);
 const team=['蓝方','橙方'];
 export function padHTML(vs,side){
- const text=vs&&side===0?'WASD':'↑←↓→';
- const keys=vs?(side?'JKL':'FGH'):'ASD';
+ const {labels,shots:keys}=layoutFor(vs,side);
+ const text=globalThis.matchMedia?.('(pointer:coarse)')?.matches?'↑←↓→':labels;
  return `<div class="bank ${side?'red':'blue'}">
  <div role="group" class="stick" data-side="${side}" aria-label="${team[side]}移动">
   <div class="stick-disc">${[...text].map(key=>`<span>${key}</span>`).join('')}<i></i></div>
  </div>
- ${kinds.map((kind,i)=>`<button class="stroke" data-kind="${kind}" data-side="${side}" aria-label="${team[side]}${shotName[kind]}"><svg><use href="#${kind}"/></svg>${shotName[kind]}<kbd>${keys[i]}</kbd><span class="force" aria-hidden="true"></span></button>`).join('')}</div>`;
+ ${kinds.map((kind,i)=>`<button class="stroke" data-kind="${kind}" data-side="${side}" aria-label="${team[side]}${shotName[kind]}" aria-keyshortcuts="${keys[i]}"><svg><use href="#${kind}"/></svg>${shotName[kind]}<kbd>${keys[i]}</kbd><span class="force" aria-hidden="true"></span></button>`).join('')}</div>`;
 }
 export function attachInput(controls,getGame,press,chat){
  const keys=new Map(),sticks=[null,null];
@@ -63,7 +68,7 @@ export function attachInput(controls,getGame,press,chat){
  }
  function axis(side,vs){
   if(sticks[side])return sticks[side];
-  const layout=vs&&side===0?wasd:arrows;
+  const layout=layoutFor(vs,side).move;
   const now=performance.now(),[up,left,down,right]=layout.map(key=>Number(keys.get(key)>now));
   return {x:right-left,y:down-up};
  }
@@ -86,7 +91,7 @@ export function attachInput(controls,getGame,press,chat){
   if(e.key==='Enter'&&g.online&&!e.repeat){
    e.preventDefault();chat.toggle();return;
   }
-  if(arrows.includes(e.code)||vs&&wasd.includes(e.code)){
+  if(wasd.includes(e.code)||vs&&arrows.includes(e.code)){
    e.preventDefault();
    if(!keys.has(e.code)||keys.get(e.code)!==Infinity){
     keys.set(e.code,Infinity);
@@ -94,11 +99,15 @@ export function attachInput(controls,getGame,press,chat){
    }
    meter();return;
   }
-  const key=e.code.replace(/^Key/,''),first=vs?'FGH':'ASD';
-  if(e.repeat||key.length!==1)return;
-  const idx=first.indexOf(key),second='JKL'.indexOf(key);
-  if(idx<0&&second<0)return;
-  e.preventDefault();begin(kinds[idx>=0?idx:second],vs?Number(idx<0):g.side,e.code);
+  // Use physical digit codes so the top row and numeric keypad also work
+  // on non-English layouts and with Num Lock switched off.
+  const digit=/^(?:Digit|Numpad)([0-9])$/.exec(e.code)?.[1];
+  if(!digit)return;
+  const side=vs?Number(secondary.shots.includes(digit)):g.side;
+  const idx=layoutFor(vs,side).shots.indexOf(digit);
+  if(idx<0)return;
+  e.preventDefault();
+  if(!e.repeat)begin(kinds[idx],side,e.code);
  });
  document.addEventListener('keyup',e=>{
   if(keys.has(e.code))keys.set(e.code,keys.get(e.code+'-start')+58);

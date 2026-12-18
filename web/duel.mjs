@@ -57,11 +57,11 @@ function dismiss(){
 dialog.oncancel=e=>{e.preventDefault();dismiss()};
 $('#dismiss').onclick=dismiss;
 $('#help').onclick=()=>{
- box('help','玩法说明',`<p><strong>按住蓄力，松开挥拍。</strong>同一球种按得越久，球打得越深。650 毫秒蓄满，满力后仍要松开出拍。</p>
- <p><strong>看影子跑位。</strong>球下的虚线连着球影，影子越靠近底线，越需要往后退。右上小地图的黄点是球的当前位置，点一下可收起。</p>
- <p><strong>A</strong> 高远　<strong>S</strong> 吊球　<strong>D</strong> 扣杀<br>用高远或吊球发球，扣杀要在高点击球。</p>
- <p>方向键跑位，蓄力时轻点 ← 或 → 选边，不选边就打直线。比如按住 S，轻点 ← 后迅速松开 S，就能吊到左前场。</p>
- <p><strong>同屏</strong>　蓝方 WASD 移动、FGH 挥拍，橙方方向键移动、JKL 挥拍。左右以屏幕为准。</p>
+ box('help','玩法说明',`<p><strong>W</strong> 前进　<strong>S</strong> 后退　<strong>A</strong> 左移　<strong>D</strong> 右移<br><strong>1</strong> 高远　<strong>2</strong> 吊球　<strong>3</strong> 扣杀</p>
+ <p>主键盘和小键盘均可。按住数字键蓄力，松开挥拍。按得越久越远，650 毫秒蓄满。发球用 1 或 2，高点击球可用 3 扣杀。</p>
+ <p>蓄力时点按 A 或 D 选边。比如按住 2，轻点 A，再迅速松开 2，就能吊到左前场。</p>
+ <p><strong>同屏双人</strong><br>蓝方用 WASD 移动，1 / 2 / 3 击球。<br>橙方用方向键移动，7 高远、8 吊球、9 扣杀。双方方向以屏幕为准。</p>
+ <p><strong>看影子跑位。</strong>球下的虚线连着球影，右上小地图的黄点表示球的当前位置，点一下可收起。</p>
  <p><strong>手机</strong>　摇杆移动、选边，长按球种蓄力。<br><strong>联机</strong>　Enter 聊天，Esc 收起。聊天时比赛继续。</p>
  <p class="small">三局两胜，7 分且领先 2 分胜出，12 分封顶。小游戏单独计分。</p>
  ${action('知道了','ok')}`);
@@ -82,7 +82,7 @@ function buildControls(g){
  prompt.textContent=g?'':'娱乐对局，不计入赛事积分';
  controls.classList.toggle('vs',vs);
  controls.innerHTML=!g?'':(vs?[0,1]:[g.side]).map(side=>padHTML(vs,side)).join('');
- $('.court>canvas').setAttribute('aria-label',g?vs?'近场蓝方，远场橙方':teams[g.side]+'在近场，使用方向键移动':'羽球对决');
+ $('.court>canvas').setAttribute('aria-label',g?vs?'蓝方 WASD 移动、123 击球，橙方方向键移动、789 击球':teams[g.side]+'在近场，WASD 移动、123 击球':'羽球对决');
 }
 function displayRoles(g){
  document.querySelectorAll('.team').forEach((item,side)=>{
