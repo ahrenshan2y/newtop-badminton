@@ -1,14 +1,20 @@
 import {choose,roster,assignRoles} from './duel-roles.mjs';
 import {API_BASE} from './config.mjs';
-import {freshMatch,playLocal,sparring,sign} from './duel-model.mjs';
+import {freshMatch,playLocal,sparring,sign,shotName} from './duel-model.mjs';
 import {makePlayers,walk,approach,mark,flight3D,aimFor,position,serveFrom,returnFrom,opportunity} from './duel-movement.mjs';
 import {createChat} from './duel-chat.mjs';
 import {padHTML,attachInput} from './duel-input.mjs';
+import {receiveCue,smashClosed,pointBreak,breakNotice} from './duel-assist.mjs';
 import {createCourt} from './duel-court.mjs';
 
 roster();
 const $=q=>document.querySelector(q);
 const court=createCourt($('.court>canvas')),dialog=$('#dialog'),controls=$('#controls'),prompt=$('#prompt');
+const receive=$('#receive'),moment=$('#moment'),countdown=$('#countdown');
+const touch=matchMedia('(pointer:coarse)');
+const assistKey='duel-receive-assist';
+let assisted=true;
+try{assisted=localStorage.getItem(assistKey)!=='off'}catch{}
 const teams=['蓝方','橙方'];
 const action=(text,id,primary=true)=>`<button class="dialog-action ${primary?'primary':''}" id="${id}">${text}</button>`;
 let game=null,fb=null,sound=true,modal='',tick=0;
@@ -58,6 +64,10 @@ dialog.oncancel=e=>{e.preventDefault();dismiss()};
 $('#dismiss').onclick=dismiss;
 $('#help').onclick=()=>{
  box('help','玩法说明',`<p><strong>W</strong> 前进　<strong>S</strong> 后退　<strong>A</strong> 左移　<strong>D</strong> 右移<br><strong>1</strong> 高远　<strong>2</strong> 吊球　<strong>3</strong> 扣杀</p>
+ <div class="assist-setting">
+  <button type="button" id="assistToggle" aria-pressed="${assisted}">接球辅助<span aria-hidden="true"></span></button>
+  <p>跟箭头跑位，按亮绿的球种。已蓄力时，看到「松开出拍」就松手。辅助开启后最多可提前 0.23 秒松手。</p>
+ </div>
  <p>主键盘和小键盘均可。按住数字键蓄力，松开挥拍。按得越久越远，650 毫秒蓄满。发球用 1 或 2，高点击球可用 3 扣杀。</p>
  <p>蓄力时点按 A 或 D 选边。比如按住 2，轻点 A，再迅速松开 2，就能吊到左前场。</p>
  <p><strong>同屏双人</strong><br>蓝方用 WASD 移动，1 / 2 / 3 击球。<br>橙方用方向键移动，7 高远、8 吊球、9 扣杀。双方方向以屏幕为准。</p>
@@ -65,6 +75,12 @@ $('#help').onclick=()=>{
  <p><strong>手机</strong>　摇杆移动、选边，长按球种蓄力。<br><strong>联机</strong>　Enter 聊天，Esc 收起。聊天时比赛继续。</p>
  <p class="small">三局两胜，7 分且领先 2 分胜出，12 分封顶。小游戏单独计分。</p>
  ${action('知道了','ok')}`);
+ const toggle=$('#assistToggle');
+ toggle.onclick=()=>{
+  assisted=!assisted;
+  toggle.setAttribute('aria-pressed',String(assisted));
+  try{localStorage.setItem(assistKey,assisted?'on':'off')}catch{}
+ };
  $('#ok').onclick=hide;
 };
 function newGame(mode,token){
@@ -77,7 +93,7 @@ function buildControls(g){
  document.body.classList.toggle('playing',!!g);
  $('#play').hidden=$('.hud').hidden=$('#leave').hidden=!g;
  $('.poster').hidden=$('.home-actions').hidden=!!g;
- $('#rally').hidden=$('#moment').hidden=true;
+ $('#rally').hidden=moment.hidden=receive.hidden=true;
  $('#mode').textContent=g?vs?'同屏双人':g.online?'房间 '+g.m.code:'单人练习':'7 分制 · 三局两胜';
  prompt.textContent=g?'':'娱乐对局，不计入赛事积分';
  controls.classList.toggle('vs',vs);
@@ -117,6 +133,10 @@ function setState(g,m){
  if(m.phase==='closed'){home('对方已离开房间');return}
  if(m.phase==='waiting'){g.m=m;g.side=m.side;if(modal!=='waiting')waiting(g);return}
  const start=!old||old.phase==='waiting'||old.phase==='over'&&m.phase!=='over';
+ // Let the shuttle settle where it actually hit before resetting the court.
+ const rest=pointBreak(old,m);
+ g.landing=rest&&g.f
+  ?{m:old,f:g.f,mode:g.mode,side:g.side,roles:g.roles,players:g.players}:null;
  g.m=m;g.side=m.side??0;g.ms=0;g.f=flight3D(m);g.charge=null;g.cool=0;g.until=0;
  if(start){
   hide();input.release();buildControls(g);
@@ -146,7 +166,7 @@ function setState(g,m){
   if(!old||old.phase==='waiting')activity(g,m);
  }
  scoreboard(g);
- $('#moment').hidden=true;
+ moment.hidden=true;
  g.ai=g.mode==='solo'&&m.turn===1?sparring(g.f,m.rally):null;
  if(g.ai){
   const opposite=g.players[0].x>=0?-1:1;
@@ -155,11 +175,11 @@ function setState(g,m){
  }
  if(!start&&m.last&&old.phase!=='over'){
   ping(m.last.kind);
-  if(m.last.kind==='miss'&&m.phase!=='over'){
-   const newRound=m.round>old.round;
-   g.cool=newRound?1930:940;
-   $('#moment').textContent=m.names[m.turn]+(newRound?' 拿下第 '+old.round+' 局':' 得分');
-   $('#moment').hidden=false;
+  if(rest){
+   g.cool=g.breakLength=rest.duration;
+   g.next=rest.next;
+   $('#scorer').textContent=rest.title;
+   moment.hidden=false;
   }
  }
  if(m.phase==='over'&&modal!=='reselect')finish(g);
@@ -405,9 +425,12 @@ function press(kind,side,power,dx){
   serve(g,kind,aim,power);return;
  }
  if(!g.f)return;
- const {at,ready}=opportunity(player,g.f,kind,g.ms);
+ const {at,ready}=opportunity(player,g.f,kind,g.ms,assisted);
+ // A low shuttle cannot be smashed. Let the player release that key
+ // and switch to a legal shot while the incoming flight is still live.
+ if(assisted&&kind==='smash'&&smashClosed(g.f,g.ms))return;
  if(!ready){
-  // A missed swing needs recovery. No early/late or directional coaching.
+  // An unsuccessful swing still needs time to recover.
   g.recover=g.ms+255;
   g.whiff={kind,side,at:g.ms,dx};
   note(330,76,.14,.045);
@@ -440,7 +463,9 @@ function update(g,dt){
  }
  if(m.phase==='waiting'||m.phase==='over'||!g.online&&dialog.open)return;
  if(g.cool>0){
-  g.cool=Math.max(0,g.cool-dt);if(!g.cool)$('#moment').hidden=true;
+  g.cool=Math.max(0,g.cool-dt);
+  if(g.breakLength-g.cool>=650)g.landing=null;
+  if(!g.cool)moment.hidden=true;
   return;
  }
  const spectator=g.online&&m.turn!==g.side;
@@ -462,24 +487,61 @@ function update(g,dt){
  }
  if(g.ms>=f.duration)play(g,{at:f.duration,kind:'miss'});
 }
+function cueTip(cue,hold,far){
+ const {ready,dx,dy,label,hit,arrow}=cue;
+ if(hit){
+  if(hold)return label;
+  const keys=far?['7','8','9']:['1','2','3'];
+  const choices=Object.entries(shotName).flatMap(([kind,shot],i)=>
+   ready[kind]?[touch.matches?shot:keys[i]+' '+shot]:[]);
+  return choices.join('  /  ');
+ }
+ if(arrow){
+  const keys=(dy<0?'W':dy>0?'S':'')+(dx<0?'A':dx>0?'D':'');
+  return far||touch.matches?label:arrow+' 按 '+keys+' 移动';
+ }
+ return label==='准备'?'站位合适 · 等球种亮绿':label==='等球'?'保持蓄力 · 等绿灯':label;
+}
 function paint(g){
  if(!g||g.m.phase==='waiting'){court(null,0,tick/1000);return}
  const {m,f,ms}=g,remote=g.online&&m.turn!==g.side;
  const mine=(g.mode==='local'||m.turn===g.side)&&!g.mutating&&!g.cool&&m.phase!=='over';
  input.meter();
+ const hold=input.current();
+ const cue=assisted&&mine&&f&&!g.charge&&ms>=g.recover&&!dialog.open&&!chat.isOpen()
+  ?receiveCue(g.players[m.turn],f,ms,g.side,hold?.kind):null;
+ if(cue){
+  if(receive.hidden)receive.hidden=false;
+  if(receive.textContent!==cue.label)receive.textContent=cue.label;
+  receive.classList.toggle('hit',cue.hit);
+ }else if(!receive.hidden)receive.hidden=true;
  for(const bank of controls.children){
   const turn=mine&&+bank.firstElementChild.dataset.side===m.turn;
   bank.classList.toggle('turn',turn);
+  for(const btn of bank.children){
+   const kind=btn.dataset.kind;
+   if(kind)btn.classList.toggle('available',!!(turn&&cue?.ready[kind]));
+  }
  }
  const who=g.mode==='local'?teams[m.turn]:mine?'你':g.online?'对方':'陪练';
- let tip=g.offline?'正在重连…':g.cool?'准备下一球':g.mutating&&!f?'同步中…':
+ let tip=g.offline?'正在重连…':g.mutating&&!f?'同步中…':
   m.phase==='serve'?mine?who+'发球 · 按住蓄力，松开击球':who+'发球':
   remote&&f&&ms>f.duration+1850?'等待对方回球…':who+'接球';
  if(m.phase==='serve'&&g.until>tick)tip=g.note;
- if(input.current())tip='轻点左右选边 · 松开出拍';
+ if(hold)tip='轻点左右选边 · 松开出拍';
+ if(cue)tip=cueTip(cue,hold,g.mode==='local'&&m.turn===1);
+ if(g.cool){
+  const server=g.mode==='local'?teams[m.turn]:m.turn===g.side?'你':g.online?'对方':'陪练';
+  const notice=breakNotice(g.next,g.cool,server);
+  const {seconds}=notice;
+  if(countdown.textContent!==seconds)countdown.textContent=seconds;
+  moment.style.setProperty('--remaining',g.cool/g.breakLength);
+  if(!g.offline)tip=notice.tip;
+ }
  if(prompt.textContent!==tip)prompt.textContent=tip;
  const flightTime=remote&&f?Math.min(ms,f.open+(f.close-f.open)*.38):ms;
- court(g,flightTime,tick/1000,input.current());
+ if(g.landing)court(g.landing,g.landing.f.duration,tick/1000,null);
+ else court(g,flightTime,tick/1000,hold,cue?receive:null);
 }
 function frame(now){
  const dt=tick?Math.min(90,now-tick):0;tick=now;

@@ -49,6 +49,17 @@ for(const [mode,side] of [['solo',0],['online',0],['online',1],['local',0],['loc
   }
  });
 }
+test('休息倒数中不能蓄力或挥拍，跨过倒数松键不补发，重新按键恢复',()=>{
+ input.release();
+ game={mode:'solo',side:0,cool:3000,m:{turn:0,phase:'serve',rev:2}};
+ tap('Digit2');assert.equal(shots.length,0);
+ key('Numpad1');assert.equal(input.current(),null);
+ now+=3000;game.cool=0;
+ key('Numpad1',true,true);key('Numpad1',false);
+ assert.equal(shots.length,0);
+ key('Numpad1');now+=130;key('Numpad1',false);
+ assert.deepEqual(shots.splice(0),[['clear',0,20,0]]);
+});
 test('聊天取消蓄力，弹窗和聊天内的按键不会移动或发球',()=>{
  game={mode:'online',online:true,side:0,m:{turn:0,phase:'serve',rev:2}};
  key('Digit1');key('Enter');key('Digit1',false);assert.ok(chatting);

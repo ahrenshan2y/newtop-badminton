@@ -91,6 +91,10 @@ function flying(c,g,ms,cam,ball,small){
  const {f,side:view}=g;
  const at=t=>cam.world(shuttleAt(f,t),view);
  const p=cam.world(ball,view);
+ if(ms>=f.duration){
+  drawShuttle(c,p,{x:sign(view)*sign(f.side),y:.27,z:.35},(small?.75:.32)+p.k*.94,0);
+  return;
+ }
  const delta=ms<2?cam.velocity(ball,shuttleAt(f,ms+2),view):
   cam.velocity(shuttleAt(f,ms-2),ball,view);
  const color=f.kind==='smash'?'#ffbf57':palette[f.side];
@@ -145,7 +149,7 @@ export function createCourt(canvas){
  }
  new ResizeObserver(()=>{resized=true}).observe(canvas);
  img.onload=texture;img.src=document.querySelector('#stadium').href;
- return function draw(g,ms,time,hold){
+ return function draw(g,ms,time,hold,badge){
   if(!g){if(previous)radar(null,null);previous=null;return}
   if((!cam||resized)&&!fit())return;
   const {width,height}=cam;
@@ -170,5 +174,11 @@ export function createCourt(canvas){
   athlete(c,g,eye,ms,time,hold,cam);
   // Keep the cork readable on body shots that cross a player silhouette.
   if(ball)flying(c,g,ms,cam,ball,small);
+  if(badge){
+   const p=g.players[g.m.turn];
+   const foot=cam.project(sign(g.side)*p.x,(p.side===g.side?1:-1)*p.z);
+   badge.style.left=(100*foot.x/width).toFixed(2)+'%';
+   badge.style.top='min(calc('+(100*foot.y/height).toFixed(2)+'% + 1.4em), 100% - 1.3em)';
+  }
  };
 }

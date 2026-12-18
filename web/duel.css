@@ -51,7 +51,6 @@ body:not(.playing) .court>canvas{visibility:hidden}
 .period strong{font-size:.94em}.period small{font-size:.69em;color:#bed3fc}
 #rally,#moment{left:50%;transform:translateX(-50%);white-space:nowrap;border-radius:20px;text-shadow:0 2px 5px #030e24aa}
 #rally{top:21%;font-size:clamp(12px,1.3cqw,20px);color:#e3f2ff;letter-spacing:.04em}
-#moment{top:3.5%;font-size:clamp(14px,3cqw,52px);font-weight:850;font-style:italic;max-width:86%;overflow:hidden;text-overflow:ellipsis;padding:.12em .65em .16em .5em;background:#021431d9;border:1px solid #addcff4d;border-radius:.28em;color:var(--lime)}
 #dock{width:100%;z-index:1}
 .home-actions,#controls,.bank{display:grid;gap:13px}
 .home-actions{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -371,4 +370,40 @@ dialog.picking{width:min(754px,calc(100% - 24px));padding:22px;background:linear
   .vs .stroke svg{display:none}
   .vs .stroke .force{font-size:13px;white-space:normal}
  }
+}
+
+/* The badge follows the receiver's feet. Only playable shots turn green. */
+#receive{
+ position:absolute;pointer-events:none;transform:translate(-50%,-50%);white-space:nowrap;
+ padding:.35em .8em .4em;border-radius:2em;font:750 clamp(13px,2.1cqw,26px)/1.15 SC,sans-serif;
+ color:#f1fbff;background:#03162af2;border:1.5px solid #95d8ff;box-shadow:0 3px 12px #03142b80
+}
+#receive.hit{color:#051d23;background:var(--lime);border-color:#f0ffb3;box-shadow:0 0 0 3px #001828a6,0 0 20px #c2ff6166}
+.bank .stroke.available{
+ transition:transform .13s;border-color:var(--lime);background:linear-gradient(160deg,#254635,#103534);
+ box-shadow:inset 0 0 0 1px var(--lime),0 0 14px #c6ff5326
+}
+.stroke.available svg,.stroke.available .force{color:var(--lime)}
+.stroke.available kbd{color:#051b26;background:var(--lime);box-shadow:none}
+.stroke.available.holding::after{background:var(--lime);box-shadow:0 0 14px var(--lime)}
+.assist-setting{padding:10px 12px 12px;border:1px solid #88b7ff42;background:#03173299;border-radius:12px}
+#assistToggle{display:flex;justify-content:space-between;width:100%;font-size:16px;font-weight:700;color:white;padding:2px 0 8px}
+#assistToggle span{width:42px;height:24px;padding:3px;background:#486082;border-radius:20px;display:flex}
+#assistToggle span::before{content:'';background:white;width:18px;border-radius:50%}
+#assistToggle[aria-pressed=true] span{background:var(--lime);justify-content:flex-end}
+#assistToggle[aria-pressed=true] span::before{background:#071630}
+.assist-setting p{font-size:14px;color:#c9dcf9}
+#moment{display:flex;align-items:center;gap:.65em;top:1.75%;color:var(--lime);font-weight:800;overflow:hidden;
+ font-size:clamp(15px,2.25cqw,32px);max-width:42%;
+ background:#03152af5;border-radius:.55em;padding:.35em .6em .48em;font-style:normal;box-shadow:0 6px 24px #020f2985}
+#scorer{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#countdown{font-size:.84em;color:#fff;font-weight:700;border-left:1px solid #bfdffe55;padding-left:.75em}
+#moment::after{content:'';position:absolute;inset:auto 0 0;height:3px;background:var(--lime);
+ transform-origin:left;transform:scaleX(var(--remaining,1))}
+@media(max-width:690px) and (orientation:portrait){
+ #moment{max-width:62%;top:3%;left:48%}
+}
+@media(prefers-reduced-motion:no-preference){
+ #receive.hit{animation:contact .13s ease-out}
+ @keyframes contact{from{transform:translate(-50%,-50%) scale(1.13)}}
 }

@@ -47,11 +47,11 @@ export function distanceTo(p,q){
  const x=q.x-p.x,z=Math.abs(q.z)-p.z+28;
  return Math.hypot(x/127,z/146);
 }
-export function opportunity(p,f,kind,ms){
+export function opportunity(p,f,kind,ms,assisted=false){
  const [a,b]=timing(f,kind);
  const at=Math.round(clamp(ms+78,a,b));
  const reach=distanceTo(p,shuttleAt(f,at))<=1;
- return {at,reach,ready:reach&&b-a>=12&&ms>=a-115&&ms<=b};
+ return {at,reach,ready:reach&&b-a>=12&&ms>=a-(assisted?230:115)&&ms<=b};
 }
 export const MAX_HOLD=650;
 export const powerOf=heldMs=>Math.round(clamp(heldMs,0,MAX_HOLD)*100/MAX_HOLD);
