@@ -38,8 +38,7 @@ export function shuttleAt(f,ms){
  const p=sample(f,ms),t=(p.x-f.x)/(f.target-f.x);
  return {x:f.lane+(f.aim-f.lane)*t,z:(600-p.x)/axialScale,h:FLOOR-5-p.y};
 }
-// Mark where the player should stand, not where the far end of the racket
-// should be. On a drop the player stays a half step behind the shuttle.
+// Internal footwork target for the computer opponent only.
 export function mark(f){
  const p=shuttleAt(f,(f.open+f.close)*.5);
  return {x:p.x,z:clamp(Math.abs(p.z)+29,55,668)};
@@ -52,29 +51,25 @@ export function opportunity(p,f,kind,ms){
  const [a,b]=timing(f,kind);
  const at=Math.round(clamp(ms+78,a,b));
  const reach=distanceTo(p,shuttleAt(f,at))<=1;
- return {at,reach,ready:reach&&b-a>=12&&ms>=a-215&&ms<=b};
+ return {at,reach,ready:reach&&b-a>=12&&ms>=a-115&&ms<=b};
 }
-export function direction(p,f,viewer){
- const q=mark(f),x=(q.x-p.x)*sign(viewer),y=(q.z-p.z)*(viewer===p.side?1:-1);
- if(Math.hypot(x,y)<48)return '';
- return ['→','↘','↓','↙','←','↖','↑','↗'][(Math.round(Math.atan2(y,x)*4/Math.PI)+8)%8];
-}
+export const MAX_HOLD=650;
+export const powerOf=heldMs=>Math.round(clamp(heldMs,0,MAX_HOLD)*100/MAX_HOLD);
 export function aimFor(p,rally,dx=p.dx){
- if(Math.abs(dx)>.28)return Math.round(Math.sign(dx)*(rally%2?213:185));
- // A neutral serve goes diagonally. On returns vary the open court without
- // introducing client-side randomness into a shot that's already in flight.
- if(!rally)return p.x>=0?-107:107;
- return [-150,143,-64,192,-190,55,8][rally%7]*sign(p.side);
+ if(Math.abs(dx)>.28)return Math.sign(dx)*213;
+ return clamp(Math.round(p.x),-245,245);
 }
-export function serveFrom(p,kind,aim){
+export function serveFrom(p,kind,aim,power){
  const lane=clamp(Math.round(p.x)-sign(p.side)*27,-285,285);
  return {kind,at:0,x:Math.round(600-sign(p.side)*Math.max(43,p.z*axialScale)),
-  y:418,lane,aim,px:Math.round(p.x),pz:Math.round(p.z)};
+  y:418,lane,aim,px:Math.round(p.x),pz:Math.round(p.z),
+  ...(power===undefined?{}:{power})};
 }
-export function returnFrom(p,f,{kind,at,aim}){
+export function returnFrom(p,f,{kind,at,aim,power}){
  const event=strike(f,kind,at);
  if(!event)return null;
  const point=shuttleAt(f,at);
  if(distanceTo(p,point)>1)return null;
- return {...event,lane:Math.round(point.x),aim,px:Math.round(p.x),pz:Math.round(p.z)};
+ return {...event,lane:Math.round(point.x),aim,px:Math.round(p.x),pz:Math.round(p.z),
+  ...(power===undefined?{}:{power})};
 }

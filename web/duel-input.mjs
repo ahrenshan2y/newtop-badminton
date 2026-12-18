@@ -1,4 +1,5 @@
 import {shotName} from './duel-model.mjs';
+import {powerOf} from './duel-movement.mjs';
 
 const arrows=['ArrowUp','ArrowLeft','ArrowDown','ArrowRight'];
 const wasd=['KeyW','KeyA','KeyS','KeyD'];
@@ -11,11 +12,51 @@ export function padHTML(vs,side){
  <div role="group" class="stick" data-side="${side}" aria-label="${team[side]}移动">
   <div class="stick-disc">${[...text].map(key=>`<span>${key}</span>`).join('')}<i></i></div>
  </div>
- ${kinds.map((kind,i)=>`<button class="stroke" data-kind="${kind}" data-side="${side}" aria-label="${team[side]}${shotName[kind]}"><svg><use href="#${kind}"/></svg>${shotName[kind]}<kbd>${keys[i]}</kbd></button>`).join('')}</div>`;
+ ${kinds.map((kind,i)=>`<button class="stroke" data-kind="${kind}" data-side="${side}" aria-label="${team[side]}${shotName[kind]}"><svg><use href="#${kind}"/></svg>${shotName[kind]}<kbd>${keys[i]}</kbd><span class="force" aria-hidden="true"></span></button>`).join('')}</div>`;
 }
 export function attachInput(controls,getGame,press,chat){
  const keys=new Map(),sticks=[null,null];
+ // A hold belongs to one turn and to one physical key or pointer. An old
+ // key-up must never release the other player's shot after a point.
+ let hold=null;
+ function cancel(){
+  if(!hold)return;
+  hold.btn.classList.remove('holding');
+  hold.btn.style.removeProperty('--power');
+  hold.btn.querySelector('.force').textContent='';
+  hold=null;
+ }
+ function meter(){
+  if(!hold)return;
+  const {btn,kind,side,vs}=hold;
+  const x=axis(side,vs).x;
+  if(Math.abs(x)>.28)hold.dx=Math.sign(x);
+  const power=powerOf(performance.now()-hold.begin);
+  const line=hold.dx<0?'左':hold.dx>0?'右':'';
+  const label=line+shotName[kind]+' '+power+'%';
+  if(label===hold.label)return;
+  hold.label=label;
+  btn.querySelector('.force').textContent=label;
+  btn.style.setProperty('--power',power+'%');
+ }
+ function begin(kind,side,source){
+  const g=getGame();
+  if(!open()||hold||g.mutating||g.cool>0||g.m.turn!==side||g.charge||g.ms<g.recover)return;
+  if(g.m.phase==='serve'&&kind==='smash'){press(kind,side,0,0);return}
+  const btn=controls.querySelector('[data-side="'+side+'"][data-kind="'+kind+'"]');
+  hold={kind,side,btn,source,begin:performance.now(),rev:g.m.rev,vs:g.mode==='local',dx:0};
+  btn.classList.add('holding');meter();
+ }
+ function finish(source){
+  if(!hold||hold.source!==source)return;
+  meter();
+  const h=hold;
+  cancel();
+  if(!open()||getGame().m.rev!==h.rev||chat.isOpen())return;
+  press(h.kind,h.side,powerOf(performance.now()-h.begin),h.dx);
+ }
  function release(){
+  cancel();
   keys.clear();
   for(let i=0;i<2;i++)sticks[i]=null;
   controls.querySelectorAll('.stick-disc').forEach(stick=>stick.style.removeProperty('transform'));
@@ -51,16 +92,17 @@ export function attachInput(controls,getGame,press,chat){
     keys.set(e.code,Infinity);
     keys.set(e.code+'-start',performance.now());
    }
-   return;
+   meter();return;
   }
   const key=e.code.replace(/^Key/,''),first=vs?'FGH':'ASD';
   if(e.repeat||key.length!==1)return;
   const idx=first.indexOf(key),second='JKL'.indexOf(key);
   if(idx<0&&second<0)return;
-  e.preventDefault();press(kinds[idx>=0?idx:second],vs?Number(idx<0):g.side);
+  e.preventDefault();begin(kinds[idx>=0?idx:second],vs?Number(idx<0):g.side,e.code);
  });
  document.addEventListener('keyup',e=>{
   if(keys.has(e.code))keys.set(e.code,keys.get(e.code+'-start')+58);
+  finish(e.code);
  });
  function slide(e){
   const stick=e.target.closest('.stick');if(!stick)return;
@@ -69,9 +111,11 @@ export function attachInput(controls,getGame,press,chat){
   const r=stick.getBoundingClientRect(),radius=Math.min(r.width,r.height)*.34;
   const dx=(e.clientX-r.left-r.width/2)/radius,dy=(e.clientY-r.top-r.height/2)/radius;
   const d=Math.hypot(dx,dy),n=d<.19?Infinity:Math.max(d,1);
-  sticks[side]={id:e.pointerId,x:dx/n,y:dy/n};
+  sticks[side]={id:e.pointerId,x:dx/n,y:dy/n};meter();
  }
  function end(e){
+  if(e.type==='pointerup')finish(e.pointerId);
+  else if(hold?.source===e.pointerId)cancel();
   for(const side of [0,1])if(sticks[side]?.id===e.pointerId)sticks[side]=null;
  }
  controls.addEventListener('pointerdown',e=>{
@@ -80,7 +124,7 @@ export function attachInput(controls,getGame,press,chat){
   if(!stick&&!btn)return;
   e.preventDefault();
   if(chat.isOpen())chat.close();
-  if(btn){press(btn.dataset.kind,+btn.dataset.side);return}
+  if(btn){btn.setPointerCapture(e.pointerId);begin(btn.dataset.kind,+btn.dataset.side,e.pointerId);return}
   stick.setPointerCapture(e.pointerId);
   sticks[+stick.dataset.side]={id:e.pointerId,x:0,y:0};
   slide(e);
@@ -89,9 +133,10 @@ export function attachInput(controls,getGame,press,chat){
  for(const type of ['pointerup','pointercancel','lostpointercapture'])controls.addEventListener(type,end);
  controls.addEventListener('click',e=>{
   const btn=e.target.closest('.stroke');
-  if(btn&&e.detail===0)press(btn.dataset.kind,+btn.dataset.side);
+  if(btn&&e.detail===0){begin(btn.dataset.kind,+btn.dataset.side,'click');finish('click')}
  });
+ controls.addEventListener('contextmenu',e=>{if(e.target.closest('.stroke,.stick'))e.preventDefault()});
  window.addEventListener('blur',release);
  document.addEventListener('visibilitychange',release);
- return {release,axis,show};
+ return {release,axis,show,cancel,meter,current:()=>hold};
 }

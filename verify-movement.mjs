@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {project} from './web/duel-court.mjs';
 import {freshMatch,playLocal,sign} from './web/duel-model.mjs';
-import {makePlayers,walk,approach,mark,flight3D,aimFor,position,serveFrom,returnFrom,opportunity,direction,shuttleAt,SPEED} from './web/duel-movement.mjs';
+import {makePlayers,walk,approach,mark,flight3D,aimFor,position,serveFrom,returnFrom,opportunity,distanceTo,shuttleAt,SPEED} from './web/duel-movement.mjs';
 
 let checks=0;
 function test(name,check){check();checks++;console.log('PASS '+name)}
@@ -39,10 +39,10 @@ test('击球判定同时要求站位、球高和时机，无法隔场击球',()=
   const event={kind:'clear',at,aim:-aim};
   Object.assign(receiver,{x:aim<0?270:-270,z:kind==='clear'?50:665});
   assert.equal(returnFrom(receiver,f,event),null);
-  assert.ok(direction(receiver,f,1));
+  assert.ok(distanceTo(receiver,shuttleAt(f,at))>1);
   assert.equal(opportunity(receiver,f,'clear',at-78).ready,false);
   for(let i=0;i<90;i++)approach(receiver,mark(f),16);
-  assert.equal(direction(receiver,f,1),'');
+  assert.ok(distanceTo(receiver,shuttleAt(f,at))<=1);
   assert.equal(opportunity(receiver,f,'clear',at-78).ready,true);
   assert.equal(returnFrom(receiver,f,{...event,at:f.open-1}),null);
   const shot=returnFrom(receiver,f,event);

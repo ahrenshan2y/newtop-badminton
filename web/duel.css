@@ -24,12 +24,15 @@ main{width:min(calc(100% - var(--pad)*2),max(650px,(100dvh - var(--head) - 154px
 .court{position:relative;isolation:isolate;width:100%;aspect-ratio:2;overflow:hidden;border-radius:20px;box-shadow:0 12px 60px #0108177a,0 0 0 1px #abcfff32;background:#071730 url(duel-stadium.jpg) center top / cover;user-select:none;container-type:inline-size}
 canvas{display:block;width:100%;height:100%;pointer-events:none}
 .poster,.hud,#moment,#rally{position:absolute;pointer-events:none}
-.poster{left:50%;top:35%;transform:translate(-50%,-50%);white-space:nowrap;filter:drop-shadow(0 6px 12px #020e2e80);text-align:center}
-.wordmark{transform:skewX(-11deg) rotate(-5deg);font:900 11.6cqw/1.25 SC,'Microsoft YaHei',sans-serif;letter-spacing:-.046em;padding:0 1.5cqw .65cqw 0;color:#fff;text-shadow:0 .32cqw #b6e4ff,0 .76cqw #1447ba,0 1cqw #031337}
-.wordmark b{font-weight:900;-webkit-text-stroke:.08cqw currentColor}
-.wordmark b+b{margin-left:.22cqw;color:var(--lime);text-shadow:0 .32cqw #a9d322,0 .76cqw #1447ba,0 1cqw #031337}
-.caption{margin-top:1.5cqw;font:700 2.15cqw/1 Barlow,sans-serif;letter-spacing:.48em;display:flex;align-items:center;justify-content:center;gap:1cqw;transform:skew(-9deg) rotate(-5deg)}
-.caption i{width:6.5cqw;height:.29cqw;background:linear-gradient(90deg,transparent,#80c8ff)}.caption i+i{transform:rotate(180deg);margin-left:-.6em}
+body:not(.playing) .court{background:#041426 url(duel-cover.jpg) center/cover no-repeat}
+body:not(.playing) .court>canvas{visibility:hidden}
+.poster{left:50%;top:47%;transform:translate(-50%,-50%);white-space:nowrap;filter:drop-shadow(0 3px 14px #0008);text-align:center}
+.poster .duel-emblem{display:block;width:4.7cqw;height:4.7cqw;margin:0 auto 1.6cqw;color:#e5f5ff}
+.wordmark{transform:skewX(-9deg);font:900 9.4cqw/1.21 SC,'Microsoft YaHei',sans-serif;letter-spacing:-.043em;padding-right:.8cqw;color:#f6fbff}
+.wordmark b{font-weight:900}
+.wordmark b+b{margin-left:.22cqw;color:var(--lime)}
+.caption{margin-top:1.55cqw;font:600 1.78cqw/1.15 Barlow,sans-serif;letter-spacing:.41em;display:flex;align-items:center;justify-content:center;gap:1.35cqw;color:#dfebfd}
+.caption i{width:5.25cqw;height:1px;background:linear-gradient(90deg,transparent,#a4c9f3)}.caption i+i{transform:rotate(180deg);margin-left:-.4em}
 .hud{top:3.5%;left:50%;transform:translateX(-50%);display:flex;align-items:center;font-size:clamp(13px,1.7cqw,26px);filter:drop-shadow(0 3px 6px #0005)}
 .team,.period{display:flex;align-items:center;background:linear-gradient(120deg,#091934fa,#081832da);height:4.15em}
 .team{border:1px solid #ffffff36;min-width:12.9em;max-width:16em;gap:1em;padding:0 .94em;justify-content:space-between}
@@ -60,7 +63,6 @@ button.primary{color:#08152c;background:linear-gradient(160deg,#e1ff72,#c3fc2c);
 .line{display:flex;align-items:center;gap:12px;min-height:26px;margin-top:12px;font-size:14px;color:#b1c6e7}
 #prompt{margin-left:auto}#leave{margin-left:auto;padding:3px 8px;color:#d4e5ff}
 .playing #prompt{color:#eef5ff;font-size:15px;font-weight:550;text-align:center;flex:1}
-.playing #prompt.lit{color:var(--lime)}
 #mode{white-space:nowrap}
 #controls{grid-template-columns:1fr;max-width:900px;margin:auto}
 #controls.vs{grid-template-columns:1fr 1fr;gap:clamp(15px,3vw,52px);max-width:none}
@@ -69,7 +71,6 @@ button.primary{color:#08152c;background:linear-gradient(160deg,#e1ff72,#c3fc2c);
 .stroke svg{color:var(--side);width:1.55em;height:1.55em}
 .stroke[data-kind="smash"] svg{color:#ffe28c}
 .stroke kbd{font:700 15px/1.5 Barlow,sans-serif;padding:0 7px;border-radius:5px;background:#040f25a6;color:#edf3ff;box-shadow:0 1px 0 #bbdaf555}
-.stroke[data-ready]{border-color:var(--lime);box-shadow:inset 0 -3px #beff49,0 0 18px #d1ff3430;background:#25403d}
 .bank:not(.turn){opacity:.61}
 .bank.red .stroke{background-color:#502136;background-image:linear-gradient(158deg,#52334788,#431c2bd9)}
 dialog{background:linear-gradient(155deg,#102a50,#081a37);color:white;box-shadow:0 16px 70px #0009;border:1px solid #b9d8ff45;border-radius:20px;width:min(410px,calc(100% - 32px));padding:23px;margin:auto;max-height:calc(100dvh - 24px);scrollbar-width:thin}
@@ -103,7 +104,6 @@ dialog p{margin:0;color:#c7d8f4;line-height:1.7}dialog strong{color:white}
  .team{min-width:0;width:40%;padding:0 9px;gap:5px}.team b{font-size:2em}
  .period{flex:1;width:auto}.period small{font-size:11px}
  #rally{top:3%}
- .wordmark{font-size:13cqw}.caption{font-size:3.3cqw}
  #controls.vs{grid-template-columns:1fr;gap:12px}
  .stroke,.vs .stroke{height:70px;font-size:17px;flex-direction:column;gap:3px}
  .vs .stroke{height:56px;flex-direction:row;font-size:15px;gap:6px}
@@ -137,14 +137,10 @@ dialog p{margin:0;color:#c7d8f4;line-height:1.7}dialog strong{color:white}
 #body,form,#body button{min-width:0}
 #body{grid-template-columns:minmax(0,1fr)}
 #winner{overflow-wrap:anywhere}
-.bank.red .stroke[data-ready]{background:linear-gradient(155deg,#69422d,#403228)}
 @media(max-width:690px) and (orientation:portrait){
  body{background:radial-gradient(ellipse at 42% 36%,#124687 0%,transparent 67%),#040e22}
  main{min-height:calc(97svh - var(--head))}
  .court{box-shadow:0 10px 28px #00051c66,0 -28px 80px #2773ec20}
- .poster{top:32.5%}
- .wordmark{font-size:12.45cqw}
- .caption{font-size:2.9cqw}
  .playing .line{margin:18px auto 0}
  .playing #prompt{font-size:17px}
 }
@@ -192,14 +188,14 @@ dialog p{margin:0;color:#c7d8f4;line-height:1.7}dialog strong{color:white}
 /* Broadcast scoreboard stays clear of high volleys down the centre. */
 @media(min-width:691px),(orientation:landscape){
  .hud{font-size:clamp(12px,1.58cqw,24px);top:3.4%;left:1.75%;transform:none;
-  flex-direction:column;align-items:stretch;width:21.5cqw;min-width:132px;
+  flex-direction:column;align-items:stretch;width:23cqw;min-width:152px;
   max-width:27cqw;border:1px solid #a4d8ff55;border-radius:.72em;overflow:hidden}
- .hud .team{height:2.55em;min-width:0;max-width:none;gap:.45em;background:#061932f2;
+ .hud .team{height:2.65em;min-width:0;max-width:none;gap:.45em;background:#061932f2;
   flex-direction:row;text-align:left;border:0;border-left:.23em solid var(--side);
-  border-radius:0;padding:0 0 0 .72em}
+  border-radius:0;padding:0 0 0 .42em}
  .team+.period+.team{border-top:1px solid #79a5e74d}
  .team div{display:flex;flex:1;align-items:center;gap:.26em}
- .team strong{font-size:.96em}.team span{margin:0 0 0 auto;gap:.18em;flex-shrink:0}
+ .team strong{font:650 1.06em/1.3 Barlow,SC,sans-serif}.team span{margin:0 0 0 auto;gap:.18em;flex-shrink:0}
  .team span em{font-size:.88em;order:-1;margin:0 .32em 0 0}
  .team i{width:.68em;height:.68em;border-radius:50%}
  .team b{font-size:1.5em;display:grid;place-items:center;min-width:1.6em;height:100%;background:#75a9ff18}
@@ -231,4 +227,99 @@ dialog p{margin:0;color:#c7d8f4;line-height:1.7}dialog strong{color:white}
  .vs .bank{gap:4px}
  .vs .stroke{font-size:14px}
  #rally{font-size:11px;padding:3px 8px}
+}
+
+/* Only the player's own pressure is shown. No placement or reach cue. */
+.stroke{touch-action:none;-webkit-touch-callout:none;position:relative}
+.stroke .force{display:none}
+.bank .stroke.holding{color:transparent;border-color:var(--side);background:#10233b;transform:translateY(1px)}
+.stroke.holding svg,.stroke.holding kbd{visibility:hidden}
+.stroke.holding .force{
+ position:absolute;display:flex;inset:0;align-items:center;justify-content:center;
+ color:white;font-variant-numeric:tabular-nums;font-size:16px;pointer-events:none;
+ background:linear-gradient(90deg,color-mix(in srgb,var(--side) 19%,transparent) 0 var(--power),transparent var(--power) 100%);
+}
+.stroke.holding::after{
+ content:'';position:absolute;inset:auto 0 0;height:5px;width:var(--power);background:var(--side);box-shadow:0 0 14px var(--side)
+}
+@media (max-width:980px){
+ .vs .stroke .force{font-size:13px;word-break:keep-all;white-space:pre-line;line-height:1.2}
+}
+@media(max-width:690px) and (orientation:portrait){
+ .poster .duel-emblem{height:6cqw;width:6cqw}
+ .poster .caption{font-size:2.5cqw}
+ .stroke.holding .force{font-size:14px;line-height:1.27;white-space:pre-line}
+}
+
+/* Match roster */
+.team canvas{flex:none;width:2em;height:2em;border-radius:50%;border:2px solid var(--side)}
+.team div{flex:1}
+.team:has(canvas:not([hidden])){gap:.42em}
+.team em{white-space:nowrap}
+dialog.picking{width:min(754px,calc(100% - 24px));padding:22px;background:linear-gradient(130deg,#142f59,#08182f 70%);overscroll-behavior:contain}
+.picking form{grid-template-columns:minmax(0,1fr)}
+.role-select{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:18px;color:#c5dafa}
+.role-stage{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:0;gap:12px;border-radius:15px;
+ background:radial-gradient(ellipse at 50% 30%,#387cd3,#153b77 68%,#0d2446);border:1px solid #a6d9ff33;overflow:hidden}
+.role-stage canvas{width:100%;height:auto;max-height:236px;object-fit:contain}
+.role-slots{display:flex;width:100%;gap:7px;padding:0 12px 12px}
+.role-slots button{flex:1;flex-direction:column;gap:2px;padding:6px;border-radius:9px;background:#051733a8;border:1.5px solid #9dbbe740;opacity:1}
+.role-slots small{color:var(--side);font-size:12px}
+.role-slots strong{font:650 17px/1.35 Barlow,SC,sans-serif;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.role-slots button[aria-pressed=true]{border-color:var(--side);background:#061633}
+.role-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-content:safe center;max-height:380px;overflow:auto;scrollbar-width:thin;padding:3px}
+.role-tile{background:#ffffff08;flex-direction:column;gap:5px;border:1.5px solid #94b5eb36;color:#dbeaff;padding:9px 3px 6px;border-radius:12px;position:relative}
+.role-tile span{display:grid;place-items:center;aspect-ratio:1;width:min(64%,65px);background:#163965;overflow:hidden;border-radius:50%;font-weight:700}
+.role-tile b{font:650 16px/1.3 Barlow,SC,sans-serif;text-overflow:ellipsis;white-space:nowrap;max-width:100%;overflow:hidden}
+.role-tile i{position:absolute;top:3px;right:4px;padding:3px 4px;border-radius:4px;color:#02162f;font:800 13px/1 Barlow,sans-serif;background:var(--side)}
+.role-tile i:empty{display:none}
+.role-tile[aria-pressed=true]{color:white;border-color:var(--side);background:color-mix(in srgb,var(--side) 15%,#082345)}
+.role-tile:hover{border-color:white;background-color:#729df23a}
+.role-fields{display:flex;gap:14px}
+.role-fields label{min-width:0;flex:1;font-size:13px}
+.role-fields input{height:44px}
+.role-fallback{grid-column:1/-1}
+.role-fallback button{color:var(--lime)}
+.picking .dialog-action{font-weight:750}
+@media (max-width:690px){
+ .team canvas{width:1.93em;height:1.93em}
+ .team:has(canvas:not([hidden])){gap:5px;padding:0 6px}
+ .team strong{font:650 15px/1.3 Barlow,SC,sans-serif}
+ .team span{font-size:.77em}
+ dialog.picking{padding:14px;width:min(430px,calc(100% - 20px))}
+ .role-select{grid-template-columns:minmax(0,1fr);gap:9px}
+ .role-stage{gap:0;flex-direction:row;justify-content:space-between}
+ .role-stage canvas{width:57%;max-height:17dvh}
+ .role-slots{flex-direction:column;width:42%;padding:8px;gap:6px}
+ .role-slots button{padding:5px 3px;flex-direction:row;gap:5px;flex-wrap:wrap}
+ .role-slots strong{font-size:16px}
+ .role-grid{gap:6px}
+ .role-tile{padding:5px 1px;gap:4px}
+ .role-tile span{width:min(58%,7.6dvh)}
+ .role-tile b{font-size:15px}
+ .picking .dialog-title{margin-bottom:8px}
+ .picking form{gap:9px}
+ .picking h2{font-size:19px}
+ .picking .dialog-action{height:44px}
+}
+@media(max-width:365px),(orientation:landscape) and (max-height:530px){.team canvas{display:none}}
+@media(max-height:530px) and (orientation:landscape){
+ dialog.picking{padding:10px 16px;width:min(794px,calc(100% - 28px))}
+ .picking .dialog-title{margin:0 0 6px}.picking h2{font-size:17px}
+ .picking form{gap:7px;grid-template-columns:minmax(0,1fr) minmax(120px,24%)}
+ .role-select{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);grid-column:1/-1;gap:8px}
+ .role-grid{gap:5px;max-height:calc(100dvh - 146px)}
+ .role-tile{padding:4px;gap:4px;flex-direction:row}
+ .role-tile i{top:0;right:0;font-size:10px}
+ .role-tile span{width:clamp(25px,9dvh,46px);flex:none}
+ .role-tile b{font-size:13px}
+ .role-stage{flex-direction:row;gap:2px}
+ .role-stage canvas{width:56%}
+ .role-slots{flex-direction:column;padding:4px;width:44%}
+ .role-slots button{padding:3px}
+ .role-slots strong{font-size:14px}
+ .role-fields label{font-size:12px;gap:0}
+ .role-fields input[name]{height:34px;font-size:16px}
+ .picking .dialog-action{height:39px;align-self:end}
+ .role-select+.dialog-action{grid-column:1/-1}
 }

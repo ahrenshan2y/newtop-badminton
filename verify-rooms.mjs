@@ -17,7 +17,9 @@ async function request(op,side,code,extra={}){
  assert.equal(result.headers.get('Cache-Control'),'no-store');
  for(const token of tokens)assert.ok(!JSON.stringify(data).includes(token));
  if(result.status===200){
-  assert.deepEqual(Object.keys(data).sort(),['again','chat','code','games','last','names','phase','positions','rally','rev','round','score','side','turn']);
+  assert.deepEqual(Object.keys(data).sort(),['again','chat','code','games','last','names','phase','playerIds','positions','rally','rev','round','score','side','turn']);
+  assert.equal(data.playerIds.length,2);
+  assert.ok(data.playerIds.every(id=>id===null||typeof id==='string'));
   assert.ok(Array.isArray(data.chat)&&data.chat.length<=20);
   assert.equal(data.positions.length,2);
  }else{
@@ -78,7 +80,7 @@ await test('跨域预检、请求大小和身份参数校验',async()=>{
 await test('创建、加入、重连，双方只能读取自己的席位',async()=>{
  const room=await create(),{code}=room;
  assert.match(code,/^[A-Z0-9]{6}$/);
- assert.deepEqual(room,{code,rev:0,side:0,names:['甲',''],phase:'waiting',turn:0,score:[0,0],games:[0,0],rally:0,last:null,again:[false,false],round:1,chat:[],positions:[null,null]});
+ assert.deepEqual(room,{code,rev:0,side:0,names:['甲',''],playerIds:[null,null],phase:'waiting',turn:0,score:[0,0],games:[0,0],rally:0,last:null,again:[false,false],round:1,chat:[],positions:[null,null]});
  assert.equal((await request('play',0,code,{rev:0,event:{kind:'clear',at:0}})).status,409);
  assert.deepEqual(await ok('join',0,code,{name:'房主'}),room);
  const ready=await join(code.toLowerCase());
@@ -91,6 +93,37 @@ await test('创建、加入、重连，双方只能读取自己的席位',async(
  }
  const stored=DB.sqlite.prepare('SELECT * FROM duel_rooms WHERE code = ?').get(code);
  for(const token of tokens)assert.ok(!JSON.stringify(stored).includes(token));
+});
+
+await test('双方可以选同一人，重连、移动、聊天和击球保留各自的角色',async()=>{
+ const role={name:'Claudio',playerId:'p-0'};
+ const room=await ok('create',0,undefined,role);
+ assert.deepEqual(room.playerIds,['p-0',null]);
+ const ready=await ok('join',1,room.code,role);
+ assert.deepEqual(ready.playerIds,['p-0','p-0']);
+ assert.deepEqual(ready.names,['Claudio','Claudio']);
+ assert.deepEqual(await ok('join',1,room.code,{name:'另一个人',playerId:'p-1'}),ready);
+ assert.deepEqual((await move(room,1,125,120)).playerIds,ready.playerIds);
+ assert.deepEqual((await chat(room,0,'开球了')).playerIds,ready.playerIds);
+ const served=await play(ready,'drop');
+ assert.deepEqual(served.playerIds,ready.playerIds);
+ assert.deepEqual(await sync(room,1),{...served,side:1});
+});
+
+await test('拒绝无效角色及重赛名字，旧房间缺少角色字段时正常读取',async()=>{
+ const room=await create(),{code}=room;
+ for(const playerId of ['',null,false,123,{},[],tokens[0],' a','a'.repeat(121),'p-0\n','<x>','__proto__','constructor','prototype']){
+  for(const op of ['create','join','again']){
+   assert.equal((await request(op,0,code,{name:'测试',playerId})).status,400);
+  }
+ }
+ for(const name of ['  ',null,34,'甲'.repeat(41),'<文字>'])assert.equal((await request('again',0,code,{name})).status,400);
+ DB.sqlite.prepare("UPDATE duel_rooms SET data = json_remove(data,'$.playerIds') WHERE code=?").run(code);
+ assert.deepEqual(await sync(room),room);
+ const playerId='A_'.repeat(60);
+ const ready=await ok('join',1,code,{name:'乙',playerId});
+ assert.deepEqual(ready.playerIds,[null,playerId]);
+ assert.deepEqual((await sync(room)).playerIds,ready.playerIds);
 });
 
 await test('同时加入只占一个客席，同时击球只提交一拍，旧版本不可重放',async()=>{
@@ -141,6 +174,24 @@ await test('击球方向、落点和球员坐标有界，旧击球格式仍可�
  const smash=await play(serve,'smash',550,{lane:-285,aim:255,px:285,pz:700});
  assert.deepEqual(smash.last,{side:1,kind:'smash',at:550,lane:-285,aim:255,px:285,pz:700});
  assert.deepEqual((await play(smash,'miss',700)).score,[0,1]);
+});
+
+await test('击球力度接受 0 至 100 的整数，双方同步保留原值，旧客户端可省略',async()=>{
+ const room=await join((await create()).code),{code,rev}=room;
+ for(const power of [-1,101,49.5,'70',null,false]){
+  assert.equal((await request('play',0,code,{rev,event:{kind:'clear',at:0,power}})).status,400);
+ }
+ assert.deepEqual(await sync(room,1),room);
+ let state=room;
+ for(const [kind,at,power] of [['drop',0,0],['clear',740,100],['smash',920,43]]){
+  const side=state.turn;
+  state=await play(state,kind,at,{power});
+  assert.deepEqual(state.last,{side,kind,at,power});
+  assert.deepEqual((await sync(state,1-side)).last,state.last);
+ }
+ const legacy=await play(state,'clear',640);
+ assert.ok(!Object.hasOwn(legacy.last,'power'));
+ assert.deepEqual((await sync(legacy)).last,legacy.last);
 });
 
 await test('双人同时移动和聊天不改变击球版本，聊天与击球互不覆盖',async()=>{
@@ -243,7 +294,7 @@ await test('再战需双方确认，重复操作无效，并发确认可合并',
  assert.deepEqual(vote,{...final,side:0,again:[true,false],rev:final.rev+1});
  assert.deepEqual(await ok('again',0,code),vote);
  let r=await ok('again',1,code);
- assert.deepEqual(r,{code,side:1,rev:final.rev+2,names:final.names,phase:'serve',turn:0,score:[0,0],games:[0,0],round:1,rally:0,last:null,again:[false,false],chat:final.chat,positions:[null,null]});
+ assert.deepEqual(r,{code,side:1,rev:final.rev+2,names:final.names,playerIds:final.playerIds,phase:'serve',turn:0,score:[0,0],games:[0,0],round:1,rally:0,last:null,again:[false,false],chat:final.chat,positions:[null,null]});
  for(let i=0;i<14;i++)r=await point(r,0);
  assert.deepEqual([r.round,r.games,r.phase],[2,[2,0],'over']);
  await simultaneous([0,1].map(side=>()=>ok('again',side,code)));
@@ -251,6 +302,35 @@ await test('再战需双方确认，重复操作无效，并发确认可合并',
  assert.equal(reset.rev,r.rev+2);
  assert.equal(reset.phase,'serve');
  assert.equal(reset.round,1);
+});
+
+await test('两人确认前保留上一场角色，确认后应用各自选择，兼容旧客户端和并发再战',async()=>{
+ const old={name:'甲',playerId:crypto.randomUUID()};
+ const {code}=await ok('create',0,undefined,old);
+ let r=await ok('join',1,code,{name:'乙',playerId:'p-1'});
+ for(let i=0;i<14;i++)r=await point(r,0);
+ const vote=await ok('again',1,code,{name:'丙',playerId:'p-2'});
+ assert.deepEqual(vote,{...r,side:1,rev:r.rev+1,again:[false,true]});
+ assert.deepEqual(await ok('again',1,code,{name:'丁',playerId:'p-3'}),vote);
+ assert.deepEqual(await sync(r),{...vote,side:0});
+ const message=await chat(r,0,'准备好了');
+ assert.deepEqual(message.names,r.names);
+ assert.deepEqual(message.playerIds,r.playerIds);
+ r=await ok('again',0,code);
+ assert.deepEqual(r.names,['甲','丙']);
+ assert.deepEqual(r.playerIds,[old.playerId,'p-2']);
+ assert.deepEqual(r.chat,message.chat);
+ assert.deepEqual(await sync(r,1),{...r,side:1});
+ for(let i=0;i<14;i++)r=await point(r,0);
+ const picks=[{name:'甲换人',playerId:'p-4'},{name:'乙换人',playerId:'p-5'}];
+ await simultaneous(picks.map((pick,side)=>()=>ok('again',side,code,pick)));
+ const reset=await sync(r);
+ assert.equal(reset.rev,r.rev+2);
+ assert.deepEqual(reset.names,picks.map(p=>p.name));
+ assert.deepEqual(reset.playerIds,picks.map(p=>p.playerId));
+ assert.deepEqual(reset.chat,message.chat);
+ assert.deepEqual(reset.again,[false,false]);
+ assert.equal(reset.phase,'serve');
 });
 
 await test('离场关闭，轮询只读，过期房间拒绝访问且新建时清理，赛事数据独立',async()=>{

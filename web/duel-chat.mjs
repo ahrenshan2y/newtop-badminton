@@ -106,8 +106,8 @@ export function createChat({send,release}){
   el('.dc-opponent').textContent='';
   seen.clear();
  }
- function start(names,side){
-  stop();
+ function start(names,side,rematch=false){
+  if(!rematch)stop();
   player=side;
   const peer=names[1-side];
   el('.dc-opponent').textContent=peer;

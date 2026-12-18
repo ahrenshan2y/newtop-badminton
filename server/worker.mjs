@@ -7,8 +7,8 @@ async function loadState(env){let row=await env.DB.prepare('SELECT revision, dat
 const DUEL_TTL=60*60*1000, DUEL_MAX_BYTES=2048;
 const duelError=(error,status=400)=>reply({error},status);
 const duelConflict=()=>duelError('房间已更新，请同步最新进度。',409);
-const duelState=(names)=>({
- names,phase:names[1]?'serve':'waiting',turn:0,score:[0,0],games:[0,0],
+const duelState=(names,playerIds)=>({
+ names,playerIds,phase:names[1]?'serve':'waiting',turn:0,score:[0,0],games:[0,0],
  rally:0,last:null,again:[false,false],round:1
 });
 
@@ -33,8 +33,8 @@ async function duelPayload(req){
  return duelError('房间请求格式无效。');
 }
 
-async function createDuel(DB,name,host){
- const game=duelState([name,'']),now=Date.now();
+async function createDuel(DB,name,host,playerId){
+ const game=duelState([name,''],[playerId??null,null]),now=Date.now();
  for(let attempt=0;attempt<5;attempt++){
   const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const code=Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>alphabet[n&31]).join('');
@@ -49,8 +49,11 @@ async function createDuel(DB,name,host){
 }
 
 const duelUUID=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+// Same format as player ids in validateImport. Characters are cosmetic, not credentials.
+const duelPlayerId=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(value)&&
+ !['__proto__','constructor','prototype'].includes(value);
 const duelInt=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
-const duelFields={at:[0,5000],x:[55,1145],y:[120,500],lane:[-285,285],aim:[-255,255],px:[-285,285],pz:[35,700]};
+const duelFields={at:[0,5000],x:[55,1145],y:[120,500],lane:[-285,285],aim:[-255,255],px:[-285,285],pz:[35,700],power:[0,100]};
 function validDuelEvent(event){
  if(!event||!['clear','drop','smash','miss'].includes(event.kind))return false;
  if(event.at===undefined||(event.x===undefined)!==(event.y===undefined))return false;
@@ -121,14 +124,19 @@ async function duelApi(req,DB){
  }
  const input=await duelPayload(req);
  if(input instanceof Response)return input;
- const {op,token,rev,event,pos}=input;
+ const {op,token,rev,event,pos,playerId}=input;
  if(!['create','join','sync','play','leave','again','chat'].includes(op))return duelError('未知对战操作。');
  if(!duelUUID(token))return duelError('对战身份无效。');
  const code=typeof input.code==='string'?input.code.trim().toUpperCase():'';
  if(op!=='create'&&!/^[A-Z0-9]{6}$/.test(code))return duelError('请输入 6 位房间号。');
  const name=typeof input.name==='string'?input.name.trim():'';
- if((op==='create'||op==='join')&&(!name||[...name].length>40||/[<>\x00-\x1f\x7f]/.test(name))){
-  return duelError('请输入 1 至 40 个字符的选手名。');
+ if(op==='create'||op==='join'||op==='again'){
+  if((op!=='again'||input.name!==undefined)&&(!name||[...name].length>40||/[<>\x00-\x1f\x7f]/.test(name))){
+   return duelError('请输入 1 至 40 个字符的选手名。');
+  }
+  if(playerId!==undefined&&(!duelPlayerId(playerId)||playerId.toLowerCase()===token.toLowerCase())){
+   return duelError('选手编号无效。');
+  }
  }
  if(op==='play'&&(!Number.isSafeInteger(rev)||rev<0||!validDuelEvent(event)))return duelError('击球参数无效。');
  if(op==='sync'&&pos!==undefined&&(!pos||!duelInt(pos.x,-285,285)||!duelInt(pos.z,35,700)||
@@ -141,13 +149,15 @@ async function duelApi(req,DB){
  }
  const digest=await crypto.subtle.digest('SHA-256',encoder.encode(token.toLowerCase()));
  const key=btoa(String.fromCharCode(...new Uint8Array(digest)));
- if(op==='create')return createDuel(DB,name,key);
+ if(op==='create')return createDuel(DB,name,key,playerId);
 
  // Retry independent actions (e.g. simultaneous rematch votes), never replay a shot.
  for(let attempt=0;attempt<3;attempt++){
   const row=await duelRoom(DB,code,key,op,pos,id,text);
   if(!row)return duelError('房间不存在或已过期。',404);
-  const game=JSON.parse(row.data);
+  // Keep the first rematch selection private until both players have voted.
+  let {picks,...game}=JSON.parse(row.data);
+  game.playerIds??=[null,null];
   let guest=row.guest_hash,side=key===row.host_hash?0:key===guest?1:-1;
   const snapshot=({revision,chat,positions})=>reply({code,side,rev:revision,...game,chat:JSON.parse(chat),positions:JSON.parse(positions)});
   if(op==='join'){
@@ -156,6 +166,7 @@ async function duelApi(req,DB){
    guest=key;
    side=1;
    game.names[1]=name;
+   game.playerIds[1]=playerId??null;
    game.phase='serve';
   }else{
    if(side===-1)return duelError('你不是该房间的选手。',403);
@@ -163,11 +174,18 @@ async function duelApi(req,DB){
    if(op==='chat'||op==='sync'||(op==='leave'&&game.phase==='closed'))return snapshot(row);
    if(op==='leave'){
     game.phase='closed';
+    picks=undefined;
    }else if(op==='again'){
     if(game.phase!=='over')return duelConflict();
     if(game.again[side])return snapshot(row);
     game.again[side]=true;
-    if(game.again[1-side])Object.assign(game,duelState(game.names));
+    picks??={names:game.names.slice(),playerIds:game.playerIds.slice()};
+    if(name)picks.names[side]=name;
+    if(playerId!==undefined)picks.playerIds[side]=playerId;
+    if(game.again[1-side]){
+     game=duelState(picks.names,picks.playerIds);
+     picks=undefined;
+    }
    }else{
     if(rev!==row.revision)return duelConflict();
     const error=playDuel(game,side,event);
@@ -176,7 +194,7 @@ async function duelApi(req,DB){
   }
   const now=Date.now();
   const saved=await DB.prepare('UPDATE duel_rooms SET revision = revision + 1, data = ?, guest_hash = ?, expires_at = ? WHERE code = ? AND revision = ? AND host_hash = ? AND expires_at > ? RETURNING revision, chat, positions')
-   .bind(JSON.stringify(game),guest,now+DUEL_TTL,code,row.revision,row.host_hash,now).first();
+   .bind(JSON.stringify({...game,picks}),guest,now+DUEL_TTL,code,row.revision,row.host_hash,now).first();
   if(saved)return snapshot(saved);
   if(op==='play')return duelConflict();
  }

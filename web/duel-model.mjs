@@ -6,7 +6,7 @@ export const FLOOR=502, NET=387, HOME=[266,934];
 export const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 export const sign=side=>side===0?1:-1;
 export const servePoint=side=>({x:HOME[side]+sign(side)*45,y:FLOOR-84});
-export const shotName={clear:'高远',drop:'吊球',smash:'跳杀'};
+export const shotName={clear:'高远',drop:'吊球',smash:'扣杀'};
 export const freshMatch=(names=['蓝方','橙方'])=>({
  names,score:[0,0],games:[0,0],turn:0,round:1,rally:0,phase:'serve',last:null,rev:0
 });
@@ -45,13 +45,19 @@ export function flightOf(m) {
  const valid=Number.isFinite(point.y)&&
   depth>=43&&depth<=484&&point.y>=220&&point.y<=472;
  const fromPlayer=rally===1&&Number.isInteger(point.pz)&&point.y===418&&depth>=43&&depth<=532;
- const {x,y}=valid&&rally>1||fromPlayer?point:servePoint(side);
+ const {x,y}=((valid&&rally>1)||fromPlayer)?point:servePoint(side);
  const spread=((rally%67*47+at)%67)-33;
- const landing=({clear:149,drop:459,smash:291})[kind]+spread;
+ // Snapshot power once at release. Old rooms that lack it keep their original arcs.
+ const powered=Number.isInteger(point.power)&&point.power>=0&&point.power<=100;
+ const strength=powered?point.power/100:.5;
+ const [short,long]=({clear:[335,635],drop:[110,310],smash:[205,505]})[kind];
+ const landing=powered?600-Math.round(.76*(short+(long-short)*strength))
+   :({clear:149,drop:459,smash:291})[kind]+spread;
  const target=side===0?1200-landing:landing;
  const pace=1-Math.min(.20,(rally-1)*.018);
  const distance=Math.abs(target-x);
- const duration=Math.round(({clear:1890,drop:1470,smash:1030})[kind]*pace*clamp(.81+distance/3500,.93,1.08));
+ const drive=powered&&kind==='smash'?1.035-.12*strength:1;
+ const duration=Math.round(({clear:1890,drop:1470,smash:1030})[kind]*pace*drive*clamp(.81+distance/3500,.93,1.08));
  // Reduce horizontal drag on a low net pickup. The shuttle needs time to
  // climb those first few pixels without launching above the scoreboard.
  const drag=1+.43*clamp((Math.abs(600-x)-43)/30,0,1);
@@ -89,7 +95,7 @@ export function strike(f,kind,ms){
 }
 export function sparring(f,rally,random=Math.random) {
  if(!f)return {at:1070,kind:random()<.28?'drop':'clear'};
- const chance=f.kind==='smash'?.35:f.kind==='drop'?.17:.09;
+ const chance=f.kind==='smash'?.25:f.kind==='drop'?.12:.07;
  if(random()<chance+Math.min(.4,rally*.027))return null;
  const kind=f.fall-f.rise>84&&random()<.33?'smash':random()<.42?'drop':'clear';
  const [a,b]=timing(f,kind);
