@@ -44,7 +44,8 @@ export function flightOf(m) {
  const depth=Number.isFinite(point.x)?(600-point.x)*sign(side):0;
  const valid=Number.isFinite(point.y)&&
   depth>=43&&depth<=484&&point.y>=220&&point.y<=472;
- const {x,y}=valid&&rally>1?point:servePoint(side);
+ const fromPlayer=rally===1&&Number.isInteger(point.pz)&&point.y===418&&depth>=43&&depth<=532;
+ const {x,y}=valid&&rally>1||fromPlayer?point:servePoint(side);
  const spread=((rally%67*47+at)%67)-33;
  const landing=({clear:149,drop:459,smash:291})[kind]+spread;
  const target=side===0?1200-landing:landing;

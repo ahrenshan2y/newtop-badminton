@@ -1,12 +1,17 @@
 import {API_BASE} from './config.mjs';
-import {freshMatch,playLocal,shotName,servePoint,flightOf,timing,strike,sparring} from './duel-model.mjs';
+import {freshMatch,playLocal,timing,sparring,sign} from './duel-model.mjs';
+import {makePlayers,walk,approach,mark,flight3D,aimFor,position,serveFrom,returnFrom,opportunity,direction} from './duel-movement.mjs';
+import {createChat} from './duel-chat.mjs';
+import {padHTML,attachInput} from './duel-input.mjs';
 import {createCourt} from './duel-court.mjs';
 
 const $=q=>document.querySelector(q);
 const court=createCourt($('canvas')),dialog=$('#dialog'),controls=$('#controls'),prompt=$('#prompt');
-const kinds=Object.keys(shotName),letters=['ASD','JKL'],teams=['蓝方','橙方'];
+const teams=['蓝方','橙方'];
 const action=(text,id,primary=true)=>`<button class="dialog-action ${primary?'primary':''}" id="${id}">${text}</button>`;
 let game=null,fb=null,sound=true,modal='',tick=0;
+const chat=createChat({send:sendChat,release:()=>input.release()});
+const input=attachInput(controls,()=>game,press,chat);
 function audio(){
  if(!sound)return;
  try{fb??=new (window.AudioContext||window.webkitAudioContext)();if(fb.state==='suspended')fb.resume()}catch{}
@@ -34,6 +39,7 @@ $('#full').onclick=async()=>{
 };
 
 function box(id,title,html,closable=true){
+ chat.close();input.release();
  modal=id;$('#heading').textContent=title;$('#body').innerHTML=html;$('#error').hidden=true;
  $('#dismiss').hidden=!closable;
  if(!dialog.open)dialog.showModal();
@@ -47,14 +53,17 @@ function dismiss(){
 dialog.oncancel=e=>{e.preventDefault();dismiss()};
 $('#dismiss').onclick=dismiss;
 $('#help').onclick=()=>{
- box('help','玩法说明',`<p><strong>自动跑位，手动挥拍。</strong>用高远或吊球发球。来球时，等按键亮绿再按。高远压后场，吊球落网前，跳杀要趁球还在高处。</p>
- <p><strong>电脑</strong>　A 高远 · S 吊球 · D 跳杀<br><strong>同屏</strong>　蓝方 A / S / D，橙方 J / K / L<br><strong>手机</strong>　直接点按，横屏视野更大</p>
- <p>三局两胜，7 分且领先 2 分胜出，11 平后先到 12 分获胜。小游戏单独计分。</p>
- ${game?.online?'<p class="waiting">联机对局仍在进行</p>':''}${action('知道了','ok')}`);
+ box('help','玩法说明',`<p><strong>方向键跑位，靠近落点再挥拍。</strong>联机时你在近场，↑ 上网，↓ 后退，← → 横移。击球时按住左右键可控制球路。</p>
+ <p><strong>A</strong> 高远 · <strong>S</strong> 吊球 · <strong>D</strong> 跳杀<br>用高远或吊球发球，等按键亮绿再回击。</p>
+ <p><strong>同屏双人</strong>　蓝方 WASD 移动、FGH 挥拍，橙方方向键移动、JKL 挥拍，方向以屏幕为准。</p>
+ <p><strong>手机</strong>　拖动摇杆跑位，点按击球。<br><strong>联机</strong>　按 Enter 聊天，Esc 收起。聊天时比赛继续。</p>
+ <p class="small">三局两胜，7 分且领先 2 分胜出，12 分封顶。小游戏单独计分。</p>
+ ${action('知道了','ok')}`);
  $('#ok').onclick=hide;
 };
 function newGame(mode,token){
  return {mode,online:mode==='online',token,side:0,m:null,f:null,ms:0,cool:0,charge:null,ai:null,
+  players:makePlayers(),sent:null,chatStamp:0,chatSeen:0,
   note:'',until:0,mutating:false,reading:false,lastRead:0,offline:false};
 }
 function buildControls(g){
@@ -66,8 +75,8 @@ function buildControls(g){
  $('#mode').textContent=g?vs?'同屏双人':g.online?'房间 '+g.m.code:'单人练习':'7 分制 · 三局两胜';
  prompt.textContent=g?'':'娱乐对局，不计入赛事积分';prompt.classList.remove('lit');
  controls.classList.toggle('vs',vs);
- controls.innerHTML=!g?'':(vs?[0,1]:[g.side]).map(side=>`<div class="bank ${side?'red':'blue'}">
-  ${kinds.map((kind,i)=>`<button class="stroke" data-kind="${kind}" data-side="${side}" aria-label="${teams[side]}${shotName[kind]}"><svg><use href="#${kind}"/></svg>${shotName[kind]}<kbd>${letters[vs?side:0][i]}</kbd></button>`).join('')}</div>`).join('');
+ controls.innerHTML=!g?'':(vs?[0,1]:[g.side]).map(side=>padHTML(vs,side)).join('');
+ $('canvas').setAttribute('aria-label',g?vs?'近场蓝方，远场橙方':teams[g.side]+'在近场，使用方向键移动':'羽球对决');
 }
 function scoreboard(g){
  const {m}=g;
@@ -93,8 +102,26 @@ function setState(g,m){
  if(m.phase==='closed'){home('对方已离开房间');return}
  if(m.phase==='waiting'){g.m=m;g.side=m.side;if(modal!=='waiting')waiting(g);return}
  const start=!old||old.phase==='waiting'||old.phase==='over'&&m.phase!=='over';
- g.m=m;g.side=m.side??0;g.ms=0;g.f=flightOf(m);g.charge=null;g.cool=0;g.until=0;
- if(start){hide();buildControls(g)}
+ g.m=m;g.side=m.side??0;g.ms=0;g.f=flight3D(m);g.charge=null;g.cool=0;g.until=0;
+ if(start){
+  hide();input.release();buildControls(g);
+  if(g.online&&(!old||old.phase==='waiting'))chat.start(m.names,g.side);
+ }
+ if(start||m.phase==='serve'&&old?.phase==='rally'){
+  g.players=makePlayers();g.sent=null;
+  if(m.positions)g.players.forEach((p,i)=>{
+   const a=m.positions[i];if(!a)return;
+   p.stamp=a.ts;
+   if(!old||old.phase==='waiting')Object.assign(p,{x:a.x,z:a.z});
+  });
+ }
+ if(g.online){
+  const other=g.players[1-g.side],e=m.last;
+  if(g.f&&e.side===other.side&&Number.isFinite(e.px)&&Number.isFinite(e.pz)){
+   other.x=e.px;other.z=e.pz;other.remote=null;other.stamp=m.positions?.[other.side]?.ts||0;
+  }
+  if(!old||old.phase==='waiting')activity(g,m);
+ }
  scoreboard(g);
  $('#moment').hidden=true;
  g.ai=g.mode==='solo'&&m.turn===1?sparring(g.f,m.rally):null;
@@ -115,7 +142,7 @@ function local(mode){
 $('#local').onclick=()=>local('local');
 $('#solo').onclick=()=>local('solo');
 function home(msg){
- game=null;hide();buildControls(null);history.replaceState(null,'',location.pathname);
+ input.release();chat.stop();game=null;hide();buildControls(null);history.replaceState(null,'',location.pathname);
  if(msg){box('notice',msg,action('返回','ok'));$('#ok').onclick=hide}
 }
 function quit(back=false){
@@ -145,7 +172,7 @@ function finish(g){
   if(!g.online){hide();local(g.mode);return}
   if(g.mutating){error('正在同步比分，请稍后再试');return}
   btn.disabled=true;
-  try{const state=await request(g,'again');if(game===g&&state.rev>g.m.rev)setState(g,state)}
+  try{const state=await request(g,'again');if(game===g)accept(g,state)}
   catch(e){if(game===g){btn.disabled=false;error(e.message)}}
  };
 }
@@ -241,11 +268,14 @@ async function sync(g){
  if(g.reading||g.mutating||game!==g)return;
  g.reading=true;g.lastRead=tick;
  try{
-  const state=await request(g,'sync');
-  if(game!==g||g.mutating)return;
+  const pos=changedPosition(g);
+  const state=await request(g,'sync',pos?{pos}:{});
+  if(game!==g)return;
+  if(pos)g.sent=pos;
+  if(g.mutating){activity(g,state);return}
   g.offline=false;
   if(modal==='waiting'||modal==='over')error('');
-  if(state.rev>g.m.rev)setState(g,state);
+  accept(g,state);
  }catch(e){
   if(!terminal(g,e)){g.offline=true;if(modal==='waiting'||modal==='over')error('网络中断，正在重连…')}
  }finally{g.reading=false}
@@ -259,6 +289,7 @@ async function transmit(g,event,rev){
    if(game!==g)return;
    g.offline=false;g.mutating=false;g.lastRead=0;
    if(modal==='over')error('');
+   activity(g,state);
    if(state.rev===g.m.rev)g.m=state;
    else setState(g,state);
    return;
@@ -268,7 +299,7 @@ async function transmit(g,event,rev){
     try{
      const state=await request(g,'sync');
      if(game!==g)return;
-     g.offline=false;g.mutating=false;setState(g,state);return;
+     g.offline=false;g.mutating=false;setState(g,state);activity(g,state);return;
     }catch(err){if(terminal(g,err))return}
    }
    g.offline=true;
@@ -282,40 +313,83 @@ function play(g,event){
  setState(g,playLocal(g.m,event));
  if(g.online)transmit(g,event,rev);
 }
-function serve(g,kind){play(g,{kind,at:0,...servePoint(g.m.turn)})}
+
+// Motion snapshots and messages can arrive between two strokes. Neither must
+// reset the trajectory, replay a point, or steal another player's turn.
+function activity(g,state){
+ if(!g.online||!g.m||g.m.phase==='waiting'||state.phase==='waiting')return;
+ const chatlog=state.chat||[],tail=chatlog.at(-1);
+ if(tail&&(tail.ts>g.chatStamp||tail.ts===g.chatStamp&&chatlog.length>g.chatSeen)){
+  chat.sync(chatlog);g.chatStamp=tail.ts;g.chatSeen=chatlog.length;
+ }else if(!tail&&!g.chatStamp)chat.sync([]);
+ const p=g.players[1-g.side],pos=state.positions?.[p.side];
+ if(pos&&pos.ts>p.stamp&&state.rev>=g.m.rev){
+  p.stamp=pos.ts;
+  p.remote=pos;
+ }
+}
+function accept(g,state){
+ if(state.rev>g.m.rev&&!g.mutating)setState(g,state);
+ if(game===g)activity(g,state);
+}
+function changedPosition(g){
+ if(!g.m||!['serve','rally'].includes(g.m.phase)||g.cool>0)return null;
+ const pos=position(g.players[g.side]);
+ return g.sent&&pos.x===g.sent.x&&pos.z===g.sent.z?null:pos;
+}
+async function sendChat(text,id){
+ const g=game;
+ if(!g?.online)throw Error('房间已关闭');
+ try{
+  const state=await request(g,'chat',{text,id});
+  if(game===g)accept(g,state);
+ }catch(e){if(!terminal(g,e))throw e}
+}
+function serve(g,kind,aim){
+ const player=g.players[g.m.turn];
+ play(g,serveFrom(player,kind,aim??aimFor(player,0)));
+}
 function press(kind,side){
  const g=game;
  if(!g||dialog.open||g.mutating||g.cool>0||g.m.turn!==side||g.charge)return;
  audio();
  const btn=controls.querySelector(`[data-side="${side}"][data-kind="${kind}"]`);
  btn.classList.add('down');setTimeout(()=>btn.classList.remove('down'),112);
+ const player=g.players[side];
+ const aim=aimFor(player,g.m.rally,input.axis(side,g.mode==='local').x*sign(g.side));
  if(g.m.phase==='serve'){
   if(kind==='smash'){announce(g,'发球请用高远或吊球');return}
-  serve(g,kind);return;
+  serve(g,kind,aim);return;
  }
  if(!g.f)return;
  const [a,b]=timing(g.f,kind);
  if(b-a<12||g.ms>b){announce(g,kind==='smash'?'球太低，试试高远':'慢了一拍',480);return}
- if(g.ms<a-215){announce(g,'稍早，等按键亮绿',440);return}
- g.charge={kind,at:Math.max(a,Math.min(g.ms+75,b))};
+ const {at,reach,ready}=opportunity(player,g.f,kind,g.ms);
+ if(!reach){announce(g,'靠近落点 '+direction(player,g.f,g.side),460);return}
+ if(!ready){announce(g,'稍早，等按键亮绿',440);return}
+ g.charge={kind,at,aim};
 }
-function tap(e){
- const btn=e.target.closest('.stroke');if(!btn)return;
- e.preventDefault();press(btn.dataset.kind,+btn.dataset.side);
+function movePlayers(g,dt){
+ for(const p of g.players){
+  const swinging=g.charge&&p.side===g.m.turn||g.f?.side===p.side&&g.ms<135;
+  if(g.mode==='solo'&&p.side===1){
+   const goal=g.m.turn===1&&g.f?mark(g.f):{x:-65,z:361};
+   approach(p,swinging?p:goal,dt,.9);continue;
+  }
+  if(g.online&&p.side!==g.side){
+   approach(p,swinging?p:p.remote||p,dt);continue;
+  }
+  const axis=input.axis(p.side,g.mode==='local');
+  input.show(p.side,axis.x,axis.y);
+  walk(p,swinging?0:axis.x,swinging?0:axis.y,dt,g.side);
+ }
 }
-controls.onpointerdown=e=>{if(e.button===0)tap(e)};
-controls.onclick=e=>{if(e.detail===0)tap(e)};
-document.addEventListener('keydown',e=>{
- if(!game||dialog.open||e.repeat||e.ctrlKey||e.altKey||e.metaKey)return;
- const key=e.key.toUpperCase(),bank=game.mode==='local'&&letters[1].includes(key)?1:0;
- const i=letters[bank].indexOf(key);
- if(i>=0){e.preventDefault();press(kinds[i],game.mode==='local'?bank:game.side)}
-});
 function update(g,dt){
  const {m,f}=g;
  if(g.online){
   const gap=g.offline?1400:m.phase==='waiting'||m.phase==='over'?940:
-   m.turn===g.side?2900:!f?g.ms<9000?480:1100:g.ms>f.duration+2000?950:g.ms<f.rise*.6?520:210;
+   changedPosition(g)?185:chat.isOpen()?375:m.turn===g.side?745:
+   !f?490:g.ms>f.duration+2000?630:230;
   if(tick-g.lastRead>gap)sync(g);
  }
  if(m.phase==='waiting'||m.phase==='over'||!g.online&&dialog.open)return;
@@ -325,43 +399,52 @@ function update(g,dt){
  }
  const spectator=g.online&&m.turn!==g.side;
  g.ms+=dt*(spectator?.83:1);
+ movePlayers(g,dt);
  if(g.mode==='solo'&&m.turn===1&&g.ai){
   if(!f&&g.ms>=g.ai.at){serve(g,g.ai.kind);return}
-  if(f&&g.ms+173>=g.ai.at)g.charge=g.ai;
+  if(f&&!g.charge&&g.ms+162>=g.ai.at){
+   const p=g.players[1];
+   if(opportunity(p,f,g.ai.kind,g.ai.at-78).reach){
+    g.charge={...g.ai,aim:aimFor(p,m.rally,0)};
+   }
+  }
  }
  if(!f||spectator)return;
  if(g.charge&&g.ms>=g.charge.at){
-  const e=strike(f,g.charge.kind,g.charge.at);
+  const event=returnFrom(g.players[m.turn],f,g.charge);
   g.charge=null;
-  if(e){play(g,e);return}
+  if(event){play(g,event);return}
  }
  if(g.ms>=f.duration)play(g,{at:f.duration,kind:'miss'});
 }
 function paint(g){
- if(!g||g.m.phase==='waiting'){court(null,null,0,tick/1000);return}
+ if(!g||g.m.phase==='waiting'){court(null,0,tick/1000);return}
  const {m,f,ms}=g,remote=g.online&&m.turn!==g.side;
  const mine=(g.mode==='local'||m.turn===g.side)&&!g.mutating&&!g.cool&&m.phase!=='over';
  let cue=false,high=false,low=false;
+ const player=g.players[m.turn];
  for(const bank of controls.children){
   const turn=mine&&+bank.firstElementChild.dataset.side===m.turn;
   bank.classList.toggle('turn',turn);
-  for(const btn of bank.children){
-   const kind=btn.dataset.kind,[a,b]=f?timing(f,kind):[0,0];
-   const ok=turn&&(f?b-a>=12&&ms>=a-215&&ms<=b:m.phase==='serve'&&kind!=='smash');
+  for(const btn of bank.querySelectorAll('.stroke')){
+   const kind=btn.dataset.kind;
+   const ok=turn&&(f?opportunity(player,f,kind,ms).ready:m.phase==='serve'&&kind!=='smash');
    btn.toggleAttribute('data-ready',ok);
    if(ok&&f){cue=true;if(kind==='smash')high=true;else low=true}
   }
  }
  const who=g.mode==='local'?teams[m.turn]:mine?'你':g.online?'对方':'陪练';
  const hint=high&&!low?'现在跳杀':low&&!high?'高远或吊球':'现在挥拍';
+ const dir=mine&&f?direction(player,f,g.side):'';
  let tip=g.offline?'正在重连…':g.cool?'准备下一球':g.mutating&&!f?'同步中…':
   m.phase==='serve'?mine?who+'发球 · 高远或吊球':who+'发球':
-  remote&&f&&ms>f.duration+1850?'等待对方回球…':!mine?who+'接球':g.charge?'准备挥拍':cue?who+'接球 · '+hint:tick<g.until?g.note:'等按键亮绿再挥拍';
+  remote&&f&&ms>f.duration+1850?'等待对方回球…':!mine?who+'接球':g.charge?'准备挥拍':cue?who+'接球 · '+hint:tick<g.until?g.note:
+   dir?who+'跑向落点 '+dir:'等按键亮绿再挥拍';
  if(m.phase==='serve'&&g.until>tick)tip=g.note;
  if(prompt.textContent!==tip)prompt.textContent=tip;
  prompt.classList.toggle('lit',cue);
  const flightTime=remote&&f?Math.min(ms,f.open+(f.close-f.open)*.38):ms;
- court(m,f,flightTime,tick/1000,cue,g.charge);
+ court(g,flightTime,tick/1000,cue);
 }
 function frame(now){
  const dt=tick?Math.min(90,now-tick):0;tick=now;

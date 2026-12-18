@@ -161,3 +161,74 @@ dialog p{margin:0;color:#c7d8f4;line-height:1.7}dialog strong{color:white}
  .options{gap:0}.options button{width:32px}
  .playing .line{gap:2px}
 }
+
+/* Match controls and scorebug above the rear-court camera. */
+#controls{max-width:980px}
+.bank{grid-template-columns:clamp(74px,8vw,106px) repeat(3,minmax(0,1fr));align-items:center}
+.bank:not(.turn){opacity:1}
+.bank:not(.turn) .stroke{opacity:.63}
+.stick{
+ display:flex;align-items:center;justify-content:center;position:relative;
+ height:clamp(54px,7.8dvh,76px);border:1px solid #6a9cd268;
+ background:radial-gradient(ellipse at 50% 48%,#254979 0%,#091d39 72%);
+ border-radius:14px;cursor:grab;user-select:none;touch-action:none;
+ -webkit-user-select:none;-webkit-touch-callout:none;
+}
+.stick:active{cursor:grabbing}
+.stick-disc{
+ display:grid;width:90%;height:100%;max-width:86px;
+ grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);place-items:center;
+ color:#f0f7ff;font:700 clamp(14px,1.8dvh,18px)/1 Arial,sans-serif;
+ transition:transform 55ms ease-out;pointer-events:none
+}
+.stick-disc span:first-child{grid-area:1/2}
+.stick-disc span:nth-child(2){grid-area:2/1}
+.stick-disc span:nth-child(3){grid-area:3/2}
+.stick-disc span:nth-child(4){grid-area:2/3}
+.stick-disc i{grid-area:2/2;display:block;width:17px;height:17px;border-radius:50%;background:var(--side);box-shadow:0 0 15px var(--side),inset 0 -3px 4px #06295866}
+.stick-disc[style*="translate"] i{background:var(--lime)}
+.stick-disc[style*="translate"]{color:var(--lime)}
+#rally{top:3%;left:auto;right:2%;transform:none;padding:4px 14px;background:#04122ee0}
+/* Broadcast scoreboard stays clear of high volleys down the centre. */
+@media(min-width:691px),(orientation:landscape){
+ .hud{font-size:clamp(12px,1.58cqw,24px);top:3.4%;left:1.75%;transform:none;
+  flex-direction:column;align-items:stretch;width:21.5cqw;min-width:132px;
+  max-width:27cqw;border:1px solid #a4d8ff55;border-radius:.72em;overflow:hidden}
+ .hud .team{height:2.55em;min-width:0;max-width:none;gap:.45em;background:#061932f2;
+  flex-direction:row;text-align:left;border:0;border-left:.23em solid var(--side);
+  border-radius:0;padding:0 0 0 .72em}
+ .team+.period+.team{border-top:1px solid #79a5e74d}
+ .team div{display:flex;flex:1;align-items:center;gap:.26em}
+ .team strong{font-size:.96em}.team span{margin:0 0 0 auto;gap:.18em;flex-shrink:0}
+ .team span em{font-size:.88em;order:-1;margin:0 .32em 0 0}
+ .team i{width:.68em;height:.68em;border-radius:50%}
+ .team b{font-size:1.5em;display:grid;place-items:center;min-width:1.6em;height:100%;background:#75a9ff18}
+ .hud .period{order:1;flex-direction:row;gap:1em;border:0;height:1.83em;width:auto;background:#103569f5}
+ .period strong{font-size:.76em}
+ .period small{font-size:.69em}
+}
+@media(max-width:1090px){
+ .vs .bank{grid-template-columns:70px repeat(3,minmax(0,1fr))}
+ .vs .stroke svg{display:none}
+}
+@media(max-width:790px){.vs kbd{display:none}}
+@media(max-width:690px) and (orientation:portrait){
+ .stick{height:72px}
+ .bank,.vs .bank{grid-template-columns:23% repeat(3,minmax(0,1fr))}
+ .vs .stick{height:58px}.vs .stroke svg{display:none}
+ .stroke{font-size:16px}
+ .stick-disc{font-size:17px}
+ .stick-disc i{width:20px;height:20px}
+ #rally{top:auto;bottom:2%;font-size:12px;padding:2px 6px}
+}
+@media(max-height:530px) and (orientation:landscape){
+ .hud{font-size:clamp(10px,1.9cqw,12px);top:1.75%}
+ .team{min-width:9.6em}
+ .stick{height:47px;border-radius:10px}
+ .stick-disc{font-size:14px}
+ .stick-disc i{height:14px;width:14px}
+ .bank,.vs .bank{grid-template-columns:65px repeat(3,minmax(0,1fr))}
+ .vs .bank{gap:4px}
+ .vs .stroke{font-size:14px}
+ #rally{font-size:11px;padding:3px 8px}
+}

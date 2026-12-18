@@ -43,18 +43,51 @@ async function createDuel(DB,name,host){
    DB.prepare('INSERT OR IGNORE INTO duel_rooms (code, host_hash, data, expires_at) VALUES (?, ?, ?, ?) RETURNING revision')
      .bind(code,host,JSON.stringify(game),now+DUEL_TTL)
   ]);
-  if(insert.results.length)return reply({code,side:0,rev:0,...game});
+  if(insert.results.length)return reply({code,side:0,rev:0,...game,chat:[],positions:[null,null]});
  }
  return duelError('暂时无法分配房间号，请重试。',503);
 }
 
+const duelUUID=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+const duelInt=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
+const duelFields={at:[0,5000],x:[55,1145],y:[120,500],lane:[-285,285],aim:[-255,255],px:[-285,285],pz:[35,700]};
 function validDuelEvent(event){
  if(!event||!['clear','drop','smash','miss'].includes(event.kind))return false;
- if(!Number.isInteger(event.at)||event.at<0||event.at>5000)return false;
- if(Object.keys(event).some(key=>!['kind','at','x','y'].includes(key)))return false;
- const {x,y}=event;
- return x===undefined&&y===undefined||
-  Number.isInteger(x)&&x>=55&&x<=1145&&Number.isInteger(y)&&y>=120&&y<=500;
+ if(event.at===undefined||(event.x===undefined)!==(event.y===undefined))return false;
+ return Object.keys(event).every(k=>k==='kind'||(Object.hasOwn(duelFields,k)&&duelInt(event[k],...duelFields[k])));
+}
+
+// Keep movement and messages outside the versioned match data. Each write
+// operates on the current column in SQLite, independent of in-flight shots.
+// Strictly increasing timestamps let clients ignore delayed poll responses.
+async function duelRoom(DB,code,key,op,pos,id,text){
+ const now=Date.now();
+ const read=DB.prepare('SELECT revision, host_hash, guest_hash, data, chat, positions FROM duel_rooms WHERE code = ? AND expires_at > ?')
+   .bind(code,now);
+ const writable="WHERE code = ? AND expires_at > ? AND (host_hash = ? OR guest_hash = ?) AND json_extract(data, '$.phase') <> 'closed'";
+ const guard=[code,now,key,key];
+ if(op==='sync'&&pos){
+  const updated=await DB.prepare("UPDATE duel_rooms SET positions = json_set(positions, CASE WHEN host_hash = ? THEN '$[0]' ELSE '$[1]' END, "+
+   "json_object('x', ?, 'z', ?, 'ts', max(?, coalesce(json_extract(positions, CASE WHEN host_hash = ? THEN '$[0].ts' ELSE '$[1].ts' END), 0)+1))), "+
+   'expires_at = ? '+writable+' RETURNING revision, host_hash, guest_hash, data, chat, positions')
+   .bind(key,pos.x,pos.z,now,key,now+DUEL_TTL,...guard).first();
+  if(updated)return updated;
+ }
+ if(op==='chat'){
+  // The batch atomically appends, records the id, and returns a snapshot. Keep
+  // only ids for older messages so late retries cannot resurrect discarded text.
+  const append=DB.prepare("UPDATE duel_rooms SET chat = json_insert("+
+   "CASE WHEN json_array_length(chat) >= 20 THEN json_remove(chat, '$[0]') ELSE chat END, '$[#]', "+
+   "json_object('id', ?, 'side', CASE WHEN host_hash = ? THEN 0 ELSE 1 END, 'text', ?, 'ts', "+
+   "max(?, coalesce(json_extract(chat, '$[#-1].ts'), 0)+1))), expires_at = ? "+
+   writable+' AND NOT EXISTS (SELECT 1 FROM duel_message_ids WHERE code = ? AND id = ?)')
+   .bind(id,key,text,now,now+DUEL_TTL,...guard,code,id);
+  const remember=DB.prepare('INSERT OR IGNORE INTO duel_message_ids (code, id) SELECT code, ? FROM duel_rooms '+writable)
+   .bind(id,...guard);
+  const [,,result]=await DB.batch([append,remember,read]);
+  return result.results[0];
+ }
+ return read.first();
 }
 
 function playDuel(game,side,event){
@@ -88,11 +121,9 @@ async function duelApi(req,DB){
  }
  const input=await duelPayload(req);
  if(input instanceof Response)return input;
- const {op,token,rev,event}=input;
- if(!['create','join','sync','play','leave','again'].includes(op))return duelError('未知对战操作。');
- if(typeof token!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(token)){
-  return duelError('对战身份无效。');
- }
+ const {op,token,rev,event,pos}=input;
+ if(!['create','join','sync','play','leave','again','chat'].includes(op))return duelError('未知对战操作。');
+ if(!duelUUID(token))return duelError('对战身份无效。');
  const code=typeof input.code==='string'?input.code.trim().toUpperCase():'';
  if(op!=='create'&&!/^[A-Z0-9]{6}$/.test(code))return duelError('请输入 6 位房间号。');
  const name=typeof input.name==='string'?input.name.trim():'';
@@ -100,20 +131,27 @@ async function duelApi(req,DB){
   return duelError('请输入 1 至 40 个字符的选手名。');
  }
  if(op==='play'&&(!Number.isSafeInteger(rev)||rev<0||!validDuelEvent(event)))return duelError('击球参数无效。');
+ if(op==='sync'&&pos!==undefined&&(!pos||!duelInt(pos.x,-285,285)||!duelInt(pos.z,35,700)||
+   Object.keys(pos).some(k=>k!=='x'&&k!=='z')))return duelError('选手位置无效。');
+ const id=duelUUID(input.id)?input.id.toLowerCase():'';
+ const text=typeof input.text==='string'?input.text.trim():'';
+ if(op==='chat'){
+  if(!id||id===token.toLowerCase())return duelError('消息编号无效。');
+  if(!text||[...text].length>100||/[<>\x00-\x1f\x7f]/.test(text))return duelError('请输入 1 至 100 个字符的纯文本。');
+ }
  const digest=await crypto.subtle.digest('SHA-256',encoder.encode(token.toLowerCase()));
  const key=btoa(String.fromCharCode(...new Uint8Array(digest)));
  if(op==='create')return createDuel(DB,name,key);
 
  // Retry independent actions (e.g. simultaneous rematch votes), never replay a shot.
  for(let attempt=0;attempt<3;attempt++){
-  const row=await DB.prepare('SELECT revision, host_hash, guest_hash, data FROM duel_rooms WHERE code = ? AND expires_at > ?')
-   .bind(code,Date.now()).first();
+  const row=await duelRoom(DB,code,key,op,pos,id,text);
   if(!row)return duelError('房间不存在或已过期。',404);
   const game=JSON.parse(row.data);
   let guest=row.guest_hash,side=key===row.host_hash?0:key===guest?1:-1;
-  const snapshot=revision=>reply({code,side,rev:revision,...game});
+  const snapshot=({revision,chat,positions})=>reply({code,side,rev:revision,...game,chat:JSON.parse(chat),positions:JSON.parse(positions)});
   if(op==='join'){
-   if(side!==-1)return snapshot(row.revision);
+   if(side!==-1)return snapshot(row);
    if(game.phase!=='waiting'||guest)return duelError('房间已满或已关闭。',409);
    guest=key;
    side=1;
@@ -121,12 +159,13 @@ async function duelApi(req,DB){
    game.phase='serve';
   }else{
    if(side===-1)return duelError('你不是该房间的选手。',403);
-   if(op==='sync'||(op==='leave'&&game.phase==='closed'))return snapshot(row.revision);
+   if(op==='chat'&&game.phase==='closed')return duelError('房间已关闭。',409);
+   if(op==='chat'||op==='sync'||(op==='leave'&&game.phase==='closed'))return snapshot(row);
    if(op==='leave'){
     game.phase='closed';
    }else if(op==='again'){
     if(game.phase!=='over')return duelConflict();
-    if(game.again[side])return snapshot(row.revision);
+    if(game.again[side])return snapshot(row);
     game.again[side]=true;
     if(game.again[1-side])Object.assign(game,duelState(game.names));
    }else{
@@ -136,9 +175,9 @@ async function duelApi(req,DB){
    }
   }
   const now=Date.now();
-  const saved=await DB.prepare('UPDATE duel_rooms SET revision = revision + 1, data = ?, guest_hash = ?, expires_at = ? WHERE code = ? AND revision = ? AND host_hash = ? AND expires_at > ? RETURNING revision')
+  const saved=await DB.prepare('UPDATE duel_rooms SET revision = revision + 1, data = ?, guest_hash = ?, expires_at = ? WHERE code = ? AND revision = ? AND host_hash = ? AND expires_at > ? RETURNING revision, chat, positions')
    .bind(JSON.stringify(game),guest,now+DUEL_TTL,code,row.revision,row.host_hash,now).first();
-  if(saved)return snapshot(saved.revision);
+  if(saved)return snapshot(saved);
   if(op==='play')return duelConflict();
  }
  return duelConflict();
