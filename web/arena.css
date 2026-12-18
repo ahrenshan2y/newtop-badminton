@@ -200,3 +200,10 @@ select,textarea,input{font-size:16px}
 
 @media screen and (max-width:800px){body:not(.present) .page-heading>h1{position:absolute;height:1px;width:1px;overflow:hidden;clip-path:inset(50%)}body:not(.present) .page-heading:has(h1:only-child){margin:0}.breadcrumb b{font-size:17px;font-weight:650}.hero-sport{display:flex;right:4%}.hero .hero-sport img{width:85px}.hero .hero-copy{max-width:71%}.hero h2{font-size:24px}.score-help{font-size:13px}}
 @media(max-width:370px){.hero .hero-sport img{width:68px}.score-help{font-size:12px}}
+
+.page-heading .actions .game-link{background:#d9ff57;color:#081d41;border:1px solid #c0e936;font-weight:700;text-decoration:none}
+.page-heading .actions .game-link:hover{background:#c9f440;transform:translateY(-1px)}
+@media(max-width:570px){
+ .board-heading .actions:has(.game-link){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+ .board-heading .actions:has(.game-link) .button{width:100%;justify-content:center}
+}

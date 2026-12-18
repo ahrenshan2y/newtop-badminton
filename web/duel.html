@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+ <meta charset="utf-8">
+ <title>羽球对决 · NEWTOP</title>
+ <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+ <meta name="theme-color" content="#050f24">
+ <link rel="icon" href="newtop-logo.jpg">
+ <link rel="preload" href="duel-stadium.jpg" as="image">
+ <link rel="preload" href="noto-sans-sc.woff2" as="font" type="font/woff2" crossorigin>
+ <link rel="stylesheet" href="duel.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="icons" aria-hidden="true">
+ <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+ <symbol id="loud" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+ <symbol id="quiet" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zm13 1 5 5m0-5-5 5"/></symbol>
+ <symbol id="expand" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5"/></symbol>
+ <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2c-2 1-2 2-2 2.5m0 3v.2"/></symbol>
+ <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+ <symbol id="online" viewBox="0 0 24 24"><circle cx="10" cy="12" r="8"/><path d="M3 9h14M3 15h8M10 4q-7 8 0 16M10 4q3 3 3 8m4 2v8m-4-4h8"/></symbol>
+ <symbol id="enter" viewBox="0 0 24 24"><path d="M13 4h6a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6M3 12h12m-5-5 5 5-5 5"/></symbol>
+ <symbol id="pair" viewBox="0 0 24 24"><circle cx="8" cy="8" r="3.5"/><path d="M2 20v-1a6 5 0 0 1 12 0v1M15 5a3.5 3.5 0 1 1 0 6.5M17 15q5 0 5 5"/></symbol>
+ <symbol id="bot" viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="13" rx="4"/><path d="M12 3v4m-3 5v2m6-2v2M2 12v3m20-3v3"/></symbol>
+ <symbol id="clear" viewBox="0 0 24 24"><path d="M2 19Q11 -5 22 17" stroke-dasharray="2 3"/><circle cx="20" cy="13" r="2.4" fill="currentColor"/></symbol>
+ <symbol id="drop" viewBox="0 0 24 24"><path d="M2 10Q16 3 18 20" stroke-dasharray="2 3"/><circle cx="17" cy="16" r="2.4" fill="currentColor"/></symbol>
+ <symbol id="smash" viewBox="0 0 24 24"><path d="M4 4l12 12m-6-12 9 9M4 10l9 9"/><circle cx="18" cy="18" r="2.8" fill="currentColor"/></symbol>
+</svg>
+<header>
+ <a href="./#bracket" id="backlink"><svg><use href="#back"/></svg>赛程看板</a>
+ <div class="brand"><img src="newtop-logo.jpg" alt="">NEWTOP<span>羽球对决</span></div>
+ <div class="options">
+  <button id="sound" aria-label="关闭音效" title="音效"><svg><use href="#loud"/></svg></button>
+  <button id="help" aria-label="玩法说明" title="玩法说明"><svg><use href="#info"/></svg></button>
+  <button id="full" aria-label="全屏" title="全屏"><svg><use href="#expand"/></svg></button>
+ </div>
+</header>
+<main>
+ <section class="court" aria-label="羽毛球场">
+  <canvas width="1200" height="600" aria-label="蓝方在左，橙方在右"></canvas>
+  <div class="poster">
+   <div class="wordmark"><b>羽球</b><b>对决</b></div>
+   <div class="caption"><i></i>SHUTTLE DUEL<i></i></div>
+  </div>
+  <div class="hud" hidden>
+   <div class="team blue"><div><strong></strong><span></span></div><b>0</b></div>
+   <div class="period"><strong>第 1 局</strong><small>三局两胜</small></div>
+   <div class="team red"><div><strong></strong><span></span></div><b>0</b></div>
+  </div>
+  <div id="rally" hidden></div>
+  <div id="moment" role="status" hidden></div>
+ </section>
+ <div id="dock">
+  <div class="home-actions">
+   <button id="host" class="primary"><svg><use href="#online"/></svg>创建房间</button>
+   <button id="join"><svg><use href="#enter"/></svg>加入房间</button>
+   <button id="local"><svg><use href="#pair"/></svg>同屏双人</button>
+   <button id="solo"><svg><use href="#bot"/></svg>单人练习</button>
+  </div>
+  <div id="play" hidden>
+   <div id="controls"></div>
+  </div>
+  <div class="line"><span id="mode">7 分制 · 三局两胜</span><span id="prompt" aria-live="polite">娱乐对局，不计入赛事积分</span><button id="leave" hidden>结束对局</button></div>
+ </div>
+</main>
+<dialog id="dialog" aria-labelledby="heading">
+ <div class="dialog-title"><h2 id="heading"></h2><button id="dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button></div>
+ <div id="body"></div><p id="error" role="alert" hidden></p>
+</dialog>
+<script type="module" src="duel.mjs"></script>
+</body></html>
