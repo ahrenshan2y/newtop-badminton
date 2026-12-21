@@ -206,6 +206,12 @@ try{
   await checkFrame(950,[0,0]);await checkFrame(500,[0,0]);
   assert.equal(state.players[0].ultimateReady,false);
   assert.deepEqual(state.players.map(p=>p.form),[formTicks-89,0]);
+  // Reconnect mid-combo, then wait for the fifth strike and its stun.
+  assert.equal(state.players[0].contacts,4);
+  assert.deepEqual((await enter(code)).state,state);
+  await checkFrame(1000,[0,0]);
+  assert.equal(state.players[0].contacts,5);
+  assert.equal(state.players[1].stun,0);
   await sync(code,1,{seq:1,mask:0,taps:2048});
   await checkFrame(50,[0,2048]);
   assert.deepEqual(state.players.map(p=>p.ultimateReady),[false,true]);
@@ -215,22 +221,22 @@ try{
    sync(code,1,{seq:2,mask:0,taps:64})
   ]);
   await checkFrame(900,[128,64]);assert.deepEqual(state.cutin,{left:1,sides:[1]});
-  await checkFrame(200,[0,0]);
+  await checkFrame(50,[0,0]);
   const [a,b]=state.players;
   assert.equal(a.skill,0);assert.equal(b.skill,2);
   assert.ok(state.players.every(p=>!p.ultimateReady));
-  assert.equal(b.form-a.form,90);
-  const cool=a.cool[0];await checkFrame(250,[0,0]);
-  assert.equal(a.cool[0],cool-30);assert.equal(a.energy+b.energy,0);
+  assert.equal(b.form-a.form,150);
+  const cool=a.cool[0];await checkFrame(400,[0,0]);
+  assert.equal(a.cool[0],cool-48);assert.equal(a.energy+b.energy,0);
   assert.deepEqual((await enter(code)).state,state);
-  // Activation ticks are 90 frames apart. Test the exact second at which
+  // Activation ticks are 150 frames apart. Test the exact second at which
   // each side loses its form, including a reconnect between expirations.
-  for(let second=2;second<10;second++)await checkFrame(1000,[0,0]);
-  assert.deepEqual([a.form,b.form],[1,91]);
+  for(let second=3;second<10;second++)await checkFrame(1000,[0,0]);
+  assert.deepEqual([a.form,b.form],[1,151]);
   await checkFrame(50,[0,0]);
-  assert.deepEqual([a.form,b.form],[0,88]);
+  assert.deepEqual([a.form,b.form],[0,148]);
   assert.deepEqual((await enter(code)).state,state);
-  await checkFrame(750,[0,0]);await checkFrame(700,[0,0]);
+  await checkFrame(1000,[0,0]);await checkFrame(750,[0,0]);await checkFrame(700,[0,0]);
   assert.equal(b.form,1);
   await checkFrame(50,[0,0]);
   assert.equal(b.form,0);
@@ -347,6 +353,7 @@ try{
   const first=(await sync(code,1)).state.players[0];
   assert.equal(first.skill,2);assert.equal(first.ultimateReady,false);
   now+=900;await sync(code,1);
+  now+=1000;await sync(code,1);
   now+=1000;
   await sync(code,0,{seq:5,mask:0,taps:64,ultimateReady:true,energy:100});
   now+=100;

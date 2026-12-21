@@ -50,8 +50,22 @@ function prepareLow(){
   image.src=url.href;
  }
 }
-const height=[186,183,191,185,186,189,181,187,190];
+// Crown to planted heel in the atlas, after the neck correction. Long
+// weapons, trailing cloth and raised hands should not set body scale.
+const stature=180;
+const standing=[283,286,317,289,296,291,287,296,276];
+const alternate=[259,233,311,272,290,274,259,267,257];
 const ready=[0,5,1,0,0,0,1,0,0];
+export function poseScale(id,frame){
+ // Correct foreshortening in the lower guards. Keep a little vertical
+ // motion as weight shifts, and leave the jumping and crouching arcs alone.
+ if(frame===1)return (frame===ready[id]?stature:174)/alternate[id];
+ if(id===1){
+  if(frame===5||frame===6||frame===7)return stature/[266,261,268][frame-5];
+  if(frame===4)return 173/251;
+ }
+ return stature/standing[id];
+}
 
 // The browser only requests the people in the selected match. A match can
 // begin on a second device whose opponent hasn't visited its picker.
@@ -93,6 +107,28 @@ const idle=(id,t)=>{
 const retract=[1,5,1,0,1,0,1,0,1];
 const guard=[1,5,4,4,1,4,4,4,1];
 
+// Wind-up, alternating contacts, and a decisive finish. The engine is
+// the clock for both the pose and its impact, including pauses on hit.
+const flurries=[
+ [5,6,7,6], [6,7,7,7], [5,6,13,6], [5,6,13,7], [5,12,12,12],
+ null, [5,6,7,6], [5,6,13,7], [5,13,6,13]
+];
+function hitIndex(move,elapsed){
+ return clamp(Math.floor(elapsed/(move?.interval||7)),0,(move?.hits||1)-1);
+}
+function flurryFrame(id,move,age){
+ const [load,a,b,last]=flurries[id];
+ const {start,interval,hits}=move;
+ if(age<start-4)return move.action==='punch'?3:guard[id];
+ if(age<start)return load;
+ const index=hitIndex(move,age-start);
+ const beat=age-start-index*interval;
+ if(index===hits-1)return beat<8?last:beat<14?retract[id]:ready[id];
+ if(beat<Math.min(7,interval*.46))return index%2?b:a;
+ if(beat>interval-4)return load;
+ return id===1?5:retract[id];
+}
+
 export function poseFrame(p,t){
  const {style:id,action,age,skill}=p;
  const rest=ready[id];
@@ -119,6 +155,7 @@ export function poseFrame(p,t){
  const move=moveFor(p);
  const start=move?.start??9,end=move?.end??13,length=move?.length??29;
  const type=move?.type;
+ if(skill===2&&move?.interval&&flurries[id])return flurryFrame(id,move,age);
  if(p.variant&&type!=='arrow'){
   const high=p.variant==='back',air=p.variant==='air',low=p.variant==='low';
   const foot=action==='kick';
@@ -295,13 +332,14 @@ function weight(p,t,side,frame,opponent){
    const move=moveFor(p);
    const start=move?.start??9,end=move?.end??13;
    const count=move?.hits||1;
-   const index=clamp(Math.floor((a-start+2)/7),0,count-1);
-   const impact=move?.type==='echo'&&a>=21?27:start+index*7;
+   const gapTicks=move?.interval||7;
+   const index=hitIndex(move,a-start+(move?.interval?3:2));
+   const impact=move?.type==='echo'&&!move.interval&&a>=21?27:start+index*gapTicks;
    const punch=p.action==='punch',kick=p.action==='kick';
    const pull=ramp(index?impact-3:0,impact-2,a)*(1-ramp(impact-2,impact,a));
    const last=index===count-1;
    const release=last?Math.min(end+2,impact+6):impact+2;
-   const extend=ramp(impact-2,impact,a)*(1-ramp(release,last?release+8:impact+5,a));
+   const extend=ramp(impact-2,impact,a)*(1-ramp(release,last?release+8:impact+Math.min(9,gapTicks-2),a));
    const gap=(opponent?.x-p.x)*dir;
    // At clinch distance the striker plants the rear leg farther back.
    const short=opponent&&p.action!=='special'&&gap>0?clamp((105-gap)/46):0;
@@ -393,8 +431,7 @@ function sprite(c,p,t,side,face,label,preview=false,opponent){
  const row=frames[id],frame=preview?ready[id]:poseFrame(p,t);
  let [x,y,w,h,footX,footY]=row[frame];
  let sheet=entry.sheet;
- const stature=height[id],standing=row[0][5]-row[0][1];
- let scale=stature/standing;
+ let scale=poseScale(id,frame);
  if(!preview&&p.variant==='low'){
   const move=moveFor(p),kick=p.action==='kick';
   const name=kick?'sweep':'jab',photo=lowSheets.get(name);
@@ -433,7 +470,8 @@ function sprite(c,p,t,side,face,label,preview=false,opponent){
  if(main&&(id===0||id===6))blades(c,id,frame,footY,t,p.form>0);
  if(id===4){
   const move=moveFor(p);
-  const moment=move&&p.age>=move.start&&move.hits>1?(p.age-move.start)%7:p.age-(move?.start??0);
+  const elapsed=p.age-(move?.start??0);
+  const moment=elapsed-hitIndex(move,elapsed)*(move?.interval||7);
   const force=move&&p.age<=(move.end??move.start)+5?clamp((moment+4)/4)*clamp((6-moment)/5):0;
   fireHands(c,p,t,frame,scale,sheet!==entry.sheet,[x,y,w,h],force);
  }
@@ -508,7 +546,7 @@ export function drawPreview(c,style,face,label,t=0,side=0,active=false,spin=0){
  drawAura(c,p,center,0,t);
  if(!in3D()||!stage.preview(c,style,face,t,side,p.form,spin)){
   c.save();
-  const scale=(style===1?180:style===8?181:style===7?199:205)/height[style];
+  const scale=169/stature; // Leave room for the bow and staff on every card.
   c.scale(scale,scale);c.translate(0,-floor);
   sprite(c,p,t,side,face,label,true);
   c.restore();

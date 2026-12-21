@@ -490,7 +490,7 @@ body.ft-turned{
  --safe-l:max(9px,env(safe-area-inset-top));--safe-r:max(9px,env(safe-area-inset-bottom));
  --safe-t:env(safe-area-inset-right,0px);--safe-b:max(8px,env(safe-area-inset-left))
 }
-.ft-mobile #ft-screen{position:fixed;top:0;left:0;width:var(--w);height:var(--h);overflow:hidden;isolation:isolate;transform:translateZ(0)}
+.ft-mobile #ft-screen{touch-action:manipulation;position:fixed;top:0;left:0;width:var(--w);height:var(--h);overflow:hidden;isolation:isolate;transform:translateZ(0)}
 .ft-turned #ft-screen{transform-origin:0 0;transform:translateX(var(--h)) rotate(90deg)}
 .ft-turned #sheet{
  position:fixed;inset:50% auto auto 50%;margin:0;transform:translate(-50%,-50%) rotate(90deg);
@@ -508,7 +508,8 @@ body.ft-turned{
 .ft-mobile #arc-head #full:not([hidden]){display:inline-flex}
 .ft-mobile #game-title,.ft-mobile #feedback,.ft-mobile #duel-chat-trigger span{display:none}
 .ft-mobile #table{
- position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;overflow:hidden;overscroll-behavior:none
+ position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;overflow:hidden;overscroll-behavior:none;
+ touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none
 }
 .ft-mobile #surface,.ft-mobile .ft-stage{position:absolute;inset:0;width:100%;height:100%;margin:0;touch-action:none}
 .ft-mobile .ft-stage{border-radius:0;box-shadow:none;aspect-ratio:auto}
@@ -574,19 +575,33 @@ body.ft-turned{
 .ft-mobile .ft-keys .ft-pad [data-bit="64"]:disabled .ft-finisher{color:#c3bfb9}
 .ft-mobile .ft-keys .ft-pad [data-bit="64"]:disabled b{visibility:hidden}
 .ft-mobile .ft-keys .ft-pad [data-bit="64"]:disabled small{grid-row:1;margin:0;font-size:inherit}
-.ft-mobile .ft-keys:not(.duo){bottom:max(calc(var(--safe-b) + 7px),calc(var(--h)*.071))}
+/* System rotation suggestions float above the bottom-right corner even
+   when safe-area-inset is zero. Use the same logical edges in a rotated
+   webview. Raise only the strike bank so the left thumb stays put. */
+.ft-mobile #toast{pointer-events:none}
+.ft-mobile .ft-keys:not(.duo){
+ --stick-bottom:max(calc(var(--safe-b) + 7px),calc(var(--h)*.071));
+ --strike-bottom:max(calc(var(--safe-b) + 72px),clamp(88px,calc(var(--h)*.25),116px));
+ bottom:var(--stick-bottom)
+}
 .ft-mobile .ft-keys:not(.duo) .ft-pad>b{display:none}
 .ft-mobile .ft-keys:not(.duo) .ft-stick{--size:clamp(87px,min(calc(var(--w)*.177),calc(var(--h)*.36)),181px);margin:0 0 2% 2%}
 .ft-mobile .ft-stick{opacity:.79}
 .ft-mobile .ft-stick.dragging{opacity:1}
 .ft-mobile .ft-keys:not(.duo) .ft-pad>div:last-child{
  flex:0 0 clamp(146px,min(calc(var(--w)*.237),calc(var(--h)*.54)),280px);
- height:clamp(125px,calc(var(--h)*.455),244px)
+ margin-bottom:calc(var(--strike-bottom) - var(--stick-bottom));
+ height:clamp(120px,min(calc(var(--h)*.455),calc(var(--h) - var(--strike-bottom) - var(--hud) - 60px)),244px)
 }
 .ft-mobile .ft-keys:not(.duo) .ft-pad>div:last-child button{min-height:0;border-radius:12px;font-size:clamp(12px,calc(var(--w)*.0185),17px)}
 .ft-mobile .ft-keys:not(.duo) .ft-pad button:nth-child(-n+3){order:2}
 .ft-mobile .ft-keys:not(.duo) .ft-pad button:nth-child(4),.ft-mobile .ft-keys:not(.duo) .ft-pad button:nth-child(5){order:1}
-.ft-mobile .ft-keys.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2%}
+/* Two seats share a low strip. Reserve the corner horizontally instead
+   of moving the strip up into the fighters' feet. */
+.ft-mobile .ft-keys.duo{
+ right:max(calc(var(--safe-r) + 50px),clamp(90px,calc(var(--w)*.135),132px));
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2%
+}
 .ft-mobile .ft-keys.duo .ft-pad{gap:2%}
 .ft-mobile .ft-keys.duo .ft-pad>b{position:absolute;left:0;top:-2px;font-size:11px}
 .ft-mobile .ft-keys.duo .ft-stick{--size:min(calc(var(--w)*.139),var(--deck))}

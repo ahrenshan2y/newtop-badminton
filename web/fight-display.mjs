@@ -70,10 +70,10 @@ export function watchRotation(parent,online,release){
  const {body}=document,viewport=window.visualViewport;
  const dispose=[];
  let previous='';
- function listen(target,name,fn){
+ function listen(target,name,fn,options){
   if(!target?.addEventListener)return;
-  target.addEventListener(name,fn);
-  dispose.push(()=>target.removeEventListener(name,fn));
+  target.addEventListener(name,fn,options);
+  dispose.push(()=>target.removeEventListener(name,fn,options));
  }
  function clear(){
   body.classList.remove('ft-mobile','ft-turned');
@@ -104,6 +104,15 @@ export function watchRotation(parent,online,release){
  function fullscreenChanged(){
   if(!full()){owned=false;releaseLock()}
   fit();
+ }
+ // Some embedded browsers still try to zoom after rapid taps. Only the
+ // arena and its controls use pointer events exclusively. Keep native
+ // clicks, scrolling and text editing in the surrounding UI untouched.
+ function preventZoom(event){
+  if(body.classList.contains('ft-mobile')&&event.cancelable)event.preventDefault();
+ }
+ for(const type of ['touchstart','touchend','gesturestart','dblclick']){
+  listen(parent,type,preventZoom,{capture:true,passive:false});
  }
  listen(window,'resize',fit);
  listen(window,'orientationchange',fit);

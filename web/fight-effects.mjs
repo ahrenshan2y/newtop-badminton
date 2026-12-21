@@ -76,6 +76,62 @@ function sweep(c,x,y,length,t,reverse,tint){
  c.restore();
 }
 
+// Draw the swordsman's wake behind the coat. It follows actual velocity
+// and stops when the fighter plants his feet, even in a corner.
+function swordWake(c,p,x,y){
+ const speed=unit(Math.abs(p.vx)/moveFor(p).speed);
+ if(!speed)return;
+ c.save();c.translate(x,y);c.scale(p.dir,1);
+ c.globalCompositeOperation='lighter';c.globalAlpha*=speed;
+ const length=65+speed*103;
+ const trail=c.createLinearGradient(-length,0,-10,0);
+ trail.addColorStop(0,'#487fe000');trail.addColorStop(.63,'#7bbaff6e');trail.addColorStop(1,'#e1fbffda');
+ for(let i=0;i<13;i++){
+  const u=frac(rand(i)+p.age*.106),h=10+rand(i+27)*122;
+  const tail=-length*(.55+u*.45);
+  line(c,tail,-h+6*u,-10-u*51,-h,.5+rand(i+8)*1.6,trail);
+ }
+ haze(c,-62,-8,97,9,'#689fe7',.47);
+ c.restore();
+}
+
+// Alternate descending cuts with rising returns. The final thrust leaves
+// a longer, almost horizontal afterimage. All coordinates are relative to
+// the strike height, with the brightest point at the actual blade reach.
+function swordArc(c,move,index,dt){
+ const last=index===move.hits-1,life=last?11:8;
+ const level=unit((dt+3)/3)*unit((life-dt)/(life-1));
+ if(!level)return;
+ const phase=unit((dt+3)/(life+3)),r=move.reach;
+ const x=last?24:53,tip=r-24*(1-unit((dt+3)/3));
+ const bend=last?7:62+index*4;
+ c.save();c.translate(0,-move.height);c.scale(1,index%2?-1:1);
+ c.globalCompositeOperation='lighter';c.globalAlpha*=level;
+ const light=c.createLinearGradient(x,0,r,0);
+ light.addColorStop(0,'#578be200');light.addColorStop(.6,'#76b8ffd4');light.addColorStop(1,'#f5fcff');
+ const end=bend*(phase-.28)*.78;
+ c.beginPath();c.moveTo(x,-bend);
+ c.quadraticCurveTo(tip-7,-bend*.84,tip,end);
+ c.quadraticCurveTo(tip-36,-bend*.44,x,-bend);
+ c.fillStyle='#578eff48';c.fill();
+ for(let i=0;i<3;i++){
+  c.beginPath();c.moveTo(x,-bend+i*8);
+  c.quadraticCurveTo(tip-7-i*9,-bend*.84+i*3,tip-i*7,end+4*i);
+  c.strokeStyle=light;c.lineWidth=i?.85:last?3:2;c.stroke();
+ }
+ // Keep the fine electrical filament stable through hit stop.
+ c.beginPath();
+ for(let i=0;i<=14;i++){
+  const u=i/14,jitter=(rand(index*31+i)-.5)*16*Math.sin(u*Math.PI);
+  const y=-bend*(1-u)**2+end*u+jitter;
+  if(i)c.lineTo(x+(tip-x)*u,y);
+  else c.moveTo(x,y);
+ }
+ c.strokeStyle=light;c.lineWidth=1.3;c.stroke();
+ haze(c,tip-6,end,last?53:12,last?9:22,'#76bcff',.81,last?0:-.34);
+ c.restore();
+}
+
 function arrow(c,fast){
  // Steel point, wrapped carbon shaft, and split fletching. Keep the point
  // centered over the physics sample so the shaft visibly trails it.
@@ -262,7 +318,11 @@ export function accent(c,p,t,side,anchored=false){
  const {style,action}=p,f=p.age||0;
  const move=moveFor(p);
  const contact=move?.start??(action==='kick'?9:5);
- const dt=f-contact,hit=unit((dt+4)/4)*unit((7-dt)/6);
+ const elapsed=f-contact;
+ // Start winding up three ticks before each new strike. Clamp to the
+ // actual number of swings so recovery never produces a phantom slash.
+ const index=move?.interval?Math.max(0,Math.min(move.hits-1,Math.floor((elapsed+3)/move.interval))):0;
+ const dt=elapsed-index*(move?.interval||0),hit=unit((dt+4)/4)*unit((7-dt)/6);
  const alive=action!=='ko',active=action==='punch'||action==='kick';
  t=(t||0)+(side===1?17:0);
  c.save();c.translate(p.x,floor-p.y);c.scale(p.dir||1,1);c.lineCap='round';
@@ -270,7 +330,7 @@ export function accent(c,p,t,side,anchored=false){
   const fire=style===4;
   if(action==='punch'||action==='special'||action==='kick'){
    const casting=action==='special',foot=action==='kick';
-   const level=casting?unit(f/11)*unit((19-f)/5):hit;
+   const level=casting&&!move?.interval?unit(f/11)*unit((19-f)/5):hit;
    if(level>0){
     const x=39+(casting?25:foot?64:55)*level;
     const y=foot?(p.variant?-(move?.height??92):move?.type==='sweep'?-36:p.y?-41:-93):-(move?.height??108);
@@ -296,11 +356,13 @@ export function accent(c,p,t,side,anchored=false){
   c.restore();
  }
  if(move?.type==='slam')quake(c,dt,move.reach);
- if(active&&action==='punch'&&[0,6,7,8].includes(style)){
-  const pulse=move?.hits>1&&dt>=0?dt%7:dt;
+ if(style===0&&p.skill===2&&action==='punch')swordArc(c,move,index,dt);
+ else if(action==='punch'&&[0,6,7,8].includes(style)){
+  const pulse=!move?.interval&&move?.hits>1&&dt>=0?dt%7:dt;
   const on=unit((pulse+3)/3)*unit((5-pulse)/4);
   if(on>0&&dt<=(move?.end??contact)-contact+4){
-   const rise=move?.type==='rise'||p.chain===2||p.variant==='back';
+   const rise=move?.interval?(index===move.hits-1?style===7:index%2===1):
+    move?.type==='rise'||p.chain===2||p.variant==='back';
    const center=style===7?68:style===6?54:62;
    c.save();c.globalAlpha*=on;
    sweep(c,center,-(move?.height??108),move.reach-center,pulse,rise,style===7||style===8?'#ffdda1':silver);
@@ -340,6 +402,7 @@ const forms=[
  ['#a77de6',echoes],['#db9048',fault],['#ffd16a',corona]
 ];
 export function drawAura(c,p,x,floor,t,front=false){
+ if(!front&&p.style===0&&p.skill===2&&p.action==='punch')swordWake(c,p,x,floor);
  const form=forms[p.style];
  if(!form||!(p.form>0)||p.action==='ko')return;
  c.save();

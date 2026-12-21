@@ -232,9 +232,12 @@ function equipBow(root){
   if(p.action==='ko')pack.quaternion.slerp(resting,clamp((75-pack.position.y)/50));
   const firing=p.action==='punch'||p.action==='special',f=p.age;
   const shot=firing?moveFor(p.style===1?p:{...p,style:1}):null;
-  const second=shot?.type==='echo'&&f>19;
-  const start=second?shot.end:shot?.start;
-  const phase=second?f-19:f;
+  // Return the string to the bow for four frames after every release,
+  // then pick up the next arrow in the low pair or the six-shot volley.
+  const interval=shot?.interval||(shot?.type==='echo'?shot.end-shot.start:0);
+  const next=interval&&f>=shot.start+4;
+  const start=next?Math.min(shot.end,shot.start+interval*(1+Math.floor((f-shot.start-4)/interval))):shot?.start;
+  const phase=next?f-(start-interval+4):f;
   const notch=shot&&f<start?clamp(phase/3):0;
   grip.fromArray(pose.hands[1]);
   y.fromArray(pose.aim[1]).normalize();

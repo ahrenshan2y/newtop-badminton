@@ -1,11 +1,38 @@
 import assert from 'node:assert/strict';
 import {initial,styles,formTicks,arenaLeft,arenaRight} from './web/fight-engine.mjs';
 import {person} from './web/fight-model.mjs';
-import {poseFrame,in3D,followPair,composeView} from './web/fight-art.mjs';
+import {poseScale,poseFrame,in3D,followPair,composeView} from './web/fight-art.mjs';
 import {introFrame} from './web/fight-cutin.mjs';
 import {skeleton} from './web/fight-motion.mjs';
 
 assert.equal(in3D(),false);
+// Crown-to-heel distances in the two neutral photographs, measured
+// without the bow, staff or other equipment. All offsets are in atlas px.
+const guards=[[283,259],[266,261],[311,317],[289,272],[296,290],[291,274],[259,287],[296,267],[276,257]];
+const idleHeights=[];
+for(const [id,kit] of styles.entries()){
+ const actor=initial([id,(id+1)%styles.length]).players[0];
+ const poses=[...new Set(Array.from({length:300},(_,t)=>poseFrame(actor,t)))];
+ assert.equal(poses.length,2);
+ for(const frame of poses){
+  const firstFrame=[0,5,1,0,0,0,1,0,0][id];
+  const h=guards[id][Number(frame!==firstFrame)]*poseScale(id,frame);
+  assert.ok(Math.abs(h-180)<7,kit.name+' height '+h);
+ }
+ let total=0;
+ for(let t=0;t<600;t+=5)total+=skeleton(actor,t).head[1];
+ idleHeights.push(total/120);
+ const m=kit.moves[2];
+ if(m.interval){
+  const at=age=>poseFrame({...actor,action:m.action,skill:2,age},age);
+  for(let i=0;i<m.hits;i++){
+   const tick=m.start+i*m.interval;
+   assert.notEqual(at(tick-1),at(tick),kit.name+' contact '+i);
+  }
+ }
+}
+assert.ok(Math.max(...idleHeights)-Math.min(...idleHeights)<6);
+console.log('PASS 九名角色的双待机姿势、3D 站姿高度和必杀各段出手');
 const signatures=new Set(),stances=[];
 let count=0;
 for(const [id,style] of styles.entries()){

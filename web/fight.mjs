@@ -1,7 +1,7 @@
 import {introFrame,introHUD} from './fight-cutin.mjs';
 import {bindStick} from './fight-stick.mjs';
 import {watchRotation} from './fight-display.mjs';
-import {initial,step,bot,styles,barCount,roundSeconds,formNames,formTicks,commandNames} from './fight-engine.mjs';
+import {initial,step,bot,styles,barCount,roundSeconds,formNames,formTicks,finisherDuration,commandNames} from './fight-engine.mjs';
 import {palette,movesFor} from './fight-picker.mjs';
 import {drawFighters,prepare3D} from './fight-art.mjs';
 import {available,avatar} from './chess-players.mjs';
@@ -16,7 +16,7 @@ export const rules=[
   [['前进','forward'],['后退','back'],['空中','air'],['下蹲','low']].map(([label,key])=>label+'　'+commandNames[key].join(' / ')).join('<br>'),
  '双击左或右快速冲刺。在地面按 L 虚化，配合左右键短距离移动，可穿过对手。换边后防守方向随之改变。',
  `命中、受击和格挡积攒怒气。满怒后在地面按 O 变身 ${formTicks/60} 秒，期间按 I 可释放一次必杀。必杀出招前有 0.9 秒特写，期间双方计时暂停。变身结束，未用的必杀失效。变身时 U / H 冷却速度翻倍，不再积攒怒气。`,
- '必杀命中后，对手身上的特效持续 2.8 秒。冰川涌冻结 1.2 秒。星火坠点燃 2.5 秒，普通点燃 2 秒，每半秒扣 1 点体力。',
+ `多段必杀逐击判定，末次命中后特效持续 ${finisherDuration/60} 秒。冰川涌冻结 ${styles[5].moves[2].stun/60} 秒。星火坠点燃 ${styles[4].moves[2].burn/60} 秒，普通点燃 2 秒，每半秒扣 1 点体力。`,
  '手机横放即可对战。内置浏览器锁定竖屏时，画面会自动转向。拖动左侧摇杆移动，上推跳跃，下拉蹲下，斜推可跳进或蹲防。右手同时点按招式。联机按 Enter 聊天，对战继续。娱乐对局不计入赛事积分。'
 ];
 export function guide(g){
