@@ -26,7 +26,7 @@ canvas{display:block;width:100%;height:100%;pointer-events:none}
 .poster,.hud,#moment,#rally{position:absolute;pointer-events:none}
 body:not(.playing) .court{background:#041426 url(duel-cover.jpg) center/cover no-repeat}
 body:not(.playing) .court>canvas{visibility:hidden}
-.poster{left:50%;top:47%;transform:translate(-50%,-50%);white-space:nowrap;filter:drop-shadow(0 3px 14px #0008);text-align:center}
+.poster{left:27%;top:49%;transform:translate(-50%,-50%);white-space:nowrap;filter:drop-shadow(0 3px 14px #0008);text-align:center}
 .poster .duel-emblem{display:block;width:4.7cqw;height:4.7cqw;margin:0 auto 1.6cqw;color:#e5f5ff}
 .wordmark{transform:skewX(-9deg);font:900 9.4cqw/1.21 SC,'Microsoft YaHei',sans-serif;letter-spacing:-.043em;padding-right:.8cqw;color:#f6fbff}
 .wordmark b{font-weight:900}
