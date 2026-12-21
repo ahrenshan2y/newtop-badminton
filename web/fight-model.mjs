@@ -302,7 +302,7 @@ function makeHead(id,mat){
   }
   b.piping([[-1,.66,10],[0,.91,10.18],[1,.66,10]],.27,rim);
  }
- const skull=b.make(mat);skull.scale.setScalar(1.075);
+ const skull=b.make(mat);skull.scale.setScalar(.957);
  const xyz=[],uv=[],idx=[],shade=[];
  // Eased side seams disappear into skin, with nose bridge and cheek relief.
  const across=28;
@@ -441,7 +441,7 @@ export function person(id){
   x.fromArray(shoulders[1]).sub(tmp.fromArray(shoulders[0])).normalize();z.crossVectors(x,y).normalize();x.crossVectors(y,z);
   torso.quaternion.setFromRotationMatrix(matrix.makeBasis(x,y,z));torso.scale.set(scale,1,scale);
   align(neck,n,h,16);
-  head.photo(photo);head.skull.position.fromArray(h);head.skull.position.y-=1.4;
+  head.photo(photo);head.skull.position.fromArray(h);head.skull.position.y-=2.2;
   head.skull.rotation.set(pose.nod,pose.yaw,pose.tilt-Math.atan2(n[0]-hip[0],n[1]-hip[1])*.55,'ZXY');
   for(const [i,half] of halves.entries()){
    align(half.thigh,knees[i],hips[i],44);

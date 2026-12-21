@@ -65,7 +65,7 @@ function forge(){
 }
 
 function blade(short){
- const {band,ball,loft,rod,mesh}=forge(),length=short?29:72;
+ const {band,ball,loft,rod,mesh}=forge(),length=short?39:94;
  const guard=short?6:9,hilt=short?-7:-12;
  band(hilt,guard,short?1.55:1.9,black);
  for(let x=hilt+1;x<guard;x+=2.2)band(x,x+.73,short?1.8:2.08,short?iron:hide);
@@ -98,8 +98,11 @@ function blade(short){
 
 function maul(){
  const {rod,band,loft,ball,mesh}=forge();
- band(-20,101,2.65,[wood,0x724729,wood,0x956a44],3.2);
- for(const x of [-21,84]){
+ // Add length on either side of the two wraps, keeping the head solid
+ // and both hands on their original sockets at 0 and 26.
+ const head=128,butt=-35;
+ band(butt,head-4,2.65,[wood,0x724729,wood,0x956a44],3.2);
+ for(const x of [butt-1,head-21]){
   band(x,x+6,3.8,iron);band(x+1,x+2,4.1,brass);band(x+5,x+6,3.9,steel);
  }
  for(const x of [-8,18]){
@@ -108,8 +111,8 @@ function maul(){
  }
  // Octagonal planes, reinforced striking caps, recessed brass-inlaid cheeks.
  function section(y,w,d){
-  return [[105-w+3,y,d],[105+w-3,y,d],[105+w,y,d-3],[105+w,y,3-d],
-   [105+w-3,y,-d],[105-w+3,y,-d],[105-w,y,3-d],[105-w,y,d-3]];
+  return [[head-w+3,y,d],[head+w-3,y,d],[head+w,y,d-3],[head+w,y,3-d],
+   [head+w-3,y,-d],[head-w+3,y,-d],[head-w,y,3-d],[head-w,y,d-3]];
  }
  const faces=[0x554b47,0x95836b,0x483e3b,0x847564];
  loft(section(-16,11,9),section(16,11,9),faces,true);
@@ -119,11 +122,11 @@ function maul(){
   loft(section(13*d,11.3,9.3),section(14*d,11.3,9.3),brass);
   for(const z of [-9.3,9.3]){
    for(const a of [-1,1]){
-    rod([105,10*d,z],[105+a*7,0,z],.63,brass,.63,6);
-    ball(105+a*7,10*d,z,.96,gold);
+    rod([head,10*d,z],[head+a*7,0,z],.63,brass,.63,6);
+    ball(head+a*7,10*d,z,.96,gold);
    }
-   rod([105,5*d,z],[105+3*d,0,z],.76,0x78604c);
-   rod([105,5*d,z],[105-3*d,0,z],.76,0x78604c);
+   rod([head,5*d,z],[head+3*d,0,z],.76,0x78604c);
+   rod([head,5*d,z],[head-3*d,0,z],.76,0x78604c);
   }
  }
  return mesh(48);
@@ -131,12 +134,12 @@ function maul(){
 
 function sunStaff(){
  const {rod,band,ball,mesh}=forge();
- band(-32,62,2.15,[wood,hide,0x966742,hide],2.5);
- for(const [a,b] of [[-32,-27],[-9,-7],[6,7],[32,35],[49,59]]){
+ const x=88,butt=-50;
+ band(butt,x-9,2.15,[wood,hide,0x966742,hide],2.5);
+ for(const [a,b] of [[butt,butt+5],[-9,-7],[6,7],[32,35],[x-22,x-12]]){
   band(a,b,2.9,brass);band(a,a+.65,3.2,gold);
  }
- band(57,62,3.1,patina,5);
- const x=71;
+ band(x-14,x-9,3.1,patina,5);
  // Turned gold disk, a domed boss and two circles of hand-set ornaments.
  rod([x,0,-2],[x,0,2],10.75,patina,10.75,32);
  ball(x,0,0,7.2,brass,7.2,5);
@@ -163,7 +166,7 @@ function quiver(){
  }
  rod([-20,1,-1],[-20.2,1.3,-1],7.3,black);
  for(let i=0;i<7;i++){
-  const h=21+(i*5)%9,z=(i*4)%13-7,x=-24+i*1.41;
+  const h=(21+(i*5)%9)*1.3,z=(i*4)%13-7,x=-24+i*1.41;
   const tip=x-11+i*1.4;
   rod([x,0,z],[tip,h,z],.55,wood,.55,6);
   for(const s of [-1,1]){
@@ -172,10 +175,12 @@ function quiver(){
  }
  return mesh(19);
 }
+// Shared recurve tip for both the wood and the moving string.
+const tipX=-20,tipY=67;
 function bowLimb(sign){
  const {rod,mesh}=forge();
- const path=[[-.1,0,2.1],[-.2,9,2.35],[-1.2,17,2.2],[-4,24,1.91],
-  [-9,30,1.75],[-15,36,1.53],[-19,42,1.4],[-20.5,47,1.36],[-19.5,50,1.21],[-17,52,.73]];
+ const path=[[-.1,0,2.1],[-.2,9,2.35],[-1.5,20,2.2],[-5,29,1.91],
+  [-11,38,1.75],[-18,46,1.53],[-23,54,1.4],[-24.5,60,1.36],[-23,64,1.21],[tipX,tipY,.73]];
  for(let i=1;i<path.length;i++){
   const [x,y,r]=path[i-1],[a,b,w]=path[i];
   const tone=i===1?hide:i===2||i===8?brass:i===9?black:wood;
@@ -187,8 +192,8 @@ function bowLimb(sign){
 }
 function arrow(){
  const {band,tri,mesh}=forge();
- band(0,74,.68,wood,.68,7);
- band(69,72,1.13,iron);band(71.5,79,2.3,steel,.045,4);
+ band(0,97,.68,wood,.68,7);
+ band(92,95,1.13,iron);band(94.5,102,2.3,steel,.045,4);
  for(let i=0;i<3;i++){
   const y=2.3*Math.sin(i*tau/3),z=2.3*Math.cos(i*tau/3);
   tri([0,y,z],[4,0,0],[13,0,0],0xf7dfb4);
@@ -219,8 +224,12 @@ function equipBow(root){
   new T.MeshPhongMaterial({color:0xe7d8b7})));
  root.add(pack,shaft,...arms,...strings);
  const x=v(),y=v(),z=v(),u=v(),end=v(),nock=v(),grip=v(),d=v(),M=new T.Matrix4();
+ // When the archer falls, let the quiver roll onto the back shoulder
+ // so the extended fletchings come to rest above the ground.
+ const resting=new T.Quaternion().setFromRotationMatrix(M.makeBasis(zAxis,v(-1),v(0,-1)));
  return (p,pose,t,torso)=>{
   pack.position.fromArray(pose.neck);pack.quaternion.copy(torso);
+  if(p.action==='ko')pack.quaternion.slerp(resting,clamp((75-pack.position.y)/50));
   const firing=p.action==='punch'||p.action==='special',f=p.age;
   const shot=firing?moveFor(p.style===1?p:{...p,style:1}):null;
   const second=shot?.type==='echo'&&f>19;
@@ -237,18 +246,18 @@ function equipBow(root){
   z.crossVectors(x,y);
   if(z.lengthSq()<.001)z.copy(zAxis);
   z.normalize();x.crossVectors(y,z).normalize();
-  const stretch=notch*clamp((grip.distanceTo(u)-17)/49);
+  const stretch=notch*clamp((grip.distanceTo(u)+tipX)/(65+tipX));
   // Bend wood under tension. After release the string settles around the
   // braced position with a small damped oscillation.
   const recoil=shot&&f>=start?4*Math.cos((f-start)*1.79)*Math.exp(-(f-start)*.59):0;
-  nock.copy(grip).addScaledVector(x,-17+recoil).addScaledVector(y,3);
+  nock.copy(grip).addScaledVector(x,tipX+recoil).addScaledVector(y,3);
   if(notch)nock.lerp(u,notch);
   M.makeBasis(x,y,z);
   for(let i=0;i<2;i++){
    const arm=arms[i],cord=strings[i],sign=i?-1:1;
    arm.position.copy(grip);arm.quaternion.setFromRotationMatrix(M);
    arm.rotateZ(sign*(stretch*.29-recoil*.008));
-   end.set(-17,52*sign,0).applyQuaternion(arm.quaternion).add(grip);
+   end.set(tipX,tipY*sign,0).applyQuaternion(arm.quaternion).add(grip);
    d.subVectors(end,nock);
    cord.position.copy(nock).lerp(end,.5);cord.scale.y=d.length();
    cord.quaternion.setFromUnitVectors(yAxis,d.normalize());

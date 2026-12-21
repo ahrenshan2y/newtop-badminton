@@ -220,6 +220,17 @@ try{
   const cool=a.cool[0];await checkFrame(250,[0,0]);
   assert.equal(a.cool[0],cool-30);assert.equal(a.energy+b.energy,0);
   assert.deepEqual((await enter(code)).state,state);
+  // Activation ticks are 90 frames apart. Test the exact second at which
+  // each side loses its form, including a reconnect between expirations.
+  for(let second=2;second<10;second++)await checkFrame(1000,[0,0]);
+  assert.deepEqual([a.form,b.form],[1,91]);
+  await checkFrame(50,[0,0]);
+  assert.deepEqual([a.form,b.form],[0,88]);
+  assert.deepEqual((await enter(code)).state,state);
+  await checkFrame(750,[0,0]);await checkFrame(700,[0,0]);
+  assert.equal(b.form,1);
+  await checkFrame(50,[0,0]);
+  assert.equal(b.form,0);
   const over=await call('resign',0,code);
   assert.ok(over.state.players.every(p=>!p.form&&p.skill===-1));
   await call('again',0,code);
@@ -327,7 +338,7 @@ try{
   };
   await sync(code,0,{seq:1,mask:16});
   await sync(code,1,{seq:1,mask:514});
-  await advance(100,6,[16,514]);
+  await advance(117,7,[16,514]);
   assert.equal(b.crouch,true);assert.equal(b.guard,true);assert.equal(state.hitstop,0);
   await sync(code,1,{seq:2,mask:2});
   await advance(17,1,[16,2]);
@@ -337,8 +348,42 @@ try{
   await advance(17,1,[32,2]);
   assert.equal(a.buffered,32);assert.equal(state.hitstop,1);
   assert.deepEqual((await enter(code)).state,state);
-  await advance(100,6,[0,2]);
+  await advance(167,10,[0,2]);
   assert.equal(a.action,'kick');assert.equal(a.buffered,0);assert.equal(state.hitstop,0);
+ });
+ await check('联机反复同步长按与蹲下换向不连发，松开再按才有下一击',async()=>{
+  const {code}=await open();
+  await ready(code);
+  const game=JSON.parse(DB.sqlite.prepare('SELECT data FROM duel_rooms WHERE code=?').get(code).data);
+  const {state}=game,[a,b]=state.players;
+  b.x=a.x+80;
+  DB.sqlite.prepare('UPDATE duel_rooms SET data=? WHERE code=?').run(JSON.stringify(game),code);
+  const press=async(seq,mask)=>{
+   await sync(code,0,{seq,mask});
+   now+=200;
+   for(let i=0;i<12;i++)step(state,[mask,0]);
+   assert.deepEqual((await sync(code,1)).state,state);
+  };
+  for(let i=1;i<=12;i++){
+   await press(i,i<6?16:i<10?512|16:16);
+   assert.equal(b.maxHp-b.hp,6);assert.equal(a.energy,14);
+   if(i===3)assert.deepEqual((await enter(code)).state,state);
+  }
+  assert.equal(a.action,'idle');
+  await press(13,0);await press(14,512|16);
+  assert.equal(a.variant,'low');assert.equal(b.maxHp-b.hp,11);
+ });
+ await check('联机连续短按不重复入队，服务器和本地均拒绝过密的按键',async()=>{
+  const {code}=await open(),{state}=await ready(code);
+  const p=state.players[0];
+  for(let i=1;i<=18;i++){
+   const key=i%2?16:32;
+   await sync(code,0,{seq:i,mask:0,taps:key});
+   now+=50;
+   step(state,[key,0]);step(state);step(state);
+   assert.deepEqual((await sync(code,1)).state,state);
+  }
+  assert.equal(p.action,'idle');assert.equal(p.queued,0);assert.equal(p.age,27);
  });
  await check('联机停顿中认输或离房会清空姿态、暂停和按键',async()=>{
   for(const op of ['resign','leave']){
@@ -348,7 +393,7 @@ try{
    game.state.players[1].x=game.state.players[0].x+80;
    DB.sqlite.prepare('UPDATE duel_rooms SET data=? WHERE code=?').run(JSON.stringify(game),code);
    await sync(code,0,{seq:1,mask:32});await sync(code,1,{seq:1,mask:514});
-   now+=167;
+   now+=184;
    const paused=await sync(code,0,{seq:2,mask:0,taps:16});
    assert.equal(paused.state.hitstop,2);assert.equal(paused.state.players[1].crouch,true);
    now+=17;
@@ -392,12 +437,14 @@ try{
  await check('服务端从按键判定命中与胜负，三局两胜后同步停表',async()=>{
   const {code}=await open();
   let r=await ready(code);
-  // Allow the extra three frozen ticks after each light attack.
-  for(let i=1;i<=420&&r.phase==='playing';i++){
+  // Walk up, then send distinct taps so each punch has a release between it
+  // and the next. No repeated attacks result from a held network input.
+  for(let i=1;i<=720&&r.phase==='playing';i++){
    const [a,b]=r.state.players;
-   const mask=Math.abs(a.x-b.x)<92?16:a.x<b.x?2:1;
+   const close=Math.abs(a.x-b.x)<92;
+   const mask=close?0:a.x<b.x?2:1;
    now+=125;
-   r=await sync(code,0,{mask,seq:i});
+   r=await sync(code,0,{mask,taps:close?16:0,seq:i});
   }
   assert.equal(r.phase,'over');
   assert.equal(r.state.winner,0);

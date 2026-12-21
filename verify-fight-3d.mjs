@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import {initial,styles,formTicks} from './web/fight-engine.mjs';
+import {initial,styles,formTicks,arenaLeft,arenaRight} from './web/fight-engine.mjs';
 import {person} from './web/fight-model.mjs';
-import {poseFrame,in3D} from './web/fight-art.mjs';
+import {poseFrame,in3D,followPair} from './web/fight-art.mjs';
 import {skeleton} from './web/fight-motion.mjs';
 
 assert.equal(in3D(),false);
@@ -67,3 +67,24 @@ for(const [id,style] of styles.entries()){
 }
 assert.equal(signatures.size,styles.length);
 console.log('PASS 3D bodies, skills, frozen pose and restored materials ('+count+' poses)');
+
+// A fast cross-up, a jump and a full retreat cannot outrun the camera.
+let view;
+const track=(x,y,u,v)=>{
+ const players=[{x,y},{x:u,y:v}];
+ view=followPair(players,view,1);
+ for(const p of players){
+  const center=480+(p.x-view.x)*view.scale;
+  assert.ok(center>=95*view.scale&&center<=960-95*view.scale);
+  assert.ok(view.base-(p.y+189)*view.scale>=79.9);
+ }
+};
+for(let i=0;i<180;i++)track(320+i*4,0,430+i*4,i%60<34?(i%60)*(34-i%60)/2:0);
+assert.ok(view.x>700);
+const near=view.scale;
+for(let x=970;x>arenaLeft;x-=18)track(x,0,arenaRight,0);
+track(arenaLeft,0,arenaRight,0);
+assert.ok(view.scale<near*.55);
+for(let x=arenaRight;x>arenaLeft+60;x-=9)track(arenaLeft,0,x,0);
+assert.ok(view.x<0);
+console.log("PASS 跟随镜头覆盖双侧边界、远端和跃起的选手");

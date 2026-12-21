@@ -61,7 +61,7 @@ function stance(id,t,preview){
    q.back=[-34,9,13];q.lead=[42,9,-16];
    q.rear=[17+4*hand,-36+out*2+16*hand,22];
    q.front=[32-13*settle,-14+14*settle+breath*2,-9];
-   q.blade=-.55+.47*hand+.044*out;q.depth=-.31;
+   q.blade=-.55+.47*hand+.044*out;q.depth=-.36;
    q.nod+=.086*settle;q.yaw-=.083*settle;
    break;
   }
@@ -70,7 +70,7 @@ function stance(id,t,preview){
    q.twist-=.29;q.turn-=.23;q.h+=5;q.lean=.008+.03*out;
    q.back=[-22,9,11];q.lead=[27,9,-12];
    q.rear=[17+6*hand,6-8*hand+breath,16];
-   q.front=[37+10*settle,-34+out*2+22*settle,-6];
+   q.front=[37+10*settle,-38+out*2+15*settle,-6];
    q.bow=1.27+.28*hand+.04*sway;q.tip=.12;
    q.yaw+=.13*settle;q.nod+=.07*settle;
    break;
@@ -135,8 +135,8 @@ function stance(id,t,preview){
    q.x-=4;q.h-=7;q.lean=.213+.019*breath-.09*settle;
    q.back=[-38,9,16];q.lead=[35,9,-12];
    q.twist-=.09;q.turn-=.16;
-   q.rear=[12,-26+breath+10*settle,20];q.depth=-.09;
-   q.blade=-.71+.013*breath+.18*hand;q.nod+=.052;
+   q.rear=[-15-5*hand,3+breath+10*settle,19];q.depth=-.09;
+   q.blade=-.928+.013*breath+.11*hand;q.nod+=.052;
    break;
   }
   case 8:{
@@ -144,8 +144,8 @@ function stance(id,t,preview){
    // the wrists describes an arc with the sun disc.
    q.h+=5;q.x+=2;q.lean=-.045+.015*breath;
    q.back=[-19,9,12];q.lead=[21,9,-14];q.twist+=.24;
-   q.rear=[33+3*sway,-41+3*breath,15];
-   q.blade=1.48-.24*hand+.048*out;q.depth=-.04;
+   q.rear=[27+3*sway,-60+3*breath,15];
+   q.blade=1.19-.24*hand+.048*out;q.depth=-.04;
    q.yaw-=.12*settle;q.nod-=.073*settle;
    break;
   }
@@ -471,10 +471,10 @@ function directionalPunch(q,id,a,move,variant){
   backToe:retreat?-.38:-.78});
  if(heavy){
   const pitch=flying?-.33:low?-.095:retreat?.13:-.05;
-  layer(q,hit,{rear:[33,y-(id===7?105:86)*Math.sin(pitch),10],blade:pitch,depth:-.14});
+   layer(q,hit,{rear:[33,y-(id===7?128:103)*Math.sin(pitch),10],blade:pitch,depth:-.14});
  }else if(blade){
   const pitch=flying?-.5:low?-.18:retreat?.19:-.07;
-  layer(q,hit,{rear:[(id===0?49:57)+(retreat?14:0),y-(id===0?72:29)*Math.sin(pitch),8],
+   layer(q,hit,{rear:[(id===0?49:57)+(retreat?14:0),y-(id===0?94:39)*Math.sin(pitch),8],
    front:[16,-5,-16],blade:pitch,depth:-.12,bow:.59});
  }else{
   layer(q,hit,retreat?{front:[76,y,-6],rear:[16,4,15]}:
@@ -497,7 +497,7 @@ function action(q,p,id,a,air){
   layer(q,down,{x:-4,h:15+3*pulse(a,19,21,21,24),lean:-1.55,
    twist:1.56,turn:1.57,yaw:.18,
    back:[76,9,19],lead:[65,9,-18],backToe:.78,frontToe:.91,backOut:.75,
-   rear:[39,-4,34],front:[46,-5,-32],blade:.04,bow:.02,depth:.3,tip:-.38});
+   rear:[39,-4,34],front:[46,-5,-32],blade:id===7?.078:.04,bow:.02,depth:.3,tip:-.38});
  }else if(name==='win'){
   layer(q,ease(a,0,20),{x:0,h:92,lean:-.065,turn:.62,twist:.4,yaw:.43,
    rear:[-7,35,17],front:[31,46,-7],blade:.94,bow:1.14});
@@ -544,6 +544,12 @@ function solve(q,id){
  const head=add(neck,mul([Math.sin(lean*.53+.08),Math.cos(lean*.53+.08),0],16));
  const aim=[point(q.blade,q.depth),point(q.bow,q.tip)];
  const hands=[add(shoulder,q.rear),add(shoulder,q.front)];
+ // Brace long weapons above the floor during low attacks. Raise the
+ // intended grip before solving the elbows so the hands never detach.
+ if(id===0)hands[0][1]=Math.max(hands[0][1],2-94*aim[0][1]);
+ if(id===1)hands[1][1]=Math.max(hands[1][1],2+67*Math.abs(aim[1][1]));
+ if(id===6)for(let i=0;i<2;i++)hands[i][1]=Math.max(hands[i][1],2-39*aim[i][1]);
+ if(id===8)hands[0][1]=Math.max(hands[0][1],4+50*aim[0][1]);
  if(id===7||id===8){
   // Project the common shaft into the reach of both arms. Preserving the
   // distance between the two grips matters more than exact wrist targets.

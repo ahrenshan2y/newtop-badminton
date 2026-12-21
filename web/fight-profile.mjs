@@ -22,12 +22,12 @@ export function sidePortrait(id,root){
   const [left,right,heel,nape,y0,chin,y1,y2]=profiles[id];
   const width=sheet.naturalWidth,height=sheet.naturalHeight;
   const geometry=new T.BufferGeometry(),xyz=[],uv=[],indices=[];
-  const base=(nape+chin)*.5,k=29.4/(y1-(id===8?10:3));
+  const base=(nape+chin)*.5,k=25.8/(y1-(id===8?10:3));
   const outline=[[left,0],[right,0],[right,y0-1],[chin+10,y1-1],
    [chin,y1],[base+3,y2+4],[nape,y0+10],[heel,y0],[left,y0-3]];
   const points=outline.map(point=>new T.Vector2(...point));
   for(const [x,y] of outline){
-   xyz.push((x-base)*k,(y1-y)*k-10,0);
+   xyz.push((x-base)*k,(y1-y)*k-9,0);
    uv.push((x+sx)/width,1-(y+sy)/height);
   }
   for(const tri of T.ShapeUtils.triangulateShape(points,[]))indices.push(...tri);

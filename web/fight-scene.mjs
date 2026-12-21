@@ -34,14 +34,14 @@ export function studio(){
   actor.root.scale.set(p.dir,1,1);
   actor.update(p,time,face,preview,sheet);
  }
- function prepare(c,preview){
+ function prepare(c,preview,view){
   if(context.isContextLost())return false;
   const w=preview?c.canvas.width:Math.max(1080,Math.min(1920,Math.ceil(c.canvas.clientWidth*Math.max(1.55,globalThis.devicePixelRatio||1)/20)*20));
   const h=preview?c.canvas.height:w*9/20;
   if(w!==canvas.width||h!==canvas.height)renderer.setSize(w,h,false);
-  const mid=preview?0:480,up=preview?94:floor-216;
+  const mid=preview?0:view.x,up=preview?94:floor-216;
   const half=preview?106:216;
-  camera.left=-half*w/h;camera.right=-camera.left;
+  camera.left=preview?-half*w/h:-480/view.scale;camera.right=-camera.left;
   camera.top=half;camera.bottom=-half;camera.updateProjectionMatrix();
   camera.position.set(mid,up+69,1070);camera.lookAt(mid,up,0);
   for(const a of actors.values())a.root.visible=false;
@@ -60,22 +60,23 @@ export function studio(){
   draw(c,-125,-220,250,234);
   return true;
  }
- function play(c,s,faces,subtick,actors,time){
-  if(!prepare(c,false))return false;
+ function play(c,s,faces,subtick,actors,time,view){
+  if(!prepare(c,false,view))return false;
+  const width=960/view.scale,start=view.x-width/2;
   for(const [side,source] of s.players.entries()){
    const p={...source,age:source.age+subtick};
    position(cast(p.style),p,time,faces[side],false,actors.get(p.style)?.sheet);
   }
   const phasing=s.players.filter(p=>p.action==='phase');
   for(const p of phasing)cast(p.style).root.visible=false;
-  if(phasing.length<2)draw(c,0,0,960,432);
+  if(phasing.length<2)draw(c,start,0,width,432);
   if(phasing.length){
    for(const p of s.players)cast(p.style).root.visible=false;
    for(const p of phasing){
     const actor=cast(p.style);
     actor.root.visible=true;
     renderer.render(scene,camera);
-    phasePass(c,p,()=>c.drawImage(canvas,0,0,960,432));
+    phasePass(c,p,()=>c.drawImage(canvas,start,0,width,432));
     actor.root.visible=false;
    }
   }

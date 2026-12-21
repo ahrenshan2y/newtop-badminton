@@ -1,3 +1,5 @@
+import {bindStick} from './fight-stick.mjs';
+import {watchRotation} from './fight-display.mjs';
 import {initial,step,bot,styles,barCount,roundSeconds,formNames,formTicks,commandNames} from './fight-engine.mjs';
 import {palette,movesFor} from './fight-picker.mjs';
 import {drawFighters,prepare3D} from './fight-art.mjs';
@@ -8,13 +10,13 @@ export const rules=[
  `每局 ${roundSeconds} 秒，三局两胜。每人 ${barCount} 条体力，全部耗尽即倒地。时间到时剩余体力比例较高者胜，三局胜场相同则平局。`,
  '<strong>1P / 联机</strong>　A D 移动，W 上跳，S 下蹲。J 拳击，K 腿击，L 虚化，U / H 技能，O 变身，I 必杀。',
  '<strong>同屏 2P</strong>　← → 移动，↑ 上跳，↓ 下蹲。1 拳击，2 腿击，3 虚化，4 / 7 技能，6 变身，5 必杀。支持小键盘。',
- '后退自动防守，下蹲加后退可蹲防。也可用 Ctrl 下蹲，同屏时 1P 用左 Ctrl，2P 用右 Ctrl。',
+ '攻击键每按一次出一招，松开再按可衔接下一招。后退自动防守，下蹲加后退可蹲防。也可用 Ctrl 下蹲，同屏时 1P 用左 Ctrl，2P 用右 Ctrl。',
  '<strong>方向招式</strong>　配合方向按拳或腿，弓手的拳击键会射箭。<br>'+
   [['前进','forward'],['后退','back'],['空中','air'],['下蹲','low']].map(([label,key])=>label+'　'+commandNames[key].join(' / ')).join('<br>'),
  '双击左或右快速冲刺。在地面按 L 虚化，配合左右键短距离移动，可穿过对手。换边后防守方向随之改变。',
  `命中、受击和格挡积攒怒气。满怒后在地面按 O 变身 ${formTicks/60} 秒，期间按 I 可释放一次必杀。变身结束，未用的必杀失效。变身时 U / H 冷却速度翻倍，不再积攒怒气。`,
- '冰人技能命中后短暂冻结对手。火人技能点燃对手，持续 2 秒，每半秒扣 1 点体力。再次点燃会刷新时间。',
- '手机可同时按方向和招式。联机按 Enter 聊天，对战继续。娱乐对局不计入赛事积分。'
+ '必杀命中后，对手身上的特效持续 2.8 秒。冰川涌冻结 1.2 秒。星火坠点燃 2.5 秒，普通点燃 2 秒，每半秒扣 1 点体力。',
+ '手机横屏，拖动左侧摇杆移动，上推跳跃，下拉蹲下，斜推可跳进或蹲防。右手同时点按招式。联机按 Enter 聊天，对战继续。娱乐对局不计入赛事积分。'
 ];
 export function guide(g){
  const info=(g?.styles||[]).map((id,i)=>{
@@ -41,10 +43,12 @@ function deck(side,local,id){
   const hint=i<2?'后退自动防守':i===4?style.basic.name+' · 可配合方向出招':i===5?'配合前后、跳跃或下蹲出腿':
    i===6?'变身后可用一次 · '+skill.hint:i===9?'配合后退蹲防':i===10?'配合左右键虚化穿过对手':
    i===11?'满怒变身 '+formTicks/60+' 秒，解锁一次必杀':skill?.hint||name;
-  return `<button data-bit="${1<<i}" data-side="${side}" title="${key} · ${hint}" aria-label="${side+1}P ${labels[i]}${skill?' · '+name:''}"><kbd>${key}</kbd><span>${name}</span>${i===7||i===8||i===10?'<em></em>':''}</button>`;
+  const caption=i===6?`<span class="ft-finisher"><b>${name}</b><small>冷却中</small></span>`:`<span>${name}</span>`;
+  return `<button data-bit="${1<<i}" data-side="${side}" title="${key} · ${i===6?name+' · ':''}${hint}" aria-label="${side+1}P ${labels[i]}${skill?' · '+name:''}"${i===6?' disabled':''}><kbd>${key}</kbd>${caption}${i===7||i===8||i===10?'<em></em>':''}</button>`;
  };
  return `<div class="ft-pad ft-p${side}" style="--tech:${palette[id]}"><b>${side+1}P</b>
- <div>${[0,1,2,9].map(command).join('')}</div><div>${[4,5,10,7,8,11,6].map(command).join('')}</div></div>`;
+ <span class="ft-stick" data-side="${side}" role="group" aria-label="${side+1}P 移动摇杆，上跳下蹲，左右移动"><i></i><i></i><i></i><i></i><b></b></span>
+ <div class="ft-arrows">${[0,1,2,9].map(command).join('')}</div><div>${[4,5,10,7,8,11,6].map(command).join('')}</div></div>`;
 }
 function gauges(i){
  return `<div class="ft-person ft-p${i}">
@@ -54,7 +58,7 @@ function gauges(i){
    <div class="ft-life" role="meter" aria-label="${i+1}P 体力" aria-valuemin="0">
     ${'<div class="ft-bar"><span></span><i></i></div>'.repeat(barCount)}<b></b>
    </div>
-   <div class="ft-status"><span class="ft-stance" hidden></span><span class="ft-freeze" hidden></span><span class="ft-burn" hidden></span></div>
+   <div class="ft-status"><span class="ft-hitname" hidden></span><span class="ft-stance" hidden></span><span class="ft-freeze" hidden></span><span class="ft-burn" hidden></span></div>
   </div>
   <div class="ft-combo"></div>
   <div class="ft-power" role="meter" aria-label="${i+1}P 怒气" aria-valuemin="0" aria-valuemax="100"><b>怒气</b><i></i></div>
@@ -91,13 +95,14 @@ function gauge(parent,side,g,faces){
   available().then(players=>{if(root.isConnected)portrait(players.find(p=>p.id===g.playerIds[side]))});
  }
  const pad=parent.querySelector('.ft-pad.ft-p'+side);
- const stance=root.querySelector('.ft-stance');
+ const ultimateKey=pad?.querySelector('[data-bit="64"]');
+ const stance=root.querySelector('.ft-stance'),hitName=root.querySelector('.ft-hitname');
  const skills=[128,256,1024].map(bit=>pad?.querySelector('[data-bit="'+bit+'"]'));
  const keySet=g.mode==='local'&&side?digits:keys;
  const touch=matchMedia('(pointer:coarse)').matches;
  const readyLabel=pad?'满怒 · '+(touch?'变身':keySet[11]+' 变身'):'满怒';
  const finisher=pad&&!touch?keySet[6]+' 必杀':'必杀';
- let life,capacity,energy,form,ultimate,wins,hits,pose='';
+ let life,capacity,energy,form,ultimate,wins,hits,pose='',lock;
  return s=>{
   const p=s.players[side];
   const remaining=s.phase==='fight'?(p.form||0):0;
@@ -124,6 +129,9 @@ function gauge(parent,side,g,faces){
    hp.classList.toggle('low',life<=capacity*.2);
   }
   for(const update of status)update(p);
+  const mark=p.finisherTicks>0?styles[p.finisherBy]?.moves[2]?.name:'';
+  if(hitName.hidden===!!mark)hitName.hidden=!mark;
+  if(mark)say(hitName,'必杀 · '+mark);
   const attack=commandNames[p.variant]?.[p.action==='punch'?0:p.action==='kick'?1:-1];
   const nextPose=s.phase!=='fight'||p.freeze?'':p.action==='phase'?'虚化':attack||
    (p.crouch?(p.guard?'蹲防':'下蹲'):p.guard?(p.action==='walk'?'后撤防守':'防守'):'');
@@ -136,6 +144,14 @@ function gauge(parent,side,g,faces){
   const charge=s.phase==='fight'?p.energy:0;
   const tenths=Math.ceil(remaining/6);
   const availableUltimate=!!(remaining&&p.ultimateReady);
+  // Rage unlocks the transformation only. The finisher has no timer of its own.
+  const reason=availableUltimate?'':remaining?'已释放':'冷却中';
+  if(ultimateKey&&lock!==reason){
+   lock=reason;
+   ultimateKey.disabled=!availableUltimate;
+   say(ultimateKey.querySelector('small'),lock);
+   ultimateKey.setAttribute('aria-description',lock||'可释放一次');
+  }
   if(energy!==charge||form!==tenths||ultimate!==availableUltimate){
    const active=tenths>0,ready=!active&&charge===100;
    energy=charge;form=tenths;ultimate=availableUltimate;
@@ -167,8 +183,20 @@ function controls(parent,g,blocked,poke){
  const abort=new AbortController(),signal=abort.signal;
  const listen=(target,name,fn)=>target.addEventListener(name,fn,{signal});
  const held=[0,0],edge=[0,0],sources=new Map(),buttons=[...parent.querySelectorAll('.ft-pad button')];
+ const finishers=[0,1].map(side=>buttons.find(b=>Number(b.dataset.side)===side&&b.dataset.bit==='64'));
+ // A renewed network lease must never turn a held strike into a new tap.
+ // Only directions and crouch travel continuously. Other keys use taps.
+ const continuous=()=>held[g.side]&(1|2|512);
  let taps=0,lastSent=0,seq=0;
  function set(key,side,bit){
+  // Send a fresh press only. Disabling a consumed touch button can otherwise
+  // suppress pointerup and leave a held input across a later transformation.
+  if(bit===64){
+   if(!finishers[side]||finishers[side].disabled)return;
+   edge[side]|=bit;
+   if(g.online){taps|=bit;poke()}
+   return;
+  }
   if(bit)sources.set(key,[side,bit]);else if(!sources.delete(key))return;
   const old=held.slice();
   held.fill(0);
@@ -177,14 +205,16 @@ function controls(parent,g,blocked,poke){
   for(const b of buttons)b.classList.toggle('down',!!(held[b.dataset.side]&b.dataset.bit));
   if(g.online&&held[g.side]!==old[g.side]){taps|=held[g.side]&~old[g.side];poke()}
  }
+ const sticks=Array.from(parent.querySelectorAll('.ft-stick'),el=>bindStick(el,listen,()=>blocked()||g.phase==='over',set));
  function release(){
   sources.clear();held.fill(0);edge.fill(0);taps=0;
+  sticks.forEach(reset=>reset());
   buttons.forEach(b=>b.classList.remove('down'));
   if(g.online&&lastSent)poke();
  }
  for(const b of buttons){
   listen(b,'pointerdown',e=>{
-   if(blocked()||e.button!==0||g.phase==='over')return;
+   if(b.disabled||blocked()||e.button!==0||g.phase==='over')return;
    e.preventDefault();b.setPointerCapture(e.pointerId);
    set(e.pointerId,Number(b.dataset.side),Number(b.dataset.bit));
   });
@@ -218,10 +248,10 @@ function controls(parent,g,blocked,poke){
  listen(window,'blur',release);
  listen(document,'visibilitychange',release);
  return {release,held,edge,destroy:()=>abort.abort(),
-  dirty:()=>!!taps||held[g.side]!==lastSent,
+  dirty:()=>!!taps||continuous()!==lastSent,
   packet:()=>{
    seq=Math.max(seq+1,Date.now());
-   const packet={seq,mask:held[g.side],taps};
+   const packet={seq,mask:continuous(),taps};
    taps=0;lastSent=packet.mask;
    return packet;
   }
@@ -252,7 +282,7 @@ export function mount(parent,g,{tone,getAudio,finish,blocked,poke}){
  prepare3D();
  const local=g.mode==='local';
  parent.innerHTML=`<div class="ft-stage">
-  <canvas width="1920" height="864" role="img" aria-label="屋顶格斗擂台"></canvas>
+  <canvas width="1920" height="972" role="img" aria-label="屋顶格斗擂台"></canvas>
   ${gauges(0)}${gauges(1)}
   <div class="ft-time"><b>${roundSeconds}</b><span>ROUND 1</span></div>
   <div class="ft-banner" role="status" hidden></div>
@@ -265,7 +295,8 @@ export function mount(parent,g,{tone,getAudio,finish,blocked,poke}){
  const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
  let frame,prev=performance.now(),carry=0,state,remote=[0,0],remoteEdges=[0,0],serverTick=0;
  let announced='',paused=false,finished=false;
- const pad=controls(parent,g,()=>paused||blocked(),poke);
+ const pad=controls(parent,g,()=>paused||rotation.upright.matches||blocked(),poke);
+ const rotation=watchRotation(parent,g.online,pad.release);
  const pause=document.querySelector('#fight-pause');
  pause.hidden=g.online;
  function setPause(value){
@@ -276,7 +307,7 @@ export function mount(parent,g,{tone,getAudio,finish,blocked,poke}){
  document.addEventListener('visibilitychange',visibility);
 
  function advance(){
-  const masks=pad.held.slice();
+  const masks=pad.held.map(value=>value&(1|2|512));
   for(let i=0;i<2;i++){
    const other=g.online&&i!==g.side;
    if(other)masks[i]=remote[i];
@@ -346,7 +377,7 @@ export function mount(parent,g,{tone,getAudio,finish,blocked,poke}){
    announced=title;banner.hidden=!title;say(banner,title);
    if(title&&!still)banner.animate([{opacity:0,scale:1.55},{opacity:1,scale:1}],{duration:195});
   }
-  c.clearRect(0,0,960,432);
+  c.clearRect(0,0,960,486);
   c.save();
   feedback(s,t);
   if(pulse){
@@ -363,7 +394,7 @@ export function mount(parent,g,{tone,getAudio,finish,blocked,poke}){
  function loop(t){
   const elapsed=Math.max(0,Math.min(t-prev,100));prev=t;
   if(state&&!document.hidden){
-   const running=!paused&&(g.online||!blocked());
+   const running=!paused&&(g.online||!rotation.upright.matches&&!blocked());
    if(running)carry+=elapsed;else pad.edge.fill(0);
    while(carry>=fps){
     carry-=fps;
@@ -388,7 +419,7 @@ export function mount(parent,g,{tone,getAudio,finish,blocked,poke}){
   },
   packet:pad.packet,dirty:pad.dirty,release:pad.release,
   destroy(){
-   cancelAnimationFrame(frame);finished=true;pad.destroy();
+   cancelAnimationFrame(frame);finished=true;rotation.destroy();pad.destroy();
    document.removeEventListener('visibilitychange',visibility);
    pause.onclick=null;pause.hidden=true;
   }

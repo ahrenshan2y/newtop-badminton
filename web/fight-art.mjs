@@ -1,4 +1,10 @@
-import {styles,moveFor} from './fight-engine.mjs';
+import {afterImpact} from './fight-after.mjs';
+import {poseLayers} from './fight-rig.mjs';
+import {pole} from './fight-poles.mjs';
+import {longbow} from './fight-bow.mjs';
+import {blades} from './fight-steel.mjs';
+import {prepareFire,fireHands} from './fight-fire.mjs';
+import {styles,moveFor,arenaLeft,arenaRight} from './fight-engine.mjs';
 import {frames} from './fight-frames.mjs';
 import {accent,energy,impact,drawAura,phasePass} from './fight-effects.mjs';
 
@@ -53,6 +59,7 @@ export function loadActor(id){
  const cached=actors.get(id);
  if(cached)return cached.promise;
  if(typeof Image==='undefined'||!frames[id])return Promise.resolve(null);
+ if(id===4)prepareFire();
  prepareLow();
  const sheet=new Image();
  const entry={sheet:null,promise:null};
@@ -212,7 +219,7 @@ function fallback(c,face,label,failed){
 // the aura never paints a rectangle over the arena or the other player.
 const colors=['#786bff','#39dfac','#98acbe','#298eff','#ff4b03','#36beff','#843fca','#c86b2f','#ffb115'];
 let buffer;
-function transformedSprite(c,sheet,id,x,y,w,h,t){
+function transformedSprite(sheet,id,x,y,w,h,t){
  if(!buffer){
   const temp=document.createElement('canvas');
   temp.width=576;temp.height=512;
@@ -221,20 +228,28 @@ function transformedSprite(c,sheet,id,x,y,w,h,t){
  const b=buffer;
  b.clearRect(0,0,w,h);b.save();
  b.drawImage(sheet,x,y,w,h,0,0,w,h);
- b.globalCompositeOperation='source-atop';
+ const element=id===4||id===5;
+ if(element){
+  // Subtract a shifted copy of the exact silhouette to get the rim
+  // struck by reflected light, keeping eyes and clothing texture intact.
+  const gap=Math.max(2,w*.016);
+  b.globalCompositeOperation='destination-out';
+  b.drawImage(sheet,x,y,w,h,gap,gap,w,h);
+  b.globalCompositeOperation='source-in';b.fillStyle=id===4?'#ffac34':'#c3f5ff';
+  b.fillRect(0,0,w,h);
+  b.globalCompositeOperation='destination-over';b.drawImage(sheet,x,y,w,h,0,0,w,h);
+ }
  const g=b.createLinearGradient(0,0,w*.35,h);
  g.addColorStop(0,colors[id]);
  g.addColorStop(.42+.28*Math.sin(t*.12),id===4?'#ffe046':'#f1ffff');
  g.addColorStop(1,colors[id]);
- // Color transfer preserves the photographic luminance of the clothing,
- // skin and facial features. Reapply the source silhouette before blitting.
  b.globalCompositeOperation='color';
- b.globalAlpha=.88;b.fillStyle=colors[id];b.fillRect(0,0,w,h);
+ b.globalAlpha=id===4?.52:id===5?.63:.88;b.fillStyle=colors[id];b.fillRect(0,0,w,h);
  b.globalCompositeOperation='screen';
- b.globalAlpha=.22;b.fillStyle=g;b.fillRect(0,0,w,h);
+ b.globalAlpha=element?.135+.04*Math.sin(t*.27):.22;b.fillStyle=g;b.fillRect(0,0,w,h);
  b.globalCompositeOperation='destination-in';b.globalAlpha=1;
  b.drawImage(sheet,x,y,w,h,0,0,w,h);b.restore();
- c.drawImage(b.canvas,0,0,w,h,x,y,w,h);
+ return b.canvas;
 }
 const clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v));
 function ramp(a,b,t){
@@ -304,24 +319,47 @@ function weight(p,t,side,frame,opponent){
 }
 
 const cameras=new WeakMap();
+// Track the pair in world coordinates. Fit a separate safety frame so a
+// fast phase step or a leap never outruns the more leisurely camera motion.
+export function followPair(players,previous,dt){
+ const [a,b]=players,d=Math.abs(a.x-b.x);
+ const jump=ramp(5,150,Math.max(a.y,b.y));
+ const base=419+19*jump;
+ const scale=Math.min(1.38-.24*ramp(320,715,d),960/(d+222),
+  (base-91)/(192+Math.max(a.y,b.y)));
+ const mid=(a.x+b.x)*.5;
+ const blend=previous?1-Math.pow(.84,clamp(dt,0,30)):1;
+ const zoom=previous?previous.scale+(scale-previous.scale)*blend:scale;
+ const lifted=previous?previous.base+(base-previous.base)*blend:base;
+ const actual=Math.min(zoom,960/(d+200),(lifted-80)/(189+Math.max(a.y,b.y)));
+ const half=480/actual;
+ const margin=Math.max(0,half-d/2-99);
+ const aim=clamp(mid,Math.min(480,arenaLeft-117+half),Math.max(480,arenaRight+117-half));
+ const target=previous?previous.x+(aim-previous.x)*blend:aim;
+ return {x:clamp(target,mid-margin,mid+margin),base:lifted,scale:actual};
+}
 function frameStage(c,s,time){
- const [a,b]=s.players;
- const d=Math.abs(a.x-b.x);
- const jump=clamp((Math.max(a.y,b.y)-25)/121);
- const scale=1.27-.24*ramp(320,825,d)-.16*jump;
- const half=480/scale;
- const x=clamp((a.x+b.x)*.5,Math.min(480,half-44),Math.max(480,1004-half));
- let camera=cameras.get(c);
- if(!camera||time<camera.time||camera.round!==s.round){
-  camera={x,scale,round:s.round,time};cameras.set(c,camera);
+ const last=cameras.get(c);
+ const prev=last&&time>=last.time&&last.round===s.round?last:null;
+ const camera=followPair(s.players,prev,prev?time-prev.time:0);
+ camera.time=time;camera.round=s.round;cameras.set(c,camera);
+ const roof=c.canvas?.parentElement;
+ if(roof){
+  // Far skyline travels more slowly than the fighters. The full roof
+  // photograph is wider than the viewport, with extra overscan on zoom.
+  const z=1.012+.175*ramp(.68,1.38,camera.scale);
+  // The background is 112.5% wide before scaling, so each side has
+  // 5.55% of a layer to spare, even at the widest zoom.
+  const panLimit=(z-1)*50+5;
+  const x=clamp((480-camera.x)*.03,-panLimit,panLimit);
+  const view='translate3d('+x.toFixed(2)+'%,0,0) scale('+z.toFixed(4)+')';
+  if(view!==prev?.view)roof.style.setProperty('--roof-view',view);
+  camera.view=view;
  }
- const w=1-Math.pow(.85,clamp(time-camera.time,0,20));
- camera.x+=(x-camera.x)*w;
- camera.scale+=(scale-camera.scale)*w;
- camera.time=time;
- c.translate(480,floor);
+ c.translate(480,camera.base);
  c.scale(camera.scale,camera.scale);
  c.translate(-camera.x,-floor);
+ return camera;
 }
 function sprite(c,p,t,side,face,label,preview=false,opponent){
  const id=p.style,entry=actors.get(id);
@@ -353,6 +391,7 @@ function sprite(c,p,t,side,face,label,preview=false,opponent){
  c.translate(drive,-lift);c.scale(scale,scale);c.translate(-footX,-footY);
  // At full reach the tip of the sword enters the adjoining cell above
  // the other pose's trailing foot. Cut along the clear gap between them.
+ c.save();
  if(id===0&&(frame===6||frame===7)){
   c.beginPath();
   const edge=frame===6?[[615,365],[980,365],[980,459],[950,459],[950,623],[615,623]]:
@@ -360,10 +399,24 @@ function sprite(c,p,t,side,face,label,preview=false,opponent){
   for(const [a,b] of edge)c.lineTo(a,b);
   c.closePath();c.clip();
  }
- if(p.form>0)transformedSprite(c,sheet,id,x,y,w,h,t);
- else c.drawImage(sheet,x,y,w,h,x,y,w,h);
+ const main=sheet===entry.sheet,rect=[x,y,w,h];
+ const tint=p.form>0?transformedSprite(sheet,id,x,y,w,h,t):null;
+ const paint=()=>tint?c.drawImage(tint,0,0,w,h,x,y,w,h):c.drawImage(sheet,x,y,w,h,x,y,w,h);
+ const body=()=>poseLayers(c,id,frame,rect,paint);
+ if(!main)paint();
+ else if(id===7||id===8)pole(c,sheet,id,frame,rect,body);
+ else if(id===1)longbow(c,sheet,id,frame,rect,body);
+ else body();
  c.restore();
- if(!preview)accent(c,p,t,side);
+ if(main&&(id===0||id===6))blades(c,id,frame,footY,t,p.form>0);
+ if(id===4){
+  const move=moveFor(p);
+  const moment=move&&p.age>=move.start&&move.hits>1?(p.age-move.start)%7:p.age-(move?.start??0);
+  const force=move&&p.age<=(move.end??move.start)+5?clamp((moment+4)/4)*clamp((6-moment)/5):0;
+  fireHands(c,p,t,frame,scale,sheet!==entry.sheet,[x,y,w,h],force);
+ }
+ c.restore();
+ if(!preview)accent(c,p,t,side,true);
 }
 
 export function drawFighters(c,s,faces=[],labels=[],subtick=0){
@@ -372,7 +425,7 @@ export function drawFighters(c,s,faces=[],labels=[],subtick=0){
  if(held)subtick=0;
  const stopAge=held?Math.max(0,...s.effects.filter(e=>e.stop>e.age).map(e=>e.age)):0;
  const time=s.tick+subtick-stopAge;
- frameStage(c,s,s.tick+subtick);
+ const camera=frameStage(c,s,s.tick+subtick);
  // The photograph includes a wide, lunging stance. Adjust its foot pivot
  // near the opponent, without changing collision or projectile positions.
  const [a,b]=s.players;
@@ -380,15 +433,23 @@ export function drawFighters(c,s,faces=[],labels=[],subtick=0){
  const space=in3D()||a.action==='phase'||b.action==='phase'?0:(1-ramp(60,130,d))*(1-ramp(25,92,Math.abs(a.y-b.y)))*19;
  const players=s.players.map((p,i)=>{
   const sign=(i?b.x-a.x:a.x-b.x)>0?1:-1;
-  return {...p,x:clamp(p.x+sign*space,40,920),age:p.age+subtick};
+  return {...p,x:clamp(p.x+sign*space,arenaLeft-7,arenaRight+7),age:p.age+subtick};
  });
  for(const p of players){
   shadow(c,p.x,floor,p.y,p.action==='ko');
   if(!actors.has(p.style))loadActor(p.style);
  }
- for(const p of players)drawAura(c,p,p.x,floor-p.y,s.tick+subtick);
+ const effects=front=>{
+  for(const p of players){
+   drawAura(c,p,p.x,floor-p.y,s.tick+subtick,front);
+   if(p.finisherTicks>0){
+    c.save();c.translate(p.x,floor-p.y);afterImpact(c,p,s.tick+subtick,front);c.restore();
+   }
+  }
+ };
+ effects(false);
  const lead=['punch','kick','special'].includes(s.players[0].action);
- if(in3D()&&stage.play(c,s,faces,subtick,actors,time)){
+ if(in3D()&&stage.play(c,s,faces,subtick,actors,time,camera)){
   for(const [side,p] of s.players.entries())accent(c,p,s.tick,side);
  }else{
   for(const side of lead?[1,0]:[0,1]){
@@ -398,7 +459,7 @@ export function drawFighters(c,s,faces=[],labels=[],subtick=0){
    else draw();
   }
  }
- for(const p of players)drawAura(c,p,p.x,floor-p.y,s.tick+subtick,true);
+ effects(true);
  for(const ball of s.shots)energy(c,ball);
  for(const e of s.effects){
   const shift=players[1-e.side].x-s.players[1-e.side].x;
@@ -415,7 +476,7 @@ export function drawPreview(c,style,face,label,t=0,side=0,active=false,spin=0){
  drawAura(c,p,center,0,t);
  if(!in3D()||!stage.preview(c,style,face,t,side,p.form,spin)){
   c.save();
-  const scale=205/height[style];
+  const scale=(style===1?180:style===8?181:style===7?199:205)/height[style];
   c.scale(scale,scale);c.translate(0,-floor);
   sprite(c,p,t,side,face,label,true);
   c.restore();

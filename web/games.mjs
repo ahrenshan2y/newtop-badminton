@@ -4,6 +4,7 @@ import {localRoles,onlineRole,refreshFaces} from './chess-players.mjs';
 import {dockChess,localChat} from './chess-room.mjs';
 import {roster} from './duel-roles.mjs';
 import * as fight from './fight.mjs';
+import {beginWide,leaveWide} from './fight-display.mjs';
 import {chooseFighters} from './fight-picker.mjs';
 import * as pool from './pool.mjs';
 import * as chess from './chess.mjs';
@@ -95,6 +96,7 @@ function path(kind,code){
  return u.href;
 }
 function showHall(){
+ leaveWide();
  const g=current;
  current=null;
  if(g){g.gone=true;clearTimeout(g.response);clearTimeout(g.ai);clearTimeout(g.poll);g.view?.destroy();chat.stop()}
@@ -128,7 +130,7 @@ function chooseSeats(mode,kind){
  if(kind==='fight'){
   box('roles',title,'<div class="fp-pick"></div><div class="fp-bottom">'+button('back-modes','其他模式','minor')+button('start-fight','开始格斗')+'</div>');
   const start=$('#start-fight'),read=chooseFighters(content.querySelector('.fp-pick'),start,mode);
-  start.onclick=()=>{const selected=read();if(selected)startLocal(kind,mode,selected)};
+  start.onclick=async()=>{const selected=read();if(selected&&await beginWide()&&start.isConnected)startLocal(kind,mode,selected)};
  }else{
   box('roles',title,'<div class="q-choice"><div class="q-slots"></div><div class="q-grid">正在读取选手…</div>'+
    button('start-chess','开始对局')+button('back-modes','其他模式','minor')+'</div>');
@@ -418,6 +420,7 @@ function roomForm(kind,op,invite=''){
    g.code=form.elements.code.value.trim().toUpperCase();
    if(!/^[A-Z0-9]{6}$/.test(g.code)){alertText('请输入 6 位字母或数字房间号');return}
   }
+  if(combat&&(!await beginWide()||!form.isConnected))return;
   submit.disabled=true;submit.textContent='连接中…';alertText('');
   try{
    const data=await request(g,op,{name,playerId:combat?role.id:selected?.()});
@@ -427,6 +430,7 @@ function roomForm(kind,op,invite=''){
    await enter(g,data);
   }catch(err){
    if(!form.isConnected)return;
+   if(combat)leaveWide();
    submit.disabled=false;submit.textContent=label;alertText(err.message);
   }
  };

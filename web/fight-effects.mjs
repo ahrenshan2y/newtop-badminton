@@ -1,3 +1,5 @@
+import {winter,ice,cold,frozen,splinter} from './fight-ice.mjs';
+import {inferno,embers,fist,cinder,burning,ignition} from './fight-fire.mjs';
 import {formTicks,moveFor,phaseTicks} from './fight-engine.mjs';
 
 // Match coordinates, fixed 60 Hz. Particles are reconstructed from the event's
@@ -54,54 +56,6 @@ function scatter(c,t,n,seed,color,speed=1,lift=0,gravity=.078){
 }
 function hex(a){return Math.round(unit(a)*255).toString(16).padStart(2,'0')}
 
-// Looped smoke and fine sparks drift up in stage space. The larger tongues
-// overlap with increasing warmth at the center instead of an outlined flame.
-function embers(c,t,x,y,size,travel=0){
- c.save();c.translate(x,y);c.scale(size,size);
- c.globalCompositeOperation='lighter';
- for(let i=0;i<15;i++){
-  const f=frac(t/(28+rand(i)*32)+rand(i+9));
-  const wind=Math.sin(i*2.8+f*6)*f*8;
-  const px=(rand(i+5)-.5)*37+wind-travel*f;
-  const py=-f*(28+rand(i+3)*54);
-  const opacity=unit(4*f)*(1-f);
-  line(c,px,py,px-.026*travel+wind*.14,py-1.6,1.3,amber+hex(opacity));
-  if(i%3===0)haze(c,px,py,4,4,'#ff630d',opacity*.32);
- }
- c.restore();
-}
-function flame(c,x,y,size,t){
- c.save();c.translate(x,y);c.scale(size,size);
- mist(c,-4,-14,19,t,'#763524',.22);
- haze(c,0,-6,32,31,'#ff5e0b',.32);
- for(let i=0;i<13;i++){
-  const f=frac(.061*t+rand(i)),drift=Math.sin(f*5+i)*f*6;
-  const u=(rand(i+1)-.5)*18+drift,v=-f*(12+rand(i+11)*19);
-  const w=2+7*(1-f);
-  haze(c,u,v,w,w*(1.55+f*.42),f<.42?'#ffc03c':'#fa5c0e',.76*(1-f*f),drift*.07);
- }
- haze(c,0,-1,11,14,'#fff7b5',.95);
- c.restore();
-}
-function splinter(c,x,y,size,angle){
- c.save();c.translate(x,y);c.rotate(angle);c.scale(size,size);
- polygon(c,[-8,-1,-5,-4,9,0,-3,3],'#92c4d1c9');
- polygon(c,[-7,-1,-5,-4,9,0,-4,0],'#ecfffff2');
- polygon(c,[-3,3,-4,0,8,0],'#456479bd');
- c.restore();
-}
-function cold(c,x,y,t,n,wind){
- mist(c,x,y,22,t,frost,.33);
- for(let i=0;i<n;i++){
-  const f=frac(t*.032+rand(i));
-  const u=x-wind*f+12*Math.sin(i+f*3.4),v=y+(rand(i+2)-.5)*36+f*f*15;
-  c.save();c.globalAlpha*=Math.sin(f*Math.PI);
-  if(i%3===0)mist(c,u,v,12+f*9,t,silver,.17,i);
-  else splinter(c,u,v,.12+.16*rand(i+9),i+f*3);
-  c.restore();
- }
-}
-
 // Curved streaks are strongest along the leading metal edge and disappear
 // over a handful of ticks. Their tip tracks the attack's actual reach.
 function sweep(c,x,y,length,t,reverse,tint){
@@ -128,46 +82,15 @@ function arrow(c,fast){
  const blur=c.createLinearGradient(-112,0,-12,0);
  blur.addColorStop(0,'#e1ece800');blur.addColorStop(1,'#e1ece86b');
  line(c,-112,0,-21,0,fast?5:3,blur);
- line(c,-65,.3,-5,.3,3.8,'#201e1a');
- line(c,-65,-.5,-5,-.5,1.3,'#c9b894');
+ line(c,-86,.3,-5,.3,3.8,'#201e1a');
+ line(c,-86,-.5,-5,-.5,1.3,'#c9b894');
  polygon(c,[-12,-5,4,0,-12,5,-9,0],'#39484b');
  polygon(c,[-12,-5,4,0,-9,0],silver);
  for(const dir of [-1,1]){
-  polygon(c,[-65,dir,-71,dir*5,-58,dir*5,-49,dir],dir<0?'#eadabd':'#a4754a');
-  line(c,-67,dir*4,-61,dir,1,'#48372c');
+  polygon(c,[-86,dir,-94,dir*5.5,-78,dir*5.5,-68,dir],dir<0?'#eadabd':'#a4754a');
+  line(c,-89,dir*4,-82,dir,1,'#48372c');
  }
  haze(c,-2,0,9,3,'#fffada',.68);
-}
-function cinder(c,t,sky){
- if(sky)c.rotate(Math.atan2(13,6));
- else c.scale(.8,.8);
- for(let i=0;i<8;i++){
-  const u=frac(t*.07+i/8),x=-u*94,y=8*Math.sin(i+u*5);
-  haze(c,x,y,23,11+9*u,u<.39?'#ed5c16':'#614137',.68*(1-u),.07);
- }
- // Fire rises locally toward the wake of a falling or advancing projectile.
- c.save();c.rotate(-Math.PI/2);
- flame(c,0,0,1.75,t);
- c.restore();
- embers(c,t,0,11,1.1,96);
- for(let i=0;i<7;i++){
-  const u=frac(.074*t+rand(i)),y=.5+Math.cos(i*41)*25;
-  line(c,-80*u,y,-86*u-3,y-1,1.4,amber+hex(1-u));
- }
-}
-function ice(c,t,ground){
- cold(c,0,0,t,13,75);
- if(ground){
-  for(let i=0;i<9;i++){
-   const u=frac(t*.078+i/9),x=-u*65;
-   splinter(c,x,14,1.8-u,-1.23+.46*Math.sin(i+u));
-  }
-  mist(c,-19,20,25,t,silver,.52);
- }else{
-  splinter(c,-8,0,2.1,0);
-  splinter(c,-10,5,1.35,-.32);
-  splinter(c,-11,-4,1.53,.39);
- }
 }
 function spray(c,t,low){
  const base=low?21:4;
@@ -190,9 +113,9 @@ export function energy(c,shot){
   // Thrown steel knife, with a blurred trailing edge.
   c.rotate(.1*Math.sin(t*.57));
   haze(c,-30,0,36,7,'#c7ccd1',.33);
-  line(c,-38,0,-19,0,4,'#352926');line(c,-23,-5,-23,5,2,'#ac9867');
-  polygon(c,[-21,-4,10,0,-21,4],'#839098');
-  polygon(c,[-21,-4,10,0,-19,0],silver);
+  line(c,-50,0,-31,0,4,'#352926');line(c,-36,-5,-36,5,2,'#ac9867');
+  polygon(c,[-34,-4,10,0,-34,4],'#839098');
+  polygon(c,[-34,-4,10,0,-34,0],silver);
  }else if(style===8){
   haze(c,-14,0,85,11,'#ffd688',.7);
   const trail=c.createLinearGradient(-111,0,8,0);
@@ -307,11 +230,11 @@ export function impact(c,e){
  }else{
   const metal=block||[0,6,7,8].includes(e.style);
   const color=ice?frost:fire||metal?amber:silver;
-  contactFlash(c,t,e,seed,block,color);
+  if(fire)ignition(c,t,e,seed);
+  else contactFlash(c,t,e,seed,block,color);
   haze(c,0,0,24,17,ice?silver:'#fff1d4',unit(1-t*.23)*.86);
   mist(c,0,0,10+t*1.1,t,ice?frost:dust,.37);
   scatter(c,t+1,block?10:17,seed,color,block?.68:1.04,.93);
-  if(fire)flame(c,0,0,.98-age,t);
   if(ice)for(let i=0;i<7;i++){
    const a=tau*rand(seed+i),r=(t+1)*(1+rand(seed-i)*2.1);
    splinter(c,Math.cos(a)*r,Math.sin(a)*r+t*t*.068,.25+rand(i)*.25,a+t*.15);
@@ -335,92 +258,7 @@ function quake(c,age,reach){
  }
 }
 
-// Cracks and facets are anchored to the frozen stance, not the camera. The
-// face stays visible through the upper facets. Splinters break away as the
-// final ticks of the freeze counter expire.
-function frozen(c,t,remaining){
- const crack=unit((10-remaining)/10),strength=unit(remaining/6);
- c.save();c.globalAlpha*=strength;
- const rim=[[-46,1],[-45,-59],[-40,-97],[-46,-137],[-27,-177],[-3,-183],
-  [17,-151],[40,-127],[31,-73],[48,-35],[41,1]];
- const glass=c.createLinearGradient(-24,-176,25,0);
- glass.addColorStop(0,'#dcfaff36');glass.addColorStop(.24,'#8bd7ff4b');
- glass.addColorStop(.72,'#56bbf585');glass.addColorStop(1,'#297aa4b6');
- polygon(c,rim.flat(),glass);
- for(let i=0;i<rim.length-1;i++){
-  const [x,y]=rim[i],[u,v]=rim[i+1];
-  const midX=x*.57,midY=y*.67-33;
-  const opacity=.12+.08*Math.sin(i*9+t*.10)+.06*crack;
-  polygon(c,[x,y,u,v,midX,midY],'#d2f6ff'+hex(opacity));
-  polygon(c,[x,y,x*.83,y*.84-8,midX,midY],'#22668a55');
-  line(c,x,y,u,v,i%2?1.7:1.1,'#cefcffdf');
-  line(c,u,v,midX,midY,.85,'#d7ffff92');
- }
- for(const sign of [-1,1]){
-  const x=sign*38;
-  polygon(c,[x,-22,x-sign*8,-90,x+sign*7,-118,x+sign*4,-47],'#a2e8ff8a');
-  line(c,x+sign*5,-50,x+sign*7,-118,1.6,silver);
- }
- // Jagged, branching stress fractures grow as the ice weakens.
- for(let i=0;i<7;i++){
-  const x=(i%2?1:-1)*36,y=-23-i*18;
-  let px=x,py=y;
-  for(let n=0;n<3+crack*5;n++){
-   const nx=px-Math.sign(x)*(3+rand(4*i+n)*5),ny=py+(rand(19*i+n)-.44)*16;
-   line(c,px,py,nx,ny,.75+.66*crack,'#e7feffb5');
-   if(n%3===0)line(c,nx,ny,nx-2,ny-8,1,'#d7fbff95');
-   px=nx;py=ny;
-  }
- }
- for(let i=0;i<13;i++){
-  const x=7*i-42;
-  splinter(c,x,-16-rand(i)*4,1.68+rand(i+8)*1.14,-1.47+.4*Math.sin(i));
- }
- for(let i=0;i<5;i++){
-  const f=frac(.034*t+rand(i)),x=(i%2?1:-1)*(39+f*10);
-  haze(c,x,-135+130*f,19,30,frost,.24*Math.sin(f*Math.PI));
- }
- mist(c,7,-24,36,t,frost,.54);
- c.restore();
- if(crack>0){
-  for(let i=0;i<18;i++){
-   const d=i%2?1:-1,phase=rand(i*3+1),fall=(remaining-10)**2;
-   const x=d*(28+crack*(18+43*phase)),y=-147*rand(i+40)+fall*.7;
-   if(y<-3)splinter(c,x,y,.26+rand(i+3)*.52,i+crack*3.1);
-  }
- }
-}
-
-function burning(c,t,remaining){
- const strength=unit(remaining/15);
- c.save();c.globalAlpha*=strength;
- // Heat follows the hips and shoulders while a few loose embers drift upward.
- haze(c,0,-80,61,83,'#ff630d',.25);
- for(let i=0;i<6;i++){
-  const x=i%2?19:-22,base=-22-Math.floor(i/2)*39;
-  const lift=frac(t*.033+i*.36);
-  haze(c,x+Math.sin(i+t*.05)*8,base-15-40*lift,18,24,'#4e392f',.28*(1-lift));
-  const size=(.82+.14*Math.sin(t*.12+i*1.72))*(.52+.48*strength);
-  flame(c,x+Math.sin(t*.17+i*7)*4,base,size,t+i*5);
- }
- // Uneven orange tongues with a pale, hotter core at the ignition point.
- for(let i=0;i<10;i++){
-  const phase=frac(t*.048+rand(i)),x=(i%2?1:-1)*(10+rand(i+7)*20);
-  const y=-18-rand(i)*81-phase*13,h=(22+18*rand(i+1))*(1.18-phase*.56);
-  const wind=9*Math.sin(i+t*.23);
-  const g=c.createLinearGradient(x,y,x,y-h);
-  g.addColorStop(0,'#fff6bbdb');g.addColorStop(.28,'#ffbb39d1');
-  g.addColorStop(.7,'#ff5b16b8');g.addColorStop(1,'#da371200');
-  c.beginPath();c.moveTo(x-6,y);
-  c.bezierCurveTo(x-10+wind,y-h*.39,x-3-wind,y-h*.69,x+wind,y-h);
-  c.bezierCurveTo(x-wind*.14,y-h*.58,x+14+wind,y-h*.22,x+5,y);
-  c.closePath();c.fillStyle=g;c.fill();
- }
- embers(c,t,-16,-91,.92,14);
- embers(c,t+21,19,-69,1.16,-11);
- c.restore();
-}
-export function accent(c,p,t,side){
+export function accent(c,p,t,side,anchored=false){
  const {style,action}=p,f=p.age||0;
  const move=moveFor(p);
  const contact=move?.start??(action==='kick'?9:5);
@@ -438,8 +276,7 @@ export function accent(c,p,t,side){
     const y=foot?(p.variant?-(move?.height??92):move?.type==='sweep'?-36:p.y?-41:-93):-(move?.height??108);
     c.save();c.globalAlpha*=level;
     if(fire){
-     flame(c,x,y,casting?1.06:.84,t);
-     embers(c,t,x,y+7,.78,56);
+     if(!anchored)fist(c,t,x,y,level,p.form>0,!casting);
     }else cold(c,x,y,t,12,56);
     c.restore();
    }
@@ -451,11 +288,11 @@ export function accent(c,p,t,side){
    c.restore();
   }
  }
- if(alive&&p.burn>0)burning(c,t,p.burn);
+ if(alive&&p.burn>0&&!p.freeze)burning(c,t,p);
  if(alive&&p.freeze>0){
   c.save();
   c.scale(1.13,1.1);
-  frozen(c,t,p.freeze);
+  frozen(c,t,p.freeze,p);
   c.restore();
  }
  if(move?.type==='slam')quake(c,dt,move.reach);
@@ -512,10 +349,13 @@ export function drawAura(c,p,x,floor,t,front=false){
  const elapsed=Math.max(0,formTicks-p.form);
  const beat=t+p.style*11;
  c.globalAlpha*=unit((elapsed+3)/9)*unit(p.form/24);
+ if(p.style===4&&p.freeze>0)c.globalAlpha*=1-.91*unit(p.freeze/9);
  if(!front){
   const pulse=.5+.5*Math.sin(beat*.102);
-  haze(c,0,-94,77+8*pulse,122,tint,.24+.09*pulse);
-  haze(c,0,-3,81,12,tint,.56);
+  if(p.style!==4&&p.style!==5){
+   haze(c,0,-94,77+8*pulse,122,tint,.24+.09*pulse);
+   if(!p.y)haze(c,0,-3,81,12,tint,.56);
+  }
   if(elapsed<24){
    const f=elapsed/24;
    haze(c,0,-95,32+92*f,135,tint,.58*(1-f));
@@ -646,70 +486,6 @@ function tidal(c,t,front,tint){
  }
 }
 
-function inferno(c,t,front,tint){
- if(!front){
-  haze(c,0,-94,56,123,'#ff912a',.65);
-  haze(c,0,-158,45,56,'#ff5816',.59);
- }
- for(const sign of [-1,1]){
-  const n=front?6:15;
-  for(let i=0;i<n;i++){
-   const k=i+(sign<0?27:4)+(front?61:0);
-   const f=frac(t*(.012+rand(k)*.013)+rand(k+5));
-   const rise=front?119:174;
-   const x=sign*((front?32:22)+12*rand(k+2)+8*Math.sin(f*9+k)+5*f);
-   const y=4-rise*f;
-   const wind=10*Math.sin(f*11+i+sign)-sign*12*f;
-   const h=(33+39*rand(k+3))*(1-.46*f);
-   const width=(front?5:10)*(1.37-.58*f);
-   const a=unit(f*7)*unit((1-f)*5)*(front?.68:.96);
-   const g=c.createLinearGradient(x,y,x,y-h);
-   g.addColorStop(0,'#ffd17400');g.addColorStop(.21,'#ffd774'+hex(a));
-   g.addColorStop(.48,'#ff7b12'+hex(a));g.addColorStop(.79,'#ee3210'+hex(a*.84));g.addColorStop(1,'#e91e0000');
-   c.beginPath();c.moveTo(x,y);
-   c.bezierCurveTo(x-width*1.6,y-h*.26,x+wind*.81,y-h*.68,x+wind,y-h);
-   c.bezierCurveTo(x+wind*.15,y-h*.61,x+width*1.78,y-h*.22,x,y);
-   c.fillStyle=g;c.fill();
-   if(i%3===0)haze(c,x,y-h*.34,width*1.3,h*.41,'#ff8b16',a*.7);
-  }
-  if(!front){
-   embers(c,t+18*sign,sign*32,-128,.97,sign*8);
-   embers(c,t+5*sign,sign*39,-42,.86,-sign*13);
-  }
- }
-}
-function winter(c,t,front,tint){
- if(!front){
-  for(let i=0;i<8;i++){
-   const sign=i%2?1:-1,x=sign*(26+5*i);
-   const pulse=2.26+Math.sin(i*3+t*.066);
-   splinter(c,x,-16-pulse*2,pulse,-1.6+sign*(.16+.03*i));
-  }
-  for(let i=0;i<8;i++){
-   const f=frac(.01*t+i/8),sign=i%2?1:-1;
-   haze(c,sign*(29+49*f),-15-9*Math.cos(t*.09+i),22+32*f,26,tint,.48*Math.sin(f*Math.PI));
-  }
- }
- const count=front?9:22;
- for(let i=0;i<count;i++){
-  const k=i+(front?42:16),f=frac(t*(.006+rand(k)*.009)+rand(k+2));
-  const spin=f*7+k*9,sign=i%2?1:-1;
-  const x=sign*(39+14*Math.sin(spin)+21*rand(k+9)),y=-f*190;
-  const scale=(.3+.64*rand(k+7))*Math.sin(Math.PI*f);
-  c.save();c.globalAlpha*=Math.sin(Math.PI*f);
-  if(i%5===0){
-   haze(c,x,y,18,14,tint,.35);
-   for(let j=0;j<3;j++){
-    const a=spin+j*Math.PI/3,u=Math.cos(a)*7*scale,v=Math.sin(a)*7*scale;
-    line(c,x-u,y-v,x+u,y+v,1.3,silver);
-   }
-  }else{
-   splinter(c,x,y,scale,spin);
-   if(Math.cos(spin)>.73)shine(c,x,y,scale*4,silver);
-  }
-  c.restore();
- }
-}
 function echoes(c,t,front,tint,p){
  if(!front){
   const rush=p.action==='dash'||p.action==='punch';
