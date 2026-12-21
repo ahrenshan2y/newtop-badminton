@@ -200,3 +200,15 @@ body.lobby-mode #main{padding:0;margin:0;max-width:none;width:100%}
 @media(prefers-reduced-motion:reduce){.immersive-lobby *,.arena-backdrop:before{animation:none!important;transition:none!important}}
 
 @media(max-width:370px){.lobby-live .lobby-board-link{font-size:13px;padding:0 10px;gap:4px}.lobby-brand img{width:30px;height:30px}.lobby-brand>div{font-size:11px}}
+
+.lobby-live .lobby-games{margin-left:-14px;font-weight:650;font-size:15px;text-decoration:none}
+@media(max-width:1100px){
+ .lobby-live .lobby-games{margin-left:-6px}
+ .lobby-live .season-status{display:none}
+}
+@media(max-width:650px){
+ .lobby-live{gap:12px}
+ .lobby-live .lobby-games{padding:0;width:41px;flex:none}
+ .lobby-live .lobby-games span{display:none}
+}
+@media(max-width:395px){.lobby-brand>div{display:none}.lobby-brand img{grid-row:1}}

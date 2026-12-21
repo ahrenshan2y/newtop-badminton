@@ -46,7 +46,7 @@ export function createPlayerLobby(ui){
    <div class="arena-backdrop" aria-hidden="true"></div>
    <div class="lobby-masthead">
     <div class="lobby-brand"><img src="newtop-logo.jpg" alt=""><b>NEWTOP</b><div>牛刀铺国际羽毛球锦标赛</div></div>
-    <div class="lobby-live">${current?`<span class="season-status ${current.archived?'archived':''}">${e(current.title)} · ${current.archived?'已完结':'进行中'}</span>`:''}${btn(icon('bracket')+'赛程看板','lobby-bracket','lobby-board-link')}</div>
+    <div class="lobby-live">${current?`<span class="season-status ${current.archived?'archived':''}">${e(current.title)} · ${current.archived?'已完结':'进行中'}</span>`:''}${btn(icon('bracket')+'赛程看板','lobby-bracket','lobby-board-link')}<a class="lobby-board-link lobby-games" aria-label="游戏大厅" href="games.html">${icon('pad')}<span>游戏大厅</span></a></div>
    </div>
    <div class="lobby-reel" tabindex="0" aria-label="上下滚动浏览选手">${players.map(stage).join('')||`<div class="lobby-empty"><h1>NEWTOP</h1><p>${ui.ready()?'暂无已确认选手，请先完善选手档案。':'正在加载参赛选手…'}</p>${ui.ready()?btn('管理选手资料','lobby-players'):'<div class="loading-track"></div>'}</div>`}</div>
    ${players.length?`<aside class="lobby-stage-controls" aria-label="展示控制">

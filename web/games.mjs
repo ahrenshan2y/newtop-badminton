@@ -1,0 +1,438 @@
+import {API_BASE} from './config.mjs';
+import {createChat} from './duel-chat.mjs';
+import {roster} from './duel-roles.mjs';
+import * as pool from './pool.mjs';
+import * as chess from './chess.mjs';
+import {drawPoolPoster} from './pool-art.mjs';
+import {drawChessPoster} from './chess-art.mjs';
+
+const games={pool,chess},titles={pool:'中式八球',chess:'中国象棋'};
+const $=q=>document.querySelector(q);
+const sheet=$('#sheet'),content=$('#sheet-body'),surface=$('#surface');
+const icon=id=>`<svg aria-hidden="true"><use href="#${id}"/></svg>`;
+const button=(id,label,style='primary')=>`<button type="button" class="${style}" id="${id}">${label}</button>`;
+const chat=createChat({send:sendChat,release:()=>{}});
+let current=null,modal='',timer,audio=null,sound=true;
+const say=(node,text)=>{if(node.textContent!==text)node.textContent=text};
+function toast(text){
+ const t=$('#toast');t.hidden=false;t.textContent=text;
+ clearTimeout(timer);timer=setTimeout(()=>{t.hidden=true},2600);
+}
+function alertText(text){
+ if(!sheet.open){toast(text);return}
+ $('#sheet-error').textContent=text;$('#sheet-error').hidden=!text;
+}
+function closeSheet(){
+ modal='';sheet.close();content.replaceChildren();
+}
+function box(id,title,html,closable=true){
+ chat.close();modal=id;
+ $('#sheet-title').textContent=title;
+ content.innerHTML=html;$('#dismiss').hidden=!closable;
+ $('#sheet-error').hidden=true;
+ if(!sheet.open)sheet.showModal();
+ sheet.scrollTop=0;
+}
+function dismiss(){
+ if($('#dismiss').hidden)return;
+ closeSheet();
+ if(!current)showHall();
+}
+$('#dismiss').onclick=dismiss;
+sheet.oncancel=e=>{e.preventDefault();dismiss()};
+function confirmAction(title,text,label,action){
+ box('confirm',title,'<p></p>'+button('confirm-action',label)+button('stay','取消','secondary'));
+ content.querySelector('p').textContent=text;
+ $('#stay').onclick=closeSheet;
+ $('#confirm-action').onclick=()=>{closeSheet();action()};
+}
+function startAudio(){
+ if(!sound)return;
+ try{audio??=new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume()}catch{}
+}
+document.addEventListener('pointerdown',startAudio,{passive:true});
+document.addEventListener('keydown',startAudio);
+function tone(freq,end,duration,volume=.075,delay=0){
+ if(!sound||!audio)return;
+ const t=audio.currentTime+delay,osc=audio.createOscillator(),gain=audio.createGain();
+ osc.type='triangle';osc.frequency.setValueAtTime(freq,t);osc.frequency.exponentialRampToValueAtTime(end,t+duration);
+ gain.gain.setValueAtTime(volume,t);gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
+ osc.connect(gain);gain.connect(audio.destination);osc.start(t);osc.stop(t+duration);
+}
+let lastHit=0;
+surface.addEventListener('game-sound',({detail})=>{
+ if(detail==='pocket'){tone(245,65,.27,.15);tone(165,67,.12,.08,.08);return}
+ if(performance.now()-lastHit<38)return;
+ lastHit=performance.now();
+ if(detail==='rail')tone(278,115,.09,.08);
+ else{tone(1450,350,.045,.12);tone(580,274,.07,.07)}
+});
+$('#sound').onclick=()=>{
+ sound=!sound;startAudio();tone(490,560,.15);
+ $('#sound').innerHTML=icon(sound?'loud':'quiet');
+ $('#sound').setAttribute('aria-label',sound?'关闭音效':'开启音效');
+};
+$('#full').hidden=!document.fullscreenEnabled;
+$('#full').onclick=async()=>{
+ try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
+ catch{toast('浏览器暂不支持全屏')}
+};
+function rules(kind,back=false){
+ box('rules',titles[kind]+'玩法',games[kind].rules.map(line=>'<p>'+line+'</p>').join('')+button('ok','知道了'));
+ $('#ok').onclick=()=>back?select(kind):closeSheet();
+}
+$('#guide').onclick=()=>rules(current.kind);
+function path(kind,code){
+ const u=new URL(location.href);u.search='';u.hash='';
+ if(kind)u.searchParams.set('game',kind);
+ if(code)u.searchParams.set('room',code);
+ return u.href;
+}
+function showHall(){
+ const g=current;
+ current=null;
+ if(g){clearTimeout(g.ai);clearTimeout(g.poll);g.view?.destroy();chat.stop()}
+ closeSheet();surface.replaceChildren();
+ $('#hall').hidden=$('#bracket').hidden=$('.brand-home').hidden=false;
+ $('#table').hidden=$('#leave-game').hidden=$('.options').hidden=$('#game-title').hidden=true;
+ document.body.removeAttribute('data-game');
+ document.title='游戏大厅 · NEWTOP';
+ history.replaceState(null,'',path());
+}
+function select(kind){
+ document.body.dataset.game=kind;
+ history.replaceState(null,'',path(kind));
+ box('choose',titles[kind],`<div class="choice-grid">
+  ${button('solo',icon('bot')+'单人练习','choice')}
+  ${button('local',icon('pair')+'同屏双人','choice')}
+  ${button('create',icon('online')+'创建房间','choice')}
+  ${button('join',icon('join')+'加入房间','choice')}
+ </div>${button('how',icon('help')+'玩法说明','minor')}`);
+ $('#solo').onclick=()=>startLocal(kind,'solo');
+ $('#local').onclick=()=>startLocal(kind,'local');
+ $('#create').onclick=()=>roomForm(kind,'create');
+ $('#join').onclick=()=>roomForm(kind,'join');
+ $('#how').onclick=()=>rules(kind,true);
+}
+for(const btn of document.querySelectorAll('.poster[data-game]'))btn.onclick=()=>select(btn.dataset.game);
+function gameState(kind,mode){
+ return {kind,mode,game:games[kind],online:mode==='online',side:0,rev:-1,
+  history:[],animating:false,writing:false,view:null,state:null,phase:'',chatStarted:false};
+}
+function active(g){
+ return g.state?.winner===null&&(g.mode==='local'||g.state.turn===g.side);
+}
+function opts(g){
+ return {mode:g.mode,names:g.names,side:g.side,active:active(g)};
+}
+function mount(g){
+ closeSheet();
+ document.body.dataset.game=g.kind;
+ $('#hall').hidden=$('#bracket').hidden=$('.brand-home').hidden=true;
+ $('#table').hidden=$('#leave-game').hidden=$('.options').hidden=$('#game-title').hidden=false;
+ $('#game-title').textContent=titles[g.kind];
+ document.title=titles[g.kind]+' · NEWTOP';
+ window.scrollTo(0,0);
+ $('#play-mode').hidden=g.online;$('#room-id').hidden=!g.online;
+ $('#play-mode').textContent=g.mode==='solo'?'单人练习':'同屏双人';
+ if(g.online){
+  $('#room-id').innerHTML=g.code+icon('copy');
+  chat.start(g.names,g.side);g.chatStarted=true;
+  if(g.kind==='chess')document.querySelector('.dc-quick button').textContent='好棋！';
+  else document.querySelector('.dc-quick button').textContent='好球！';
+ }
+ $('#undo span').textContent=g.kind==='pool'?'撤回一杆':'悔棋';
+ g.view=g.game.mount(surface,action=>submitMove(g,action));
+}
+function refresh(g){
+ const s=g.state,finished=s.winner!==null,poolGame=g.kind==='pool',locked=g.animating||g.writing;
+ const tags=poolGame?s.groups.map(group=>group==='solid'?'全色':group==='stripe'?'花色':'未分色'):['红方','黑方'];
+ document.querySelectorAll('.seat').forEach((el,i)=>{
+  const mine=g.online&&i===g.side;
+  el.classList.toggle('acting',finished?s.winner===i:s.turn===i);
+  say(el.querySelector('i'),poolGame?['A','B'][i]:['帅','将'][i]);
+  say(el.querySelector('b'),g.names[i]);
+  say(el.querySelector('small'),g.mode==='local'&&!poolGame?'':(mine?'你 · ':'')+tags[i]);
+ });
+ const who=g.mode==='local'?(poolGame?(s.turn?'乙方':'甲方'):tags[s.turn]):s.turn===g.side?'你':g.online?'对方':'电脑';
+ say($('#turn'),g.offline?'正在重连':locked?(g.animating?(poolGame?'击球中':'落子中'):'同步中'):finished?'对局结束':who+(poolGame?'出杆':'走棋'));
+ say($('#feedback'),g.animating?'':s.message||(poolGame?'拖动瞄准，调整力度后出杆':'红方先行'));
+ $('#undo').hidden=$('#reset-game').hidden=g.online||finished;
+ $('#resign').hidden=finished;
+ $('#final').hidden=!finished;
+ $('#undo').disabled=locked||!g.history.length;
+ $('#resign').disabled=$('#reset-game').disabled=locked;
+}
+async function present(g,state,action=null){
+ const animating=!!action&&!!g.state;
+ g.animating=animating;
+ if(!g.view)mount(g);
+ if(animating)refresh(g);
+ g.state=state;
+ if(animating&&g.kind==='chess'){
+  tone(725,240,.085,.12);tone(362,127,.13,.11,.015);
+ }
+ try{await g.view.update(state,opts(g),action)}
+ finally{g.animating=false}
+ if(current!==g)return;
+ refresh(g);
+ if(state.winner!==null){
+  tone(490,490,.27);tone(620,620,.24,.08,.12);tone(740,740,.35,.08,.24);
+  result(g);return;
+ }
+ if(g.mode==='solo'&&!active(g))scheduleAI(g);
+}
+function scheduleAI(g){
+ clearTimeout(g.ai);
+ g.ai=setTimeout(()=>{
+  if(current!==g||active(g)||g.state.winner!==null)return;
+  if(sheet.open||g.animating||document.hidden){scheduleAI(g);return}
+  submitMove(g,g.game.computer(g.state),true);
+ },g.kind==='pool'?720:450);
+}
+async function submitMove(g,action,ai=false){
+ if(current!==g||g.animating||g.writing||g.state.winner!==null||(!ai&&!active(g)))return;
+ if(g.online){await writeRoom(g,'play',{action});return}
+ let next;
+ try{next=g.game.play(g.state,action)}
+ catch(e){toast(e.message);await g.view.update(g.state,opts(g),null);return}
+ if(!ai){g.history.push(g.state);if(g.history.length>100)g.history.shift()}
+ await present(g,next,action);
+}
+function startLocal(kind,mode){
+ const g=current=gameState(kind,mode);
+ g.names=mode==='solo'?['你','电脑']:kind==='pool'?['甲方','乙方']:['红方','黑方'];
+ g.phase='playing';present(g,g.game.initial());
+}
+function restart(g){
+ clearTimeout(g.ai);closeSheet();
+ g.history=[];g.view.destroy();g.view=null;g.state=null;
+ present(g,g.game.initial());
+}
+$('#reset-game').onclick=()=>{
+ const g=current;
+ confirmAction('重新开始？','本局进度将清除。','重新开始',()=>restart(g));
+};
+$('#undo').onclick=()=>{
+ const g=current;
+ if(g.online||g.animating||!g.history.length)return;
+ clearTimeout(g.ai);present(g,g.history.pop());
+};
+$('#resign').onclick=()=>{
+ const g=current,side=g.mode==='local'?g.state.turn:g.side;
+ confirmAction('确认认输？',g.names[side]+' 认输后本局结束。','认输',()=>{
+  if(current!==g||g.state.winner!==null)return;
+  if(g.online)writeRoom(g,'resign');
+  else{clearTimeout(g.ai);present(g,{...g.state,message:g.names[side]+' 认输',winner:1-side})}
+ });
+};
+function result(g){
+ const s=g.state;
+ const again=!g.online?'再来一局':g.again[g.side]?'等待对方确认':g.again[1-g.side]?'接受再战':'再来一局';
+ box('result','对局结束','<p class="result"></p><p class="muted"></p>'+button('again-game',again)+button('home','返回游戏大厅','secondary')+button('review','查看终局','minor'));
+ content.querySelector('.result').textContent=s.winner==='draw'?'和棋':g.names[s.winner]+' 获胜';
+ content.querySelector('.muted').textContent=s.message;
+ $('#again-game').disabled=!!g.again?.[g.side];
+ $('#again-game').onclick=()=>g.online?writeRoom(g,'again'):restart(g);
+ $('#review').onclick=closeSheet;
+ $('#home').onclick=leave;
+}
+$('#final').onclick=()=>result(current);
+$('#leave-game').onclick=()=>{
+ if(current.state.winner!==null){leave();return}
+ confirmAction('退出对局？',current.online?'退出后房间将关闭。':'本局进度不会保存。','退出对局',leave);
+};
+
+// Rooms are isolated from the tournament. Only the shot or move is submitted.
+// The Worker returns the adjudicated state and the action to animate.
+const roomKey=(kind,code)=>'table-'+kind+'-'+code;
+async function request(g,op,extra={}){
+ let response,data;
+ const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),8500);
+ try{
+  response=await fetch(API_BASE+'/api/table',{
+   method:'POST',headers:{'Content-Type':'application/json'},keepalive:op==='leave',
+   body:JSON.stringify({kind:g.kind,code:g.code,token:g.token,op,...extra}),signal:ctrl.signal
+  });
+  data=await response.json();
+ }catch{throw Error('暂时无法连接，请检查网络。')}
+ finally{clearTimeout(timeout)}
+ if(!response.ok)throw Object.assign(Error(data.error||'请求未完成'),{status:response.status});
+ if(data.kind!==g.kind)throw Error('房间与游戏不匹配。');
+ return data;
+}
+function forget(g){
+ try{sessionStorage.removeItem(roomKey(g.kind,g.code))}catch{}
+}
+function leave(){
+ const g=current;
+ if(g?.online){
+  forget(g);request(g,'leave').catch(()=>{});
+ }
+ showHall();
+}
+function roomForm(kind,op,invite=''){
+ const joining=op==='join';
+ const label=joining?'加入房间':'创建房间';
+ document.body.dataset.game=kind;
+ box('room-form',titles[kind]+' · '+label,`<form>
+  ${joining?'<label>房间号<input name="code" maxlength="6" minlength="6" placeholder="6 位房间号" autocapitalize="characters" autocomplete="off" required></label>':''}
+  <label>昵称<input name="nickname" list="players" placeholder="输入昵称或选择选手" maxlength="20" required autocomplete="off"></label>
+  <datalist id="players"></datalist>
+  <button class="primary" type="submit">${label}</button>${button('other-mode','其他模式','minor')}
+ </form>`);
+ const form=content.querySelector('form'),submit=form.querySelector('button[type=submit]');
+ if(joining)form.elements.code.value=invite;
+ try{form.elements.nickname.value=localStorage.getItem('table-name')||''}catch{}
+ $('#other-mode').onclick=()=>select(kind);
+ roster().then(players=>{
+  if(form.isConnected)for(const p of players)if(p.id)form.querySelector('datalist').append(new Option(p.name,p.name));
+ });
+ form.onsubmit=async e=>{
+  e.preventDefault();if(submit.disabled)return;
+  const name=form.elements.nickname.value.trim();
+  if(!name){alertText('请先填写昵称');return}
+  const g=gameState(kind,'online');g.token=crypto.randomUUID();
+  if(joining)g.code=form.elements.code.value.trim().toUpperCase();
+  submit.disabled=true;submit.textContent='连接中…';alertText('');
+  try{
+   const data=await request(g,op,{name});
+   g.code=data.code;
+   if(!form.isConnected){request(g,'leave').catch(()=>{});return}
+   try{localStorage.setItem('table-name',name)}catch{}
+   await enter(g,data);
+  }catch(err){
+   if(!form.isConnected)return;
+   submit.disabled=false;submit.textContent=label;alertText(err.message);
+  }
+ };
+}
+async function copyInvite(){
+ const g=current,url=path(g.kind,g.code);
+ try{await navigator.clipboard.writeText(url);
+  if(current!==g)return;
+  if(modal==='waiting')$('#invite').textContent='已复制邀请链接';else toast('已复制邀请链接');
+ }catch{
+  if(current!==g)return;
+  if(modal!=='waiting')box('invite','邀请链接','<input id="copy-field" readonly aria-label="邀请链接">'+button('close-invite','知道了'));
+  const field=$('#copy-field');field.hidden=false;field.value=url;field.select();
+  if($('#close-invite'))$('#close-invite').onclick=closeSheet;
+ }
+}
+$('#room-id').onclick=copyInvite;
+function waiting(g){
+ box('waiting',titles[g.kind]+' · 邀请对手',`<p class="room-number"></p>
+  <p class="muted">分享房间号或邀请链接，等待对方加入</p>
+  ${button('invite',icon('copy')+'复制邀请链接')}
+  <input id="copy-field" readonly aria-label="邀请链接" hidden>
+  ${button('cancel-room','关闭房间','secondary')}`,false);
+ content.querySelector('.room-number').textContent=g.code;
+ $('#invite').onclick=copyInvite;$('#cancel-room').onclick=leave;
+}
+async function enter(g,data){
+ current=g;
+ try{sessionStorage.setItem(roomKey(g.kind,g.code),g.token)}catch{}
+ history.replaceState(null,'',path(g.kind,g.code)+'#play');
+ await receive(g,data);poll(g);
+}
+function remoteEnded(g,message){
+ if(current!==g)return;
+ forget(g);showHall();toast(message);
+}
+function terminal(g,err){
+ if([403,404].includes(err.status)){remoteEnded(g,err.message);return true}
+ return current!==g;
+}
+async function receive(g,data){
+ if(current!==g||data.rev<g.rev)return;
+ if(data.phase==='closed'){remoteEnded(g,'房间已关闭');return}
+ if(g.offline){g.offline=false;if(g.view)refresh(g);if(modal==='waiting')alertText('')}
+ if(g.chatStarted)chat.sync(data.chat);
+ if(g.rev===data.rev||g.animating||g.writing)return;
+ const previous=g.phase,sequential=g.rev+1===data.rev;
+ Object.assign(g,{side:data.side,rev:data.rev,names:data.names,phase:data.phase,again:data.again});
+ if(g.phase==='waiting'){waiting(g);return}
+ if(previous==='over'&&g.phase==='over'){
+  if(modal==='result')result(g);
+  return;
+ }
+ if(previous==='over'){closeSheet();g.state=null;g.view?.destroy();g.view=null}
+ const animation=sequential&&previous==='playing'?data.action:null;
+ await present(g,data.state,animation);
+ if(g===current)chat.sync(data.chat);
+}
+function poll(g){
+ if(current!==g)return;
+ clearTimeout(g.poll);
+ const wait=document.hidden?2600:g.offline?1800:g.phase==='waiting'||g.phase==='over'?1050:chat.isOpen()?540:active(g)?1150:520;
+ g.poll=setTimeout(async()=>{
+  if(current!==g)return;
+  if(!g.writing&&!g.animating){
+   try{await receive(g,await request(g,'sync'))}
+   catch(err){
+    if(terminal(g,err))return;
+    g.offline=true;
+    if(g.view)refresh(g);else alertText('网络中断，正在重连…');
+   }
+  }
+  poll(g);
+ },wait);
+}
+async function writeRoom(g,op,details={}){
+ if(current!==g||g.writing||g.animating)return;
+ g.writing=true;
+ refresh(g);
+ if(op==='again'&&$('#again-game'))$('#again-game').disabled=true;
+ try{
+  const data=await request(g,op,{rev:g.rev,...details});
+  g.writing=false;await receive(g,data);
+ }catch(err){
+  if(terminal(g,err))return;
+  g.writing=false;
+  // A move may already have reached the server. Reconcile before re-enabling input.
+  const rev=g.rev;
+  try{await receive(g,await request(g,'sync'))}
+  catch(syncError){if(terminal(g,syncError))return;g.offline=true}
+  if(current===g&&g.rev===rev){
+   await g.view.update(g.state,opts(g),null);
+   if(op==='again')result(g);
+   alertText(err.message);
+  }
+ }finally{
+  g.writing=false;
+  if(current===g){refresh(g);poll(g)}
+ }
+}
+async function sendChat(text,id){
+ const g=current;
+ if(!g?.online)throw Error('当前没有联机房间');
+ const data=await request(g,'chat',{text,id});
+ await receive(g,data);
+}
+document.addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&!e.repeat&&!e.isComposing&&!sheet.open&&current?.chatStarted
+    &&!e.target.closest('button,input,textarea,canvas,[contenteditable=true]')){
+  e.preventDefault();chat.toggle();
+ }
+});
+async function openPage(){
+ const params=new URLSearchParams(location.search);
+ const kind=params.get('game'),code=(params.get('room')||'').trim().toUpperCase();
+ if(!Object.hasOwn(games,kind))return;
+ if(!code){select(kind);return}
+ let token;
+ try{token=sessionStorage.getItem(roomKey(kind,code))}catch{}
+ if(!token||location.hash!=='#play'){roomForm(kind,'join',code);return}
+ const g=gameState(kind,'online');g.token=token;g.code=code;
+ document.body.dataset.game=kind;
+ box('restore','正在重连','<p>正在读取对局…</p>',false);
+ try{await enter(g,await request(g,'sync'))}
+ catch(err){
+  if([403,404].includes(err.status)){forget(g);showHall();toast(err.message);return}
+  box('recover','连接中断',button('retry','重试')+button('cancel','返回游戏大厅','secondary'),false);
+  $('#retry').onclick=openPage;$('#cancel').onclick=showHall;
+ }
+}
+drawPoolPoster($('.pool canvas'));
+drawChessPoster($('.chess canvas'));
+openPage();
