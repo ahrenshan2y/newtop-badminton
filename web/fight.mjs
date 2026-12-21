@@ -1,4 +1,4 @@
-import {initial,step,bot,styles,barCount,roundSeconds,formNames,formTicks} from './fight-engine.mjs';
+import {initial,step,bot,styles,barCount,roundSeconds,formNames,formTicks,commandNames} from './fight-engine.mjs';
 import {palette,movesFor} from './fight-picker.mjs';
 import {drawFighters,prepare3D} from './fight-art.mjs';
 import {available,avatar} from './chess-players.mjs';
@@ -6,12 +6,14 @@ export {initial};
 
 export const rules=[
  `每局 ${roundSeconds} 秒，三局两胜。每人 ${barCount} 条体力，全部耗尽即倒地。时间到时剩余体力比例较高者胜，三局胜场相同则平局。`,
- '<strong>1P / 联机</strong>　A D 移动，W 跳跃，S 防守。J 普攻，K 踢击，U / I 技能，L 必杀。',
- '<strong>同屏 2P</strong>　方向键移动，上跳下防。1 普攻，2 踢击，4 / 5 技能，3 必杀。支持小键盘。',
- '双击左或右快速冲刺。地面按技能键出招，每招单独冷却。每位选手的职业、属性和招式固定。',
- '弓手可以跳射，刺客可以近身连斩。按住防守可减少伤害，擒拿能破防。',
+ '<strong>1P / 联机</strong>　A D 移动，W 上跳，S 下蹲。J 拳击，K 腿击，L 虚化，U / H 技能，O 变身，I 必杀。',
+ '<strong>同屏 2P</strong>　← → 移动，↑ 上跳，↓ 下蹲。1 拳击，2 腿击，3 虚化，4 / 7 技能，6 变身，5 必杀。支持小键盘。',
+ '后退自动防守，下蹲加后退可蹲防。也可用 Ctrl 下蹲，同屏时 1P 用左 Ctrl，2P 用右 Ctrl。',
+ '<strong>方向招式</strong>　配合方向按拳或腿，弓手的拳击键会射箭。<br>'+
+  [['前进','forward'],['后退','back'],['空中','air'],['下蹲','low']].map(([label,key])=>label+'　'+commandNames[key].join(' / ')).join('<br>'),
+ '双击左或右快速冲刺。在地面按 L 虚化，配合左右键短距离移动，可穿过对手。换边后防守方向随之改变。',
+ `命中、受击和格挡积攒怒气。满怒后在地面按 O 变身 ${formTicks/60} 秒，期间按 I 可释放一次必杀。变身结束，未用的必杀失效。变身时 U / H 冷却速度翻倍，不再积攒怒气。`,
  '冰人技能命中后短暂冻结对手。火人技能点燃对手，持续 2 秒，每半秒扣 1 点体力。再次点燃会刷新时间。',
- `命中、受击和格挡都会积攒怒气。满怒后在地面按必杀，同时出招并变身 ${formTicks/60} 秒。变身时两招技能的冷却速度翻倍，期间不再积攒怒气。`,
  '手机可同时按方向和招式。联机按 Enter 聊天，对战继续。娱乐对局不计入赛事积分。'
 ];
 export function guide(g){
@@ -24,19 +26,25 @@ export function guide(g){
  return [...info,...rules];
 }
 
-const labels=['左移','右移','跳跃','防守','普攻','踢击','必杀','技能一','技能二'];
-const keys=['A','D','W','S','J','K','L','U','I'],digits=['←','→','↑','↓','1','2','3','4','5'];
-const codes=['KeyA','KeyD','KeyW','KeyS','KeyJ','KeyK','KeyL','KeyU','KeyI'];
-const second=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Digit1','Digit2','Digit3','Digit4','Digit5'];
+// Bit 8 remains reserved for older clients. Walking back now guards.
+const labels=['左移','右移','上跳',null,'拳击','腿击','必杀','技能一','技能二','下蹲','虚化','变身'];
+const keys=['A','D','W',null,'J','K','I','U','H','S','L','O'],digits=['←','→','↑',null,'1','2','5','4','7','↓','3','6'];
+const codes=keys.map(key=>key&&'Key'+key);
+const second=['ArrowLeft','ArrowRight','ArrowUp',null,...digits.slice(4).map(key=>key==='↓'?'ArrowDown':'Digit'+key)];
 const fps=1000/60;
-function deck(side,secondSeat,id){
+function deck(side,local,id){
+ const secondSeat=local&&side===1;
  const style=styles[id];
  const command=i=>{
-  const skill=i===4?style.basic:style.moves[[7,8,6].indexOf(i)],name=skill?.name||labels[i];
-  return `<button data-bit="${1<<i}" data-side="${side}" title="${skill?.hint||name}" aria-label="${side+1}P ${labels[i]}${skill?' · '+name:''}"><kbd>${(secondSeat?digits:keys)[i]}</kbd><span>${name}</span>${skill?'<em></em>':''}</button>`;
+  const skill=style.moves[[7,8,6].indexOf(i)],name=skill?.name||labels[i];
+  const key=secondSeat?digits[i]:keys[i];
+  const hint=i<2?'后退自动防守':i===4?style.basic.name+' · 可配合方向出招':i===5?'配合前后、跳跃或下蹲出腿':
+   i===6?'变身后可用一次 · '+skill.hint:i===9?'配合后退蹲防':i===10?'配合左右键虚化穿过对手':
+   i===11?'满怒变身 '+formTicks/60+' 秒，解锁一次必杀':skill?.hint||name;
+  return `<button data-bit="${1<<i}" data-side="${side}" title="${key} · ${hint}" aria-label="${side+1}P ${labels[i]}${skill?' · '+name:''}"><kbd>${key}</kbd><span>${name}</span>${i===7||i===8||i===10?'<em></em>':''}</button>`;
  };
  return `<div class="ft-pad ft-p${side}" style="--tech:${palette[id]}"><b>${side+1}P</b>
- <div>${[0,1,2,3].map(command).join('')}</div><div>${[4,5,7,8,6].map(command).join('')}</div></div>`;
+ <div>${[0,1,2,9].map(command).join('')}</div><div>${[4,5,10,7,8,11,6].map(command).join('')}</div></div>`;
 }
 function gauges(i){
  return `<div class="ft-person ft-p${i}">
@@ -46,7 +54,7 @@ function gauges(i){
    <div class="ft-life" role="meter" aria-label="${i+1}P 体力" aria-valuemin="0">
     ${'<div class="ft-bar"><span></span><i></i></div>'.repeat(barCount)}<b></b>
    </div>
-   <div class="ft-status"><span class="ft-freeze" hidden></span><span class="ft-burn" hidden></span></div>
+   <div class="ft-status"><span class="ft-stance" hidden></span><span class="ft-freeze" hidden></span><span class="ft-burn" hidden></span></div>
   </div>
   <div class="ft-combo"></div>
   <div class="ft-power" role="meter" aria-label="${i+1}P 怒气" aria-valuemin="0" aria-valuemax="100"><b>怒气</b><i></i></div>
@@ -83,17 +91,20 @@ function gauge(parent,side,g,faces){
   available().then(players=>{if(root.isConnected)portrait(players.find(p=>p.id===g.playerIds[side]))});
  }
  const pad=parent.querySelector('.ft-pad.ft-p'+side);
- const skills=[128,256].map(bit=>pad?.querySelector('[data-bit="'+bit+'"]'));
- const formKey=g.mode==='local'&&side?'3':'L';
- const readyLabel=pad?'满怒 · '+(matchMedia('(pointer:coarse)').matches?styles[g.styles[side]].moves[2].name:formKey+' 变身'):'满怒';
- let life,capacity,energy,form,wins,hits;
+ const stance=root.querySelector('.ft-stance');
+ const skills=[128,256,1024].map(bit=>pad?.querySelector('[data-bit="'+bit+'"]'));
+ const keySet=g.mode==='local'&&side?digits:keys;
+ const touch=matchMedia('(pointer:coarse)').matches;
+ const readyLabel=pad?'满怒 · '+(touch?'变身':keySet[11]+' 变身'):'满怒';
+ const finisher=pad&&!touch?keySet[6]+' 必杀':'必杀';
+ let life,capacity,energy,form,ultimate,wins,hits,pose='';
  return s=>{
   const p=s.players[side];
   const remaining=s.phase==='fight'?(p.form||0):0;
   skills.forEach((button,j)=>{
    if(!button)return;
    // Only the part of a cooldown covered by the transformation is accelerated.
-   const frames=p.cool[j]-Math.min(remaining,Math.floor(p.cool[j]/2));
+   const frames=j===2?(p.phaseCd||0):p.cool[j]-Math.min(remaining,Math.floor(p.cool[j]/2));
    const text=frames?(Math.ceil(frames/6)/10).toFixed(1)+'s':'';
    say(button.lastElementChild,text);
    button.classList.toggle('cooling',frames>0);
@@ -113,13 +124,23 @@ function gauge(parent,side,g,faces){
    hp.classList.toggle('low',life<=capacity*.2);
   }
   for(const update of status)update(p);
+  const attack=commandNames[p.variant]?.[p.action==='punch'?0:p.action==='kick'?1:-1];
+  const nextPose=s.phase!=='fight'||p.freeze?'':p.action==='phase'?'虚化':attack||
+   (p.crouch?(p.guard?'蹲防':'下蹲'):p.guard?(p.action==='walk'?'后撤防守':'防守'):'');
+  if(pose!==nextPose){
+   pose=nextPose;
+   stance.hidden=!pose;say(stance,pose);
+   stance.classList.toggle('attack',!!(pose&&attack));
+   stance.classList.toggle('shift',pose==='虚化');
+  }
   const charge=s.phase==='fight'?p.energy:0;
   const tenths=Math.ceil(remaining/6);
-  if(energy!==charge||form!==tenths){
+  const availableUltimate=!!(remaining&&p.ultimateReady);
+  if(energy!==charge||form!==tenths||ultimate!==availableUltimate){
    const active=tenths>0,ready=!active&&charge===100;
-   energy=charge;form=tenths;
+   energy=charge;form=tenths;ultimate=availableUltimate;
    const seconds=(tenths/10).toFixed(1);
-   const title=active?formNames[p.style]+' '+seconds+'s':ready?readyLabel:'怒气';
+   const title=active?formNames[p.style]+' '+seconds+'s'+(ultimate?' · '+finisher:''):ready?readyLabel:'怒气';
    say(power.firstElementChild,title);
    power.style.setProperty('--value',(active?remaining/formTicks*100:energy)+'%');
    power.setAttribute('aria-label',(side+1)+'P '+(active?formNames[p.style]+' 剩余秒数':'怒气'));
@@ -129,6 +150,7 @@ function gauge(parent,side,g,faces){
    power.classList.toggle('transformed',active);
    pad?.classList.toggle('ready',ready);
    pad?.classList.toggle('transformed',active);
+   pad?.classList.toggle('ultimate',ultimate);
   }
   if(wins!==s.wins[side]){
    wins=s.wins[side];
@@ -173,18 +195,26 @@ function controls(parent,g,blocked,poke){
    set(b,Number(b.dataset.side),Number(b.dataset.bit));set(b);
   });
  }
+ const editing=target=>target?.isContentEditable||target?.closest?.('input,textarea,select,dialog,[role=textbox]');
+ const controlKey=e=>e.key==='Control'&&!e.code?(e.location===2?'ControlRight':'ControlLeft'):e.code;
  listen(window,'keydown',e=>{
-  if(g.phase==='over'||e.ctrlKey||e.metaKey||e.altKey||blocked()||e.target.closest?.('input,textarea,[contenteditable=true]'))return;
-  let index=codes.indexOf(e.code),side=g.side;
+  if(g.phase==='over'||e.defaultPrevented||e.isComposing||e.metaKey||e.altKey||blocked()||editing(e.target))return;
+  const code=controlKey(e);
+  const ctrl=code==='ControlLeft'||code==='ControlRight';
+  // Only accept a chord if Control began as crouch in this game. Never
+  // capture arbitrary modifier shortcuts carried over from a menu or chat.
+  if(e.ctrlKey&&!ctrl&&(e.shiftKey||!sources.has('ControlLeft')&&!sources.has('ControlRight')))return;
+  let index=code==='ControlLeft'?9:codes.indexOf(code),side=g.side;
   if(index<0){
-   index=second.indexOf(e.code.replace('Numpad','Digit'));
+   index=code==='ControlRight'?9:second.indexOf(code.replace('Numpad','Digit'));
    if(g.mode==='local')side=1;
   }
   if(index<0)return;
-  e.preventDefault();
-  if(!e.repeat)set(e.code,side,1<<index);
+  if(!ctrl)e.preventDefault();
+  if(!e.repeat)set(code,side,1<<index);
  });
- listen(window,'keyup',e=>set(e.code));
+ listen(window,'keyup',e=>set(controlKey(e)));
+ listen(document,'focusin',e=>{if(editing(e.target))release()});
  listen(window,'blur',release);
  listen(document,'visibilitychange',release);
  return {release,held,edge,destroy:()=>abort.abort(),
@@ -198,7 +228,27 @@ function controls(parent,g,blocked,poke){
  };
 }
 
-export function mount(parent,g,{tone,finish,blocked,poke}){
+// A dry contact transient over a falling drum tone. The quick high end
+// distinguishes a guard from the deeper decay of a kick or a finisher.
+function makeImpact(audio,weight){
+ const guard=weight===2,rate=audio.sampleRate;
+ const duration=guard?.11:.08+.035*weight;
+ const sound=audio.createBuffer(1,Math.ceil(duration*rate),rate);
+ const out=sound.getChannelData(0),rad=2*Math.PI/rate;
+ let phase=0,soft=0;
+ for(let i=0;i<out.length;i++){
+  const t=i/rate,noise=Math.random()*2-1;
+  soft+=(noise-soft)*.28;
+  phase+=rad*((guard?225:82-5*weight)+235*Math.exp(-t*95));
+  const snap=(noise-soft)*.26*Math.exp(-125*t);
+  const body=(.36*Math.sin(phase)+.28*soft)*Math.exp(-t*6/duration);
+  const ring=guard?.11*Math.sin(1850*rad*i)*Math.exp(-68*t):0;
+  out[i]=(body+snap+ring)*Math.min(1,t*2800)*(.38+.087*weight);
+ }
+ return sound;
+}
+
+export function mount(parent,g,{tone,getAudio,finish,blocked,poke}){
  prepare3D();
  const local=g.mode==='local';
  parent.innerHTML=`<div class="ft-stage">
@@ -207,15 +257,15 @@ export function mount(parent,g,{tone,finish,blocked,poke}){
   <div class="ft-time"><b>${roundSeconds}</b><span>ROUND 1</span></div>
   <div class="ft-banner" role="status" hidden></div>
  </div>
- <div class="ft-keys${local?' duo':''}">${local?deck(0,false,g.styles[0])+deck(1,true,g.styles[1]):deck(g.side,false,g.styles[g.side])}</div>`;
+ <div class="ft-keys${local?' duo':''}">${local?deck(0,true,g.styles[0])+deck(1,true,g.styles[1]):deck(g.side,false,g.styles[g.side])}</div>`;
  const faces=[null,null],gaugesUI=[0,1].map(i=>gauge(parent,i,g,faces));
  const canvas=parent.querySelector('.ft-stage>canvas'),c=canvas.getContext('2d');
  c.scale(2,2);
  const time=parent.querySelector('.ft-time'),banner=parent.querySelector('.ft-banner');
- const pad=controls(parent,g,blocked,poke);
  const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
  let frame,prev=performance.now(),carry=0,state,remote=[0,0],remoteEdges=[0,0],serverTick=0;
- let announced='',lastPhase='',soundTick=-1,paused=false,finished=false;
+ let announced='',paused=false,finished=false;
+ const pad=controls(parent,g,()=>paused||blocked(),poke);
  const pause=document.querySelector('#fight-pause');
  pause.hidden=g.online;
  function setPause(value){
@@ -238,22 +288,53 @@ export function mount(parent,g,{tone,finish,blocked,poke}){
   if(g.mode==='solo')masks[1]=bot(state,1);
   step(state,masks);
  }
- function sound(s){
-  if(lastPhase!==s.phase){
+ const played=new Map(),impacts=new Map();
+ let pulse;
+ function feedback(s,t){
+  if(played.get(s.phase)!==s.round){
    if(s.phase==='break'){tone(170,38,.44,.28);tone(90,40,.35,.13,.1)}
    if(s.phase==='fight'){tone(920,920,.22,.11);tone(1270,1270,.24,.08,.08)}
-   lastPhase=s.phase;
+   played.set(s.phase,s.round);
   }
+  // Effect age keeps advancing during hit stop. Use the original contact
+  // tick so neither frozen poses nor corrected network frames replay sound.
+  let weight=0,dir=1;
   for(const e of s.effects){
-   if(s.tick-e.age<=soundTick)continue;
-   if(e.kind==='hit'){tone(160,36,.19,.28);tone(790,115,.052,.13)}
-   if(e.kind==='guard'){tone(1440,550,.12,.085);tone(460,360,.075,.09)}
-   if(e.kind==='jump')tone(165,380,.1,.036);
-   if(e.kind==='burst'){tone(66,560,.18,.19);tone(680,44,.4,.19,.09)}
+   const contact=e.kind==='hit'||e.kind==='guard';
+   const id=e.side+'-'+(contact?'contact':e.kind),stamp=s.tick-e.age;
+   if(e.age>11||stamp<=(played.get(id)??-100)+2)continue;
+   played.set(id,stamp);
+   if(contact){
+    const level=e.stop||(e.kind==='guard'?2:e.skill===2?7:e.skill>=0?5:3);
+    if(level>weight){weight=level;dir=e.dir||s.players[e.side].dir}
+   }else if(e.kind==='jump')tone(165,380,.1,.036);
+   else if(e.kind==='dash')tone(190,71,.1,.05);
+   else if(e.kind==='phase'){
+    tone(580,87,.13,.06);
+    tone(154,760,.11,.04,.055);
+   }else if(e.kind==='form'){
+    tone(90,348,.23,.1);
+    tone(350,698,.2,.06,.085);
+   }
+   else if(e.kind==='burst'){
+    tone(86,390,.15,.075);
+    if(e.skill===2)tone(565,51,.34,.15,.045);
+   }
   }
-  soundTick=Math.max(soundTick,s.tick);
+  if(!weight)return;
+  if(!still)pulse={at:t,dir,strength:weight===2?.75:weight*.68,duration:32+weight*12};
+  const audio=getAudio?.();
+  if(audio){
+   if(!impacts.has(weight))impacts.set(weight,makeImpact(audio,weight));
+   const source=audio.createBufferSource();
+   source.buffer=impacts.get(weight);
+   source.playbackRate.value=.965+(s.tick%8)*.01;
+   source.connect(audio.destination);source.start();
+  }else if(!getAudio){
+   tone(weight===2?790:190,56,.04+.025*weight,.045*weight);
+  }
  }
- function render(s){
+ function render(s,t){
   const secs=Math.max(0,Math.ceil(s.clock/60));
   say(time.firstElementChild,String(secs).padStart(2,'0'));
   say(time.lastElementChild,'ROUND '+s.round);
@@ -267,13 +348,17 @@ export function mount(parent,g,{tone,finish,blocked,poke}){
   }
   c.clearRect(0,0,960,432);
   c.save();
-  if(!still){
-   const hit=s.effects.find(e=>e.kind==='hit'&&e.age<5);
-   if(hit)c.translate((5-hit.age)*Math.cos(s.tick*3),1.6*Math.sin(s.tick*2));
+  feedback(s,t);
+  if(pulse){
+   const progress=(t-pulse.at)/pulse.duration;
+   if(progress>=1)pulse=null;
+   else{
+    const amplitude=pulse.strength*(1-progress)**2;
+    c.translate(pulse.dir*amplitude*Math.cos(13*progress),-amplitude*.46*Math.cos(16*progress));
+   }
   }
-  drawFighters(c,s,faces,g.names,Math.min(1,carry/fps));
+  drawFighters(c,s,faces,g.names,s.hitstop?0:Math.min(1,carry/fps));
   c.restore();
-  sound(s);
  }
  function loop(t){
   const elapsed=Math.max(0,Math.min(t-prev,100));prev=t;
@@ -284,7 +369,7 @@ export function mount(parent,g,{tone,finish,blocked,poke}){
     carry-=fps;
     if(state.phase!=='over'&&(!g.online||state.tick<serverTick+24))advance();
    }
-   render(state);
+   render(state,t);
    if(!g.online&&!finished&&state.phase==='over'){finished=true;finish(state)}
   }
   if(!finished&&!g.gone)frame=requestAnimationFrame(loop);

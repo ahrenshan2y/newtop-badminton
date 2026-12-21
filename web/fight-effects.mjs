@@ -1,4 +1,4 @@
-import {styles,formTicks} from './fight-engine.mjs';
+import {formTicks,moveFor,phaseTicks} from './fight-engine.mjs';
 
 // Match coordinates, fixed 60 Hz. Particles are reconstructed from the event's
 // age, so skipped frames and network snapshots need no separate emitter state.
@@ -218,6 +218,63 @@ export function energy(c,shot){
  c.restore();
 }
 
+// Compact contact flashes linger for precisely the short stop of the
+// blow. A parry shows a thin arc instead of the solid direct-hit flare.
+function contactFlash(c,t,e,seed,guard,color){
+ const stop=e.stop||3;
+ if(t>stop+2)return;
+ const f=t/(stop+2),base=guard?16:stop*3.1+11;
+ c.save();
+ c.scale(e.side===1?-1:1,1);
+ c.globalAlpha*=(1-f)**1.25;
+ c.globalCompositeOperation='lighter';
+ if(guard){
+  for(let j=0;j<2;j++){
+   c.strokeStyle=j?'#97cde3':'#fffbea';
+   c.lineWidth=j?1.1:2.6;
+   c.beginPath();c.arc(10,0,base+2*t+j*5,Math.PI*.6,Math.PI*1.41);c.stroke();
+  }
+ }else{
+  c.rotate((rand(seed)-.5)*.49);
+  for(let i=0;i<8;i++){
+   const a=i*tau/8+(rand(i+seed)-.5)*.38;
+   const length=base*(.55+rand(i+2*seed))*(1+.45*f)*(i===0?1.56:1);
+   c.save();c.rotate(a);
+   polygon(c,[3,0,7,-1.62,length,0,8,1.27],i%2?color:'#fff5da');
+   c.restore();
+  }
+  haze(c,0,0,base*.67,base*.49,color,.66);
+ }
+ c.restore();
+}
+// During a phase step the full silhouette dissolves. Draw the same real
+// pose at earlier positions, with a bright edge at the moving front.
+export function phasePass(c,p,paint){
+ const n=unit((p.age+.6)/phaseTicks),strength=Math.sin(n*Math.PI);
+ const d=p.dash||p.dir;
+ for(const [offset,opacity] of [[4,.13],[2,.26],[1,.34],[0,1]]){
+  if(offset>p.age+1)continue;
+  c.save();
+  c.translate(-d*offset*17,0);
+  c.globalAlpha*=offset?opacity*strength:1-.63*strength;
+  if(offset)c.globalCompositeOperation='lighter';
+  paint();
+  c.restore();
+ }
+ c.save();c.translate(p.x,floor-p.y);c.scale(d,1);
+ c.globalCompositeOperation='lighter';c.globalAlpha*=strength;
+ const color=forms[p.style][0];
+ for(let i=0;i<22;i++){
+  const y=-13-rand(i)*136;
+  const x=rand(i+11)*63-12-47*frac(n*1.6+i*.083);
+  const w=(.45+rand(i+9))*Math.min(89,p.age*17+10);
+  const fade=c.createLinearGradient(x-w,0,x,0);
+  fade.addColorStop(0,color+'00');fade.addColorStop(.85,color+'79');fade.addColorStop(1,silver+'ce');
+  line(c,x-w,y,x,y-1,.55+rand(i+20),fade);
+ }
+ haze(c,0,-76,47,105,color,.28);
+ c.restore();
+}
 export function impact(c,e){
  const t=e.age||0;
  if(t>=18)return;
@@ -226,7 +283,15 @@ export function impact(c,e){
  const block=e.kind==='guard',fire=e.style===4,ice=e.style===5;
  c.save();c.translate(e.x,floor-e.y);c.lineCap='round';
  c.globalAlpha*=1-age*age;
- if(ground){
+ if(e.kind==='phase'){
+  const color=forms[e.style][0];
+  haze(c,0,0,30+t,94-t*2,color,.36*(1-age));
+  scatter(c,t,17,seed,color,.7,1);
+ }else if(e.kind==='form'){
+  const color=forms[e.style][0];
+  haze(c,0,0,45+4*t,125,color,.44*(1-age));
+  scatter(c,t+1,19,seed,color,1.3,1.2);
+ }else if(ground){
   const dash=e.kind==='dash';
   for(let i=0;i<6;i++){
    const d=(i%2?1:-1)*(.5+rand(seed+i)*2);
@@ -242,6 +307,7 @@ export function impact(c,e){
  }else{
   const metal=block||[0,6,7,8].includes(e.style);
   const color=ice?frost:fire||metal?amber:silver;
+  contactFlash(c,t,e,seed,block,color);
   haze(c,0,0,24,17,ice?silver:'#fff1d4',unit(1-t*.23)*.86);
   mist(c,0,0,10+t*1.1,t,ice?frost:dust,.37);
   scatter(c,t+1,block?10:17,seed,color,block?.68:1.04,.93);
@@ -356,8 +422,7 @@ function burning(c,t,remaining){
 }
 export function accent(c,p,t,side){
  const {style,action}=p,f=p.age||0;
- const model=styles[style];
- const move=model?.moves?.[p.skill]||(action==='punch'?model?.basic:null);
+ const move=moveFor(p);
  const contact=move?.start??(action==='kick'?9:5);
  const dt=f-contact,hit=unit((dt+4)/4)*unit((7-dt)/6);
  const alive=action!=='ko',active=action==='punch'||action==='kick';
@@ -370,7 +435,7 @@ export function accent(c,p,t,side){
    const level=casting?unit(f/11)*unit((19-f)/5):hit;
    if(level>0){
     const x=39+(casting?25:foot?64:55)*level;
-    const y=foot?(move?.type==='sweep'?-36:p.y?-41:-93):-(move?.height??108);
+    const y=foot?(p.variant?-(move?.height??92):move?.type==='sweep'?-36:p.y?-41:-93):-(move?.height??108);
     c.save();c.globalAlpha*=level;
     if(fire){
      flame(c,x,y,casting?1.06:.84,t);
@@ -387,18 +452,42 @@ export function accent(c,p,t,side){
   }
  }
  if(alive&&p.burn>0)burning(c,t,p.burn);
- if(alive&&p.freeze>0)frozen(c,t,p.freeze);
+ if(alive&&p.freeze>0){
+  c.save();
+  c.scale(1.13,1.1);
+  frozen(c,t,p.freeze);
+  c.restore();
+ }
  if(move?.type==='slam')quake(c,dt,move.reach);
  if(active&&action==='punch'&&[0,6,7,8].includes(style)){
   const pulse=move?.hits>1&&dt>=0?dt%7:dt;
   const on=unit((pulse+3)/3)*unit((5-pulse)/4);
   if(on>0&&dt<=(move?.end??contact)-contact+4){
-   const rise=move?.type==='rise'||p.chain===2;
+   const rise=move?.type==='rise'||p.chain===2||p.variant==='back';
    const center=style===7?68:style===6?54:62;
    c.save();c.globalAlpha*=on;
    sweep(c,center,-(move?.height??108),move.reach-center,pulse,rise,style===7||style===8?'#ffdda1':silver);
    c.restore();
   }
+ }
+ if(p.variant&&move&&hit>0){
+  const h=move.height??91;
+  c.save();c.globalAlpha*=hit;
+  const foot=action==='kick',low=p.variant==='low',up=p.variant==='back';
+  if(low&&foot)mist(c,97,-9,24,dt,dust,.4);
+  if(![0,6,7,8].includes(style)||foot){
+   const start=low?51:29;
+   const dest=(move.reach||124)-15;
+   for(let i=0;i<3;i++){
+    const a=unit((dt+2+i*.55)/6),x=start+(dest-start)*a;
+    const y=-h+(up?32:low?-12:0)*(1-a);
+    const g=c.createLinearGradient(x-20,0,dest+7,0);
+    g.addColorStop(0,'#fff7e200');g.addColorStop(1,'#fff7e295');
+    c.strokeStyle=g;c.lineWidth=1.5-i*.43;c.beginPath();c.moveTo(x-20,y+i*4);
+    c.quadraticCurveTo(x,y+(foot?9:-9),dest,-h+i*3);c.stroke();
+   }
+  }
+  c.restore();
  }
  if(action==='dash'||(move?.speed&&active&&Math.abs(p.vx)>6)){
   mist(c,-37,-9,16,t,dust,.25);

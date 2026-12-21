@@ -1,5 +1,6 @@
 import * as T from './three.mjs';
 import {createProps} from './fight-props.mjs';
+import {sidePortrait} from './fight-profile.mjs';
 import {focus} from './fight-focus.mjs';
 import {transformation} from './fight-forms.mjs';
 import {skeleton} from './fight-motion.mjs';
@@ -430,9 +431,9 @@ export function person(id){
   return parts;
  });
  const changeForm=transformation(id,root,torso,head,halves);
- const displayFocus=focus(id,root),memory={};
+ const displayFocus=focus(id,root),profile=sidePortrait(id,root),memory={};
  const status=new T.PointLight(0xff8234,0,175,2);root.add(status);
- function update(p,t,photo,preview){
+ function update(p,t,photo,preview,sheet){
   const pose=skeleton(p,t,preview,memory);
   const {hip,neck:n,head:h,shoulders,elbows,hands,hips,knees,ankles,toes}=pose;
   const scale=sizes[id];
@@ -456,7 +457,7 @@ export function person(id){
     hand.rotation.set(gesture*(i?-.24:.15),flat?.06:.85,flat?-1.35*gesture:(i?.14:-.1)*gesture,'ZXY');
    }
   }
-  props.update(p,pose,t);ribbons(pose,p,t);changeForm(p,t);displayFocus(p,pose,t);
+  props.update(p,pose,t);ribbons(pose,p,t);changeForm(p,t);displayFocus(p,pose,t);profile(head.skull,p,sheet,preview);
   const icy=p.freeze>0,flame=p.burn>0;
   mat.emissive.setHex(icy?0x28699a:flame?0x651903:0);
   status.color.setHex(icy?0x78d5ff:0xff6224);

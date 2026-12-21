@@ -90,6 +90,10 @@ body[data-game=fight]{
 }
 .ft-freeze{color:#d8f6ff;background:#133e56f5}
 .ft-burn{color:#ffdebc;background:#672911f5}
+.ft-stance{color:#fff3dc;background:#202529ed;border-inline-start:2px solid var(--team)}
+.ft-p1 .ft-stance{border-left:0;border-right:2px solid var(--team)}
+.ft-stance.attack{background:#332111ed;color:#ffdca5}
+.ft-stance.shift{background:#1b3242eb;color:#c1efff}
 .ft-power{display:flex;align-items:center;gap:1cqw;position:absolute;bottom:1.24cqw;left:2.6cqw}
 .ft-p1 .ft-power{left:auto;right:2.6cqw;flex-direction:row-reverse}
 .ft-power b{font:700 max(10px,1.52cqw)/1.12 Barlow,SC,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.03em;white-space:nowrap;text-shadow:0 .1cqw .5cqw #0d0e0fc9}
@@ -129,8 +133,8 @@ body[data-game=fight]{
  background:#ede9e10b;border:1px solid #efebe238;box-shadow:0 2px #dedacf22;border-radius:5px;pointer-events:none
 }
 .ft-pad button:hover kbd,.ft-pad button.down kbd{background:var(--team);border-color:transparent;color:#191815}
-.ft-pad.ready [data-bit="64"]{color:#f0d49c}
-.ft-pad.ready [data-bit="64"] kbd{background:#ffd891;color:#261c0b;border-color:#ffe0a2;box-shadow:0 0 13px #ffc16f4a}
+.ft-pad.ready [data-bit="2048"],.ft-pad.ultimate [data-bit="64"]{color:#f0d49c}
+.ft-pad.ready [data-bit="2048"] kbd,.ft-pad.ultimate [data-bit="64"] kbd{background:#ffd891;color:#261c0b;border-color:#ffe0a2;box-shadow:0 0 13px #ffc16f4a}
 .ft-pad.transformed [data-bit="128"] kbd,.ft-pad.transformed [data-bit="256"] kbd{border-color:#f9ce82;color:#ffe1a0}
 .ft-keys.duo{justify-content:space-between}
 .ft-keys.duo :is(.ft-pad,.ft-pad>div){gap:clamp(4px,.65vw,11px)}
@@ -146,8 +150,8 @@ body[data-game=fight]{
  .ft-keys .ft-pad button{background:#f2e9da0c;border:1px solid #ede7dc30;border-radius:7px;min-width:0;width:clamp(37px,11vw,74px);min-height:53px;gap:5px;flex-direction:column;font-size:14px;color:#e8e4da}
  .ft-keys .ft-pad>div:last-child button{background:color-mix(in srgb,var(--team) 14%,transparent);border-color:color-mix(in srgb,var(--team) 40%,transparent);color:var(--team)}
  .ft-keys .ft-pad button.down,.ft-keys .ft-pad .down kbd{background:var(--team)!important;color:#171a1c!important}
- .ft-keys .ft-pad.ready button[data-bit="64"]{border-color:#ffdc95;color:#ffebc1;background:#745122;box-shadow:0 0 10px #ffc16f38}
- .ft-keys .ft-pad.ready button[data-bit="64"] span{color:#ffebc1}
+ .ft-keys .ft-pad.ready button[data-bit="2048"],.ft-keys .ft-pad.ultimate button[data-bit="64"]{border-color:#ffdc95;color:#ffebc1;background:#745122;box-shadow:0 0 10px #ffc16f38}
+ .ft-keys .ft-pad.ready button[data-bit="2048"] span,.ft-keys .ft-pad.ultimate button[data-bit="64"] span{color:#ffebc1}
  .ft-keys .ft-pad.transformed button:is([data-bit="128"],[data-bit="256"]){border-color:#d6b17d}
  .ft-keys .ft-pad kbd{box-shadow:none;background:none;border:none;min-width:0;padding:0;font-size:15px}
  .ft-pad>b{font-size:16px}
@@ -158,7 +162,9 @@ body[data-game=fight]{
  .ft-pad{display:grid;grid-template-columns:1fr 1fr;gap:6vw!important;position:relative}
  .ft-pad>b{position:absolute;top:-18px;left:3px;font-size:13px}
  .ft-pad>div{display:grid;grid-template-columns:1fr 1fr;gap:7px!important}
- .ft-pad>div:last-child button:last-child{grid-column:span 2}
+ .ft-pad>div:last-child{grid-template-columns:repeat(6,minmax(0,1fr))}
+ .ft-pad>div:last-child button{grid-column:span 3}
+ .ft-pad>div:last-child button:nth-child(-n+3){grid-column:span 2}
  .ft-keys .ft-pad button,.ft-keys.duo .ft-pad button{min-height:38px}
  .ft-keys.duo{gap:28px}
  .ft-pad button kbd{display:none}
@@ -172,6 +178,9 @@ body[data-game=fight]{
 @container (max-width:600px){
  .ft-power b{font-size:max(9px,2.45cqw)}
  .ft-power i{height:1.4cqw;width:16cqw}
+ .ft-power.transformed{flex-direction:column;align-items:flex-start;gap:.45cqw}
+ .ft-p1 .ft-power.transformed{align-items:flex-end}
+ .ft-power.transformed i{width:100%}
  .ft-life{height:max(12px,3.3cqw)}
  .ft-life b{font-size:max(10px,2.6cqw);letter-spacing:0}
  .ft-status span{font-size:max(9px,2.35cqw)}
@@ -191,10 +200,10 @@ body[data-game=fight]{
 .ft-keys .ft-pad button{position:relative}
 .ft-pad button em{position:absolute;inset:auto 0 0;text-align:center;color:#fff;font:700 16px/1.1 Barlow,sans-serif}
 .ft-pad .cooling span{opacity:0}
-.ft-pad [data-bit="64"] span{color:#f0cd91}
+.ft-pad :is([data-bit="2048"],[data-bit="64"]) span{color:#f0cd91}
 .ft-pad [data-bit="128"] span,.ft-pad [data-bit="256"] span{color:var(--tech)}
 .ft-pad button.down span{color:inherit}
-.ft-pad:not(.ready) [data-bit="64"]{opacity:.68}
+.ft-pad:not(.ready) [data-bit="2048"],.ft-pad:not(.ultimate) [data-bit="64"]{opacity:.68}
 .ft-keys.duo .ft-pad{gap:10px}
 .ft-keys.duo .ft-pad>div{gap:5px}
 .ft-keys.duo .ft-pad button{flex-direction:column;min-width:41px;font-size:12px}
@@ -203,24 +212,36 @@ body[data-game=fight]{
 .ft-keys.duo .ft-pad>div:last-child button{min-width:48px}
 .ft-keys.duo .ft-pad>b{font-size:17px}
 @media(min-width:901px) and (pointer:fine) and (min-height:591px){
+ .ft-keys:not(.duo){container-type:inline-size}
+ @container (max-width:1050px){
+  .ft-keys:not(.duo) .ft-pad,.ft-keys:not(.duo) .ft-pad>div{gap:clamp(4px,1cqw,10px)}
+  .ft-keys:not(.duo) .ft-pad button{flex-direction:column;min-width:42px}
+  .ft-keys:not(.duo) .ft-pad div .cooling em{bottom:0;left:0;font-size:15px}
+ }
  [data-game=fight] #table:has(.duo){width:min(1220px,96%,max(870px,calc((100svh - var(--head) - 173px)*2.22)))}
  .ft-keys.duo .ft-pad{width:49%;justify-content:space-around;gap:4px}
  .ft-keys.duo .ft-pad>div,.ft-keys.duo .ft-pad>div:last-child{gap:2px;flex:auto;justify-content:space-evenly}
- .ft-keys.duo .ft-pad>div button{min-width:32px}
- .ft-keys.duo .ft-pad>div:last-child button{min-width:36px}
+ .ft-keys.duo .ft-pad>div button,.ft-keys.duo .ft-pad>div:last-child button{min-width:28px}
+ .ft-keys.duo .ft-pad kbd{min-width:28px}
+ .ft-keys.duo .ft-pad>div:first-of-type{flex-shrink:0}
  .ft-keys:not(.duo) .cooling em{bottom:24%;left:36px}
 }
 @media(max-width:900px),(pointer:coarse),(max-height:590px){
  .ft-keys .ft-pad,.ft-keys.duo .ft-pad{gap:4px}
  .ft-keys .ft-pad>div,.ft-keys.duo .ft-pad>div,.ft-keys.duo .ft-pad>div:last-child{gap:clamp(3px,.64vw,9px)}
- .ft-keys .ft-pad button,.ft-keys.duo .ft-pad button,.ft-keys.duo .ft-pad>div:last-child button{min-width:0;width:clamp(39px,8.7vw,74px);font-size:13px}
+ .ft-keys .ft-pad button,.ft-keys.duo .ft-pad button,.ft-keys.duo .ft-pad>div:last-child button{min-width:0;width:clamp(39px,8vw,74px);font-size:13px}
  .ft-keys .ft-pad button.down span{color:#171a1c}
  .ft-pad .cooling em{bottom:10%}
  .ft-keys.duo .ft-pad kbd{min-width:0}
 }
+@media(min-width:601px) and (max-width:900px),(pointer:coarse) and (min-width:601px),(max-height:590px) and (min-width:601px),(max-width:600px) and (orientation:landscape){
+ .ft-keys .ft-pad>div{min-width:0;flex:1}
+ .ft-keys .ft-pad>div:last-child{flex:1.85}
+ .ft-keys .ft-pad button{flex:1;white-space:normal;text-wrap:balance;line-height:1.14}
+}
 @media(max-width:600px) and (orientation:portrait){
  [data-game=fight] #table{padding-top:clamp(20px,5vh,60px)}
- .ft-keys .ft-pad,.ft-keys.duo .ft-pad{grid-template-columns:.86fr 1.14fr;gap:5vw!important;align-items:stretch}
+ .ft-keys .ft-pad,.ft-keys.duo .ft-pad{grid-template-columns:.78fr 1.22fr;gap:4vw!important;align-items:stretch}
  .ft-keys .ft-pad button,.ft-keys.duo .ft-pad button,.ft-keys.duo .ft-pad>div:last-child button{width:100%;height:100%;font-size:14px}
  .ft-keys .ft-pad>div{grid-auto-rows:1fr}
  .ft-keys .ft-pad>div:last-child{height:clamp(154px,25svh,218px)}
@@ -233,11 +254,12 @@ body[data-game=fight]{
  [data-game=fight] #game-title,[data-game=fight] #feedback{display:none}
  [data-game=fight] .match-bar{position:fixed;left:36%;top:4px;bottom:auto;margin:0}
  [data-game=fight] .table-tools{position:fixed;top:0;left:52%;transform:translateX(-50%);margin:0;padding:0;border:0}
- .ft-keys .ft-pad button,.ft-keys.duo .ft-pad button{flex-direction:column;font-size:12px}
+ .ft-keys .ft-pad{container-type:inline-size}
+ .ft-keys .ft-pad button,.ft-keys.duo .ft-pad button{flex-direction:column;font-size:clamp(10px,2.7cqw,12px);white-space:normal;text-wrap:balance;line-height:1.12}
  .ft-keys .ft-pad kbd,.ft-keys.duo .ft-pad kbd{display:none}
  .ft-keys .ft-pad button,.ft-keys.duo .ft-pad button,.ft-keys.duo .ft-pad>div:last-child button{width:auto;min-width:0;flex:1}
- .ft-keys .ft-pad>div{flex:4}
- .ft-keys .ft-pad>div:last-child{flex:5.8}
+ .ft-keys .ft-pad>div{flex:3.45}
+ .ft-keys .ft-pad>div:last-child{flex:6.55}
  .ft-keys .ft-pad>div+div{margin-left:4px}
  .ft-pad .cooling em{bottom:28%}
 }
@@ -303,6 +325,9 @@ body[data-game=fight]{
 .fp-online .fp-moves{grid-column:auto;grid-template-columns:1fr;border:0;border-left:1px solid var(--line);padding:14px 22px}
 .fp-online .fp-moves>div{grid-template-columns:24px 4.5em 1fr;font-size:14px}
 .fp-online .fp-moves kbd{grid-row:auto}
+.fp-pick .fp-moves>.fp-basics{grid-column:1/-1;display:flex;justify-content:space-between;gap:3px}
+.fp-basics span{display:inline-flex;gap:5px;align-items:center}
+.fp-basics kbd{min-width:24px}
 .fp-team{gap:8px}
 .fp-hint{display:flex;align-items:center;gap:12px;font-size:13px;font-weight:650;color:#ede8df}
 .fp-hint:after{content:'';flex:1;height:1px;background:var(--line)}
@@ -379,6 +404,8 @@ body[data-game=fight]{
  .fp-moves{gap:5px;padding:6px}
  .fp-pick:not(.fp-online) .fp-moves>div{grid-template-columns:15px auto;gap:2px}
  .fp-pick:not(.fp-online) .fp-moves kbd{font-size:11px;line-height:16px}
+ .fp-basics span{gap:2px}
+ .fp-pick:not(.fp-online) .fp-basics kbd{min-width:15px}
  .fp-moves b{font-size:clamp(10px,2.7vw,13px)}
  .fp-stats{grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);gap:4px 6px}
  .fp-stats>div{display:flex;justify-content:space-between;font-size:11px}
@@ -411,7 +438,7 @@ body[data-game=fight]{
  .fp-note small span:last-child{display:none}
  #sheet-body .fp-mode,#sheet-body .fp-transform{font-size:11px;padding:0 7px}
 }
-@media(max-width:375px){
+@media(max-width:410px){
  .fp-note{flex-wrap:wrap}
  .fp-note small{order:1;flex-basis:100%;text-align:center}
  .fp-note small span:last-child{display:inline}

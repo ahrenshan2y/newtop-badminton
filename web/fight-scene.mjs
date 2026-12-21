@@ -1,4 +1,5 @@
 import * as T from './three.mjs';
+import {phasePass} from './fight-effects.mjs';
 import {person} from './fight-model.mjs';
 
 const floor=376;
@@ -26,16 +27,16 @@ export function studio(){
   if(actors.has(id))return actors.get(id);
   const a=person(id);actors.set(id,a);scene.add(a.root);return a;
  }
- function position(actor,p,time,face,preview){
+ function position(actor,p,time,face,preview,sheet){
   actor.root.visible=true;
   actor.root.rotation.y=0;
   actor.root.position.set(p.x,p.y,p.action==='punch'||p.action==='kick'?6:0);
   actor.root.scale.set(p.dir,1,1);
-  actor.update(p,time,face,preview);
+  actor.update(p,time,face,preview,sheet);
  }
  function prepare(c,preview){
   if(context.isContextLost())return false;
-  const w=preview?c.canvas.width:Math.max(960,Math.min(1920,Math.ceil(c.canvas.clientWidth*(globalThis.devicePixelRatio||1)/20)*20));
+  const w=preview?c.canvas.width:Math.max(1080,Math.min(1920,Math.ceil(c.canvas.clientWidth*Math.max(1.55,globalThis.devicePixelRatio||1)/20)*20));
   const h=preview?c.canvas.height:w*9/20;
   if(w!==canvas.width||h!==canvas.height)renderer.setSize(w,h,false);
   const mid=preview?0:480,up=preview?94:floor-216;
@@ -59,13 +60,25 @@ export function studio(){
   draw(c,-125,-220,250,234);
   return true;
  }
- function play(c,s,faces,subtick){
+ function play(c,s,faces,subtick,actors,time){
   if(!prepare(c,false))return false;
   for(const [side,source] of s.players.entries()){
    const p={...source,age:source.age+subtick};
-   position(cast(p.style),p,s.tick+subtick,faces[side],false);
+   position(cast(p.style),p,time,faces[side],false,actors.get(p.style)?.sheet);
   }
-  draw(c,0,0,960,432);
+  const phasing=s.players.filter(p=>p.action==='phase');
+  for(const p of phasing)cast(p.style).root.visible=false;
+  if(phasing.length<2)draw(c,0,0,960,432);
+  if(phasing.length){
+   for(const p of s.players)cast(p.style).root.visible=false;
+   for(const p of phasing){
+    const actor=cast(p.style);
+    actor.root.visible=true;
+    renderer.render(scene,camera);
+    phasePass(c,p,()=>c.drawImage(canvas,0,0,960,432));
+    actor.root.visible=false;
+   }
+  }
   return true;
  }
  return {preview,play};

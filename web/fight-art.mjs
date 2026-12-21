@@ -1,11 +1,12 @@
-import {styles} from './fight-engine.mjs';
+import {styles,moveFor} from './fight-engine.mjs';
 import {frames} from './fight-frames.mjs';
-import {accent,energy,impact,drawAura} from './fight-effects.mjs';
+import {accent,energy,impact,drawAura,phasePass} from './fight-effects.mjs';
 
 const floor=376;
-let stage,loading,classic=false;
-try{classic=localStorage.getItem('fight-view')==='classic'}catch{}
-export function prepare3D(){
+let stage,loading,classic=true;
+try{if(typeof window!=='undefined')classic=window.localStorage.getItem('fight-view-v36')!=='3d'}catch{}
+export function prepare3D(force=false){
+ if(classic&&!force)return Promise.resolve('deferred');
  if(!loading){
   const url=new URL('./fight-scene.mjs',import.meta.url);
   url.search=new URL(import.meta.url).search;
@@ -18,12 +19,33 @@ export function prepare3D(){
 export function in3D(){return !!stage&&!classic}
 export function switchGraphics(){
  classic=!classic;
- try{localStorage.setItem('fight-view',classic?'classic':'3d')}catch{}
+ try{localStorage.setItem('fight-view-v36',classic?'classic':'3d')}catch{}
 }
 const actors=new Map();
+// One row per three fighters, indexed by style. The foot stays planted
+// while we switch from the original crouch to the low strike and back.
+const lowFrames={
+ sweep:[[14,19,527,283,298],[565,18,520,284,298],[1111,21,530,285,302],
+  [9,328,523,286,610],[551,327,536,288,611],[1107,327,557,287,610],
+  [9,635,536,284,915],[561,638,526,281,915],[1102,639,568,280,915]],
+ jab:[[8,22,477,332,350],[511,20,464,335,351],[1008,24,462,333,353],
+  [10,375,453,326,697],[530,368,445,333,697],[981,367,491,335,698],
+  [11,719,474,339,1054],[532,723,443,334,1053],[982,718,494,339,1053]]
+};
+const lowSheets=new Map();
+function prepareLow(){
+ for(const name of Object.keys(lowFrames)){
+  if(lowSheets.has(name))continue;
+  const image=new Image(),url=new URL('./fight-'+name+'.webp',import.meta.url);
+  url.search=new URL(import.meta.url).search;
+  lowSheets.set(name,null);
+  image.onload=()=>lowSheets.set(name,image);
+  image.onerror=()=>lowSheets.delete(name);
+  image.src=url.href;
+ }
+}
 const height=[186,183,191,185,186,189,181,187,190];
-const ready=[0,5,1,0,1,0,1,0,0];
-const guard=[1,6,4,4,4,4,4,4,1];
+const ready=[0,5,1,0,0,0,1,0,0];
 
 // The browser only requests the people in the selected match. A match can
 // begin on a second device whose opponent hasn't visited its picker.
@@ -31,6 +53,7 @@ export function loadActor(id){
  const cached=actors.get(id);
  if(cached)return cached.promise;
  if(typeof Image==='undefined'||!frames[id])return Promise.resolve(null);
+ prepareLow();
  const sheet=new Image();
  const entry={sheet:null,promise:null};
  const url=new URL('./fighter-'+id+'.webp',import.meta.url);
@@ -51,30 +74,64 @@ export function loadActor(id){
  return entry.promise;
 }
 
+// Pose numbers refer to whole, unwarped photos. The player plants a foot
+// to load, snaps to the strike on the collision tick and brings the guard
+// back up. The clock stops at contact, including between hits of a combo.
+const rhythm=[187,212,117,181,219,196,151,248,241];
 const idle=(id,t)=>{
- // Let the player settle, then change guard occasionally without flickering.
- const time=(t+id*13)%244;
- return time>169&&time<206?(id===2||id===4?0:id===1?0:1):ready[id];
+ const beat=(t+id*34)%rhythm[id];
+ if(beat<rhythm[id]*.76)return ready[id];
+ return [1,6,0,1,1,1,0,1,1][id];
 };
+const retract=[1,5,1,0,1,0,1,0,1];
+const guard=[1,5,4,4,1,4,4,4,1];
 
-// One complete sprite pose at a time. Both the local and network paths
-// key off the actual move's start, hit window and recovery in 60Hz ticks.
 export function poseFrame(p,t){
  const {style:id,action,age,skill}=p;
  const rest=ready[id];
  switch(action){
   case 'idle':return idle(id,t);
   case 'win':return age<12?rest:0;
-  case 'walk':return [2,1,3,0][Math.floor(age/6)%4];
+  case 'walk':{
+   if(p.guard)return 4;
+   if(p.vx*p.dir<0)return 1;
+   return [2,0,1,3,1,0][Math.floor(age*(styles[id].stats.speed/100)/5)%6];
+  }
   case 'jump':return p.vy>12?8:p.vy< -11?10:11;
+  case 'phase':return age<1?10:age<8?3:1;
   case 'dash':return age<2?10:3;
   case 'ko':return age<7||p.y>0?14:15;
   case 'block':return 4;
-  case 'hurt':return (age>8&&p.stun<6&&!p.y)?10:14;
+  case 'crouch':return 10;
+  case 'hurt':
+   if(p.freeze)return ready[id];
+   if(p.y)return 14;
+   if(p.hitHeight<54)return age<3?10:14;
+   return age>7&&p.stun<6?1:14;
  }
- const model=styles[id],move=model.moves[skill]||(action==='punch'?model.basic:null);
+ const move=moveFor(p);
  const start=move?.start??9,end=move?.end??13,length=move?.length??29;
  const type=move?.type;
+ if(p.variant&&type!=='arrow'){
+  const high=p.variant==='back',air=p.variant==='air',low=p.variant==='low';
+  const foot=action==='kick';
+  if(age<start){
+   if(low)return 10;
+   if(air)return foot?8:11;
+   if(high)return age<start-4?4:foot?8:5;
+   return age<start-3?3:foot?8:5;
+  }
+  if(age<=end+1){
+   if(low)return foot?12:13;
+   if(foot)return !high&&!air&&age<start+2?8:9;
+   if(high)return 7;
+   if(air)return 6;
+   return id===0||id===7?6:13;
+  }
+  if(air)return age<end+5?11:8;
+  if(age<end+6)return low?10:foot?8:retract[id];
+  return rest;
+ }
  if(action==='special'||type==='arrow'){
   // Twin shots have a second draw/release on tick 27.
   const second=type==='echo'&&age>start+5;
@@ -87,6 +144,7 @@ export function poseFrame(p,t){
   if(age<start-7)return id===4&&type==='meteor'?5:guard[id];
   if(delta<0)return type==='wave'?10:type==='meteor'||id===8?12:5;
   if(delta>12)return rest;
+  if(delta>7)return retract[id];
   if(type==='wave')return id===5?10:12;
   if(type==='meteor')return 12;
   if(id===0)return 6;
@@ -94,31 +152,43 @@ export function poseFrame(p,t){
   return id===5?7:13;
  }
  if(action==='kick'){
-  if(age<start-4)return type==='sweep'||type==='slide'?10:1;
-  if(age<start)return type==='slam'?5:8;
+  const low=type==='sweep'||type==='slide'||type==='slam';
+  if(age<start-4)return low?10:1;
+  if(age<start)return type==='slam'?5:low?10:8;
   if(age<=end+1){
-   if(type==='sweep'||type==='slide'||type==='slam')return 12;
+   if(low)return 12;
    if(type==='leap'&&age-start>=5&&age-start<=7)return 11;
    return 9;
   }
-  if(age<end+6)return type==='sweep'||type==='slide'||type==='slam'?10:8;
+  if(age<end+6)return low?10:8;
+  if(age<length-5)return retract[id];
   return rest;
  }
  if(action==='punch'){
-  if(age<start)return type==='armor'?10:id===0&&type==='rise'?1:5;
-  if(age>end+1)return age<end+6?guard[id]:rest;
+  if(age<start){
+   if(type==='armor')return 10;
+   if(type==='rise')return id===0?1:5;
+   if(id===0)return type==='rush'?1:4;
+   if(id===3)return 1;
+   if(start>=6&&age<start*.36)return 1;
+   return 5;
+  }
+  if(age>end+1){
+   if(age<=end+4&&type==='rise')return id===0?4:5;
+   return age<end+7?retract[id]:rest;
+  }
   const since=age-start;
   if(type==='armor')return 12;
   if(type==='grab')return 13;
-  if(type==='rise')return 7;
-  if(type==='counter')return 7;
+  if(type==='rise'||type==='counter')return 7;
   if(move.hits>1&&since%7>=5)return 5;
-  const high=move.hits>1?Math.floor(since/7)%2:p.chain===2;
-  return high?7:6;
+  const follow=move.hits>1?Math.floor(since/7)%2:p.chain===2;
+  if(type==='rush'&&id===0)return 6;
+  if(follow)return [7,7,13,7,7,13,7,6,7][id];
+  return 6;
  }
  return rest;
 }
-
 function shadow(c,x,y,air,flat){
  const size=(flat?112:81)-Math.min(32,air*.21);
  c.save();c.translate(x,y+1);c.scale(size,flat?10:7);
@@ -145,7 +215,7 @@ let buffer;
 function transformedSprite(c,sheet,id,x,y,w,h,t){
  if(!buffer){
   const temp=document.createElement('canvas');
-  temp.width=temp.height=512;
+  temp.width=576;temp.height=512;
   buffer=temp.getContext('2d');
  }
  const b=buffer;
@@ -156,11 +226,104 @@ function transformedSprite(c,sheet,id,x,y,w,h,t){
  g.addColorStop(0,colors[id]);
  g.addColorStop(.42+.28*Math.sin(t*.12),id===4?'#ffe046':'#f1ffff');
  g.addColorStop(1,colors[id]);
- b.globalAlpha=.5;b.fillStyle=g;b.fillRect(0,0,w,h);
- b.globalAlpha=.42;b.fillStyle=colors[id];b.fillRect(0,0,w,h);b.restore();
+ // Color transfer preserves the photographic luminance of the clothing,
+ // skin and facial features. Reapply the source silhouette before blitting.
+ b.globalCompositeOperation='color';
+ b.globalAlpha=.88;b.fillStyle=colors[id];b.fillRect(0,0,w,h);
+ b.globalCompositeOperation='screen';
+ b.globalAlpha=.22;b.fillStyle=g;b.fillRect(0,0,w,h);
+ b.globalCompositeOperation='destination-in';b.globalAlpha=1;
+ b.drawImage(sheet,x,y,w,h,0,0,w,h);b.restore();
  c.drawImage(b.canvas,0,0,w,h,x,y,w,h);
 }
-function sprite(c,p,t,side,face,label,preview=false){
+const clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v));
+function ramp(a,b,t){
+ const v=clamp((t-a)/(b-a));
+ return v*v*(3-2*v);
+}
+// Animate the root trajectory, keeping every photograph at its native
+// aspect ratio. A held contact uses exactly the same offset on both peers.
+function weight(p,t,side,frame,opponent){
+ const id=p.style,dir=p.dir||1;
+ const beat=(t+side*27+id*11)*[.048,.037,.092,.044,.043,.039,.071,.032,.029][id];
+ const a=p.age;
+ let drive=0,lift=0,lean=0;
+ switch(p.action){
+  case 'idle':
+   lean=Math.sin(beat)*.008;
+   drive=Math.cos(beat*.52)*1.25;
+   break;
+  case 'walk':{
+   const f=a*styles[id].stats.speed/100;
+   const step=Math.sin(f*Math.PI/7.5);
+   lift=step*step*(p.guard?1.5:2.4);
+   lean=p.guard?-.016+.009*step:.017+.01*step;
+   break;
+  }
+  case 'block':case 'crouch':
+   drive=p.guard?-2:0;
+   lean=p.guard?-.015:.007*Math.sin(beat);
+   break;
+  case 'hurt':case 'ko':{
+   if(p.freeze)break;
+   const force=p.hitHeight<54?.6:1;
+   const recoil=p.freeze?.54:1-ramp(1,10,a);
+   if(frame!==15){
+    drive=-6*force*recoil;
+    lean=-.036*force*recoil;
+   }
+   break;
+  }
+  case 'dash':lean=.026;break;
+  case 'jump':lean=clamp(p.vx*dir*.01,-.05,.05);break;
+  case 'kick':case 'punch':case 'special':{
+   const move=moveFor(p);
+   const start=move?.start??9,end=move?.end??13;
+   const count=move?.hits||1;
+   const index=clamp(Math.floor((a-start+2)/7),0,count-1);
+   const impact=move?.type==='echo'&&a>=21?27:start+index*7;
+   const punch=p.action==='punch',kick=p.action==='kick';
+   const pull=ramp(index?impact-3:0,impact-2,a)*(1-ramp(impact-2,impact,a));
+   const last=index===count-1;
+   const release=last?Math.min(end+2,impact+6):impact+2;
+   const extend=ramp(impact-2,impact,a)*(1-ramp(release,last?release+8:impact+5,a));
+   const gap=(opponent?.x-p.x)*dir;
+   // At clinch distance the striker plants the rear leg farther back.
+   const short=opponent&&p.action!=='special'&&gap>0?clamp((105-gap)/46):0;
+   const committing=kick?12:p.skill>=0?9:6;
+   drive=-5*pull+(committing-short*15)*extend;
+   lean=-.026*pull+extend*(punch?.018:.013);
+   if(p.variant==='forward')drive+=5*extend;
+   if(p.variant==='back')lean-=.054*extend;
+   if(p.variant==='air')lean+=.095*extend;
+   if(move?.type==='meteor')lean-=.047*extend;
+   break;
+  }
+ }
+ return [drive,lift,lean];
+}
+
+const cameras=new WeakMap();
+function frameStage(c,s,time){
+ const [a,b]=s.players;
+ const d=Math.abs(a.x-b.x);
+ const jump=clamp((Math.max(a.y,b.y)-25)/121);
+ const scale=1.27-.24*ramp(320,825,d)-.16*jump;
+ const half=480/scale;
+ const x=clamp((a.x+b.x)*.5,Math.min(480,half-44),Math.max(480,1004-half));
+ let camera=cameras.get(c);
+ if(!camera||time<camera.time||camera.round!==s.round){
+  camera={x,scale,round:s.round,time};cameras.set(c,camera);
+ }
+ const w=1-Math.pow(.85,clamp(time-camera.time,0,20));
+ camera.x+=(x-camera.x)*w;
+ camera.scale+=(scale-camera.scale)*w;
+ camera.time=time;
+ c.translate(480,floor);
+ c.scale(camera.scale,camera.scale);
+ c.translate(-camera.x,-floor);
+}
+function sprite(c,p,t,side,face,label,preview=false,opponent){
  const id=p.style,entry=actors.get(id);
  c.save();c.translate(p.x,floor-p.y);
  if(!entry?.sheet){
@@ -168,23 +331,26 @@ function sprite(c,p,t,side,face,label,preview=false){
   fallback(c,face,label,entry?.error);c.restore();return;
  }
  const row=frames[id],frame=preview?ready[id]:poseFrame(p,t);
- const [x,y,w,h,footX,footY]=row[frame];
+ let [x,y,w,h,footX,footY]=row[frame];
+ let sheet=entry.sheet;
  const stature=height[id],standing=row[0][5]-row[0][1];
- const scale=stature/standing;
- const phase=(t+side*27+id*11)*.064;
- const dir=p.dir||1;
- const lean=p.action==='idle'?Math.sin(phase)*.011:p.action==='walk'?p.vx*dir*.012:0;
- const move=styles[id].moves[p.skill]||(p.action==='punch'?styles[id].basic:null);
- const shift=p.age-(move?.start??9);
- // A short weight transfer brings the hand or shoe to its contact point.
- let drive=0;
- if(p.action==='punch'||p.action==='kick'||p.action==='special'){
-  const speed=p.action==='kick'?13:7;
-  drive=shift<0?-3:Math.max(0,1-shift/13)*speed;
+ let scale=stature/standing;
+ if(!preview&&p.variant==='low'){
+  const move=moveFor(p),kick=p.action==='kick';
+  const name=kick?'sweep':'jab',photo=lowSheets.get(name);
+  if(photo&&move&&move.type!=='arrow'&&p.age>=move.start&&p.age<move.end+2){
+   sheet=photo;
+   [x,y,w,h,footY]=lowFrames[name][id];
+   footX=x+w*(kick?.33:.36);
+   scale=Math.min((kick?210:171)/w,stature*(kick?.61:.69)/h);
+  }
  }
+ const dir=p.dir||1;
+ const [drive,lift,lean]=weight(p,t,side,frame,opponent);
+ c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
  c.scale(dir,1);
  if(lean)c.rotate(lean);
- c.translate(drive,0);c.scale(scale,scale);c.translate(-footX,-footY);
+ c.translate(drive,-lift);c.scale(scale,scale);c.translate(-footX,-footY);
  // At full reach the tip of the sword enters the adjoining cell above
  // the other pose's trailing foot. Cut along the clear gap between them.
  if(id===0&&(frame===6||frame===7)){
@@ -194,25 +360,50 @@ function sprite(c,p,t,side,face,label,preview=false){
   for(const [a,b] of edge)c.lineTo(a,b);
   c.closePath();c.clip();
  }
- if(p.form>0)transformedSprite(c,entry.sheet,id,x,y,w,h,t);
- else c.drawImage(entry.sheet,x,y,w,h,x,y,w,h);
+ if(p.form>0)transformedSprite(c,sheet,id,x,y,w,h,t);
+ else c.drawImage(sheet,x,y,w,h,x,y,w,h);
  c.restore();
  if(!preview)accent(c,p,t,side);
 }
 
 export function drawFighters(c,s,faces=[],labels=[],subtick=0){
  c.save();c.lineCap='round';c.lineJoin='round';
- for(const p of s.players)shadow(c,p.x,floor,p.y,p.action==='ko');
- for(const p of s.players)drawAura(c,p,p.x,floor-p.y,s.tick+subtick);
+ const held=s.hitstop>0;
+ if(held)subtick=0;
+ const stopAge=held?Math.max(0,...s.effects.filter(e=>e.stop>e.age).map(e=>e.age)):0;
+ const time=s.tick+subtick-stopAge;
+ frameStage(c,s,s.tick+subtick);
+ // The photograph includes a wide, lunging stance. Adjust its foot pivot
+ // near the opponent, without changing collision or projectile positions.
+ const [a,b]=s.players;
+ const d=Math.abs(a.x-b.x);
+ const space=in3D()||a.action==='phase'||b.action==='phase'?0:(1-ramp(60,130,d))*(1-ramp(25,92,Math.abs(a.y-b.y)))*19;
+ const players=s.players.map((p,i)=>{
+  const sign=(i?b.x-a.x:a.x-b.x)>0?1:-1;
+  return {...p,x:clamp(p.x+sign*space,40,920),age:p.age+subtick};
+ });
+ for(const p of players){
+  shadow(c,p.x,floor,p.y,p.action==='ko');
+  if(!actors.has(p.style))loadActor(p.style);
+ }
+ for(const p of players)drawAura(c,p,p.x,floor-p.y,s.tick+subtick);
  const lead=['punch','kick','special'].includes(s.players[0].action);
- if(in3D()&&stage.play(c,s,faces,subtick)){
+ if(in3D()&&stage.play(c,s,faces,subtick,actors,time)){
   for(const [side,p] of s.players.entries())accent(c,p,s.tick,side);
  }else{
-  for(const side of lead?[1,0]:[0,1])sprite(c,s.players[side],s.tick,side,faces[side],labels[side]);
+  for(const side of lead?[1,0]:[0,1]){
+   const shown=players[side];
+   const draw=()=>sprite(c,shown,time,side,faces[side],labels[side],false,players[1-side]);
+   if(shown.action==='phase')phasePass(c,shown,draw);
+   else draw();
+  }
  }
- for(const p of s.players)drawAura(c,p,p.x,floor-p.y,s.tick+subtick,true);
+ for(const p of players)drawAura(c,p,p.x,floor-p.y,s.tick+subtick,true);
  for(const ball of s.shots)energy(c,ball);
- for(const e of s.effects)impact(c,e);
+ for(const e of s.effects){
+  const shift=players[1-e.side].x-s.players[1-e.side].x;
+  impact(c,shift&&e.stop?{...e,x:e.x+shift}:e);
+ }
  c.restore();
 }
 
@@ -224,7 +415,7 @@ export function drawPreview(c,style,face,label,t=0,side=0,active=false,spin=0){
  drawAura(c,p,center,0,t);
  if(!in3D()||!stage.preview(c,style,face,t,side,p.form,spin)){
   c.save();
-  const scale=202/height[style];
+  const scale=205/height[style];
   c.scale(scale,scale);c.translate(0,-floor);
   sprite(c,p,t,side,face,label,true);
   c.restore();

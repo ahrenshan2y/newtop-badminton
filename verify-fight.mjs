@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {initial,step,bot,styles,fighterIndex,barCount,roundSeconds,formTicks,formNames} from './web/fight-engine.mjs';
+import {initial,step,bot,styles,fighterIndex,barCount,roundSeconds,formTicks,formNames,
+ moveFor,commandNames,phaseTicks,phaseCooldown} from './web/fight-engine.mjs';
 import {readFileSync} from 'node:fs';
 import {frames} from './web/fight-frames.mjs';
 import {poseFrame} from './web/fight-art.mjs';
@@ -37,7 +38,8 @@ test('单条血量增加两成并独立取整，三条共用一套伤害判定',
  run(s,6,[16,0]);
  assert.equal(b.hp,235);assert.equal(a.combo,1);
  b.hp=122;
- run(s,12,[16,0]);
+ assert.equal(s.hitstop,3);
+ run(s,12+s.hitstop,[16,0]);
  assert.equal(b.hp,116);assert.equal(a.combo,2);
  assert.equal(s.phase,'fight');
 });
@@ -57,8 +59,8 @@ test('远距离挥空，命中只扣一次血，拳脚距离不同',()=>{
 });
 test('轻拳接轻拳再接踢腿，短按可预输入',()=>{
  const s=ready(),[a,b]=s.players;
- step(s,[16,0]);run(s,6);step(s,[16,0]);run(s,9);
- assert.equal(a.combo,2);step(s,[32,0]);run(s,16);
+ step(s,[16,0]);run(s,6);step(s,[16,0]);run(s,12);
+ assert.equal(a.combo,2);step(s,[32,0]);run(s,19);
  assert.equal(a.combo,3);assert.equal(b.hp,b.maxHp-23);
 });
 test('防守挡下轻拳，减轻踢腿并增加能量',()=>{
@@ -66,6 +68,92 @@ test('防守挡下轻拳，减轻踢腿并增加能量',()=>{
  step(s,[16,8]);run(s,18,[0,8]);assert.equal(b.hp,b.maxHp);assert.ok(b.energy>0);
  run(s,11,[32,8]);assert.equal(b.hp,b.maxHp-1);
  assert.ok(s.effects.some(e=>e.kind==='guard'));
+});
+test('双方均能边退边挡，换边当帧改判后退方向，空中不防',()=>{
+ for(const side of [0,1]){
+  const s=ready(),p=s.players[side],start=p.x;
+  run(s,6,side?[16,2]:[1,16]);
+  assert.equal(p.action,'walk');assert.equal(p.guard,true);
+  assert.ok((p.x-start)*p.dir<0);assert.equal(p.hp,p.maxHp);
+  assert.equal(s.hitstop,2);assert.equal(s.effects.at(-1).kind,'guard');
+ }
+ const s=ready(),[a,b]=s.players;
+ a.x=b.x-3;a.y=120;
+ step(s,[2,1]);
+ assert.ok(a.x>b.x);assert.equal(b.dir,1);assert.equal(b.guard,true);
+ step(s,[2,2]);assert.equal(b.guard,false);assert.equal(a.guard,false);
+ step(s,[8,8]);assert.equal(a.guard,false);assert.equal(b.guard,true);
+});
+test('下蹲闪过高拳和高箭，低扫能打中，蹲防减伤且不受冰冻',()=>{
+ for(const [role,gap,frames] of [[0,80,10],[1,300,35]]){
+  const s=ready(gap,[role,0]),[p,q]=s.players;
+  run(s,frames,[16,512]);
+  assert.equal(q.hp,q.maxHp);assert.equal(q.action,'crouch');assert.equal(q.crouch,true);
+  assert.equal(q.guard,false);assert.equal(q.x,320+gap);
+  assert.equal(p.combo,0);assert.equal(s.hitstop,0);
+  assert.ok(!s.effects.some(e=>e.kind==='hit'||e.kind==='guard'));
+ }
+ for(const key of [512,514,520]){
+  const s=ready(80,[5,0]),q=s.players[1],guard=key!==512;
+  run(s,10,[128,key]);
+  assert.equal(q.guard,guard);assert.equal(q.crouch,guard);
+  assert.equal(q.action,guard?'crouch':'hurt');assert.equal(q.hitHeight,35);
+  assert.equal(q.hp,q.maxHp-(guard?2:11));assert.equal(q.freeze,guard?0:28);
+ }
+ for(const key of [4,16,32,128,256]){
+  const s=ready(),p=s.players[0];
+  step(s,[512,0]);step(s,[512|key,0]);
+  assert.equal(p.crouch,key===16||key===32);assert.equal(p.guard,false);
+  assert.equal(p.action,key===4?'jump':key===32?'kick':'punch');
+  if(key>=128)assert.equal(p.skill,key===128?0:1);
+ }
+});
+test('命中轻中重为 3、5、7 帧，格挡 2 帧，双方与飞行物同停但计时继续',()=>{
+ for(const [key,defense,frames,stop] of [[16,0,6,3],[32,0,10,5],[64,0,16,7],[32,8,10,2]]){
+  const s=ready(),[a,b]=s.players;
+  a.energy=100;
+  if(key===64)step(s,[2048,0]);
+  run(s,frames,[key,defense]);
+  assert.equal(s.hitstop,stop);assert.equal(s.effects.at(-1).stop,stop);
+  if(key===16)assert.equal(b.hitHeight,118);
+  if(key===64)assert.equal(a.form,formTicks-16);
+  s.shots.push({x:810,y:106,dir:1,side:0,age:1,style:1,type:'arrow',skill:-1});
+  b.burn=30+stop;
+  const pose=()=>s.players.map(p=>[p.x,p.y,p.vx,p.vy,p.push,p.action,p.age]);
+  const before=pose(),clock=s.clock,life=b.hp,form=a.form;
+  for(let i=1;i<=stop;i++){
+   step(s);
+   assert.equal(s.hitstop,stop-i);assert.deepEqual(pose(),before);
+   assert.equal(s.shots[0].x,810);assert.equal(s.shots[0].age,1);
+   assert.equal(s.clock,clock-i);assert.equal(s.effects.at(-1).age,i);
+   assert.equal(a.form,Math.max(0,form-i));assert.equal(b.burn,30+stop-i);
+  }
+  assert.equal(b.hp,life-1);
+  step(s);assert.equal(s.shots[0].x,828);assert.equal(a.age,before[0][6]+1);
+ }
+ const s=ready(450);run(s,19,[16,0]);assert.equal(s.hitstop,0);
+});
+test('命中停顿内双方短按跨快照保留，恢复后只执行一次',()=>{
+ const s=ready(80,[3,0]);
+ run(s,6,[16,0]);step(s,[256,4]);
+ assert.deepEqual(s.players.map(p=>p.buffered),[256,4]);
+ const copy=JSON.parse(JSON.stringify(s));
+ run(s,8);run(copy,8);assert.deepEqual(s,copy);
+ const [a,b]=s.players;
+ assert.equal(a.skill,1);assert.equal(a.age,0);assert.equal(a.buffered,0);
+ run(s,6);assert.ok(b.y>0);assert.equal(b.buffered,0);
+ run(s,160);assert.equal(a.skill,-1);assert.equal(a.cool[1],0);assert.equal(b.y,0);
+});
+test('墙角连续轻击可脱身，格挡后不能无限快速连拳',()=>{
+ for(const id of [0,2,5,6]){
+  const s=ready(80,[id,0]),[a,b]=s.players;
+  a.x=834;b.x=914;
+  run(s,8,[16,0]);run(s,160,[16,2]);
+  assert.equal(b.guard,true);
+  const damage=b.maxHp-b.hp;
+  assert.ok(damage>0&&damage<=3*Math.round(styles[id].basic.damage*styles[id].stats.attack/100));
+ }
+ const s=ready();run(s,21,[16,8]);assert.equal(s.players[0].age,18);
 });
 test('高跳躲拳与空中飞踢',()=>{
  const s=ready(),[a,b]=s.players;
@@ -76,7 +164,7 @@ test('能量满后释放远程必杀，命中、防守、跳过三种结果',()=
  const fire=key=>{
   const s=ready(360),[a,b]=s.players;
   run(s,20,[64,0]);assert.equal(s.shots.length,0);assert.equal(a.action,'idle');
-  a.energy=100;
+  a.energy=100;step(s,[2048,0]);
   run(s,20,[64,0]);assert.equal(s.shots.length,1);assert.equal(a.energy,0);
   run(s,58,[64,key]);assert.equal(s.shots.length,0);
   return b.maxHp-b.hp;
@@ -125,32 +213,33 @@ function cast(style,skill,gap=80,response=0){
  run(s,s.wait);
  const [p,q]=s.players;
  q.x=p.x+gap;
- if(skill===2)p.energy=100;
+ if(skill===2){p.energy=100;step(s,[2048,0]);assert.equal(p.ultimateReady,true)}
  step(s,[[128,256,64][skill],response]);
  assert.equal(p.skill,skill);
  return s;
 }
-test('九种必杀在出招时同步进入十五秒专属形态，未满怒不能触发',()=>{
+test('九种形态用 O 开启，I 释放一次必杀，十五秒到期，未满怒不能触发',()=>{
  assert.equal(formTicks,15*60);
  assert.equal(new Set(formNames).size,styles.length);
  const low=ready();low.players[0].energy=99;
- run(low,12,[64,0]);assert.equal(low.players[0].form,0);assert.equal(low.players[0].energy,99);
+ run(low,12,[2048,0]);assert.equal(low.players[0].form,0);assert.equal(low.players[0].energy,99);
  for(let i=0;i<styles.length;i++){
   const s=cast(i,2),[a,b]=s.players;
-  assert.equal(a.form,formTicks);assert.equal(a.energy,0);assert.equal(a.skill,2);
+  assert.equal(a.form,formTicks-1);assert.equal(a.energy,0);assert.equal(a.skill,2);
+  assert.equal(a.ultimateReady,false);
   assert.equal(a.action,styles[i].moves[2].action);assert.equal(b.form,0);
-  run(s,formTicks-1,[64,0]);
+  run(s,formTicks-2,[64,0]);
   assert.equal(a.form,1);assert.equal(a.energy,0);assert.equal(a.skill,-1);
   assert.ok(b.hp<b.maxHp&&b.energy>0);
   step(s);assert.equal(a.form,0);
  }
 });
-test('形态内 U 和 I 都能使用且冷却加倍，结束后按原值回怒',()=>{
+test('形态内 U 和 H 都能使用且冷却加倍，结束后按原值回怒',()=>{
  const s=cast(0,2),[a,b]=s.players;
  run(s,60);
  step(s,[128,0]);assert.equal(a.skill,0);assert.equal(a.cool[0],styles[0].moves[0].cool);
- run(s,32);step(s,[256,0]);assert.equal(a.skill,1);
- assert.deepEqual(a.cool,[styles[0].moves[0].cool-66,styles[0].moves[1].cool]);
+ run(s,33);step(s,[256,0]);assert.equal(a.skill,1);
+ assert.deepEqual(a.cool,[styles[0].moves[0].cool-68,styles[0].moves[1].cool]);
  run(s,16);assert.equal(a.cool[0],0);assert.equal(a.energy,0);
  assert.equal(a.cool[1],styles[0].moves[1].cool-32);
  run(s,a.form-1);a.cool=[3,1];
@@ -160,7 +249,7 @@ test('形态内 U 和 I 都能使用且冷却加倍，结束后按原值回怒',
 });
 test('格挡、受击和冻结不暂停形态倒计时，也不增加怒气',()=>{
  const s=ready(80,[0,5]),[a,b]=s.players;
- a.energy=100;step(s,[64,0]);run(s,68);
+ a.energy=100;step(s,[2048,0]);step(s,[64,0]);run(s,68);
  b.x=a.x+80;
  run(s,8,[8,16]);assert.equal(a.energy,0);assert.equal(a.hp,a.maxHp);
  run(s,28);step(s,[0,128]);run(s,10);
@@ -188,7 +277,8 @@ test('Claudio 技能点燃两秒，二连击只刷新时间，每半秒扣一血
   for(let i=0;i<60&&!q.burn;i++)step(s);
   assert.equal(q.burn,120);
   if(j===1){
-   run(s,6);assert.equal(q.burn,114);
+   assert.equal(s.hitstop,5);
+   run(s,11);assert.equal(q.burn,109);
    step(s);assert.equal(q.burn,120);assert.equal(s.players[0].combo,2);
   }
   const hp=q.hp;
@@ -236,7 +326,7 @@ test('九种流派的 27 个独立技能都有判定，抢攻与反击可命中'
    if(j===2)assert.equal(p.energy,0);
    else assert.equal(p.cool[j],m.cool);
    if(m.type==='counter')step(s,[0,16]);
-   run(s,m.hits?30:75);
+   run(s,m.hits?30+7*(m.hits-1):75);
    assert.ok(q.hp<q.maxHp&&p.hp===p.maxHp,m.name);
    if(m.hits)assert.equal(q.maxHp-q.hp,Math.round(m.damage*style.stats.attack/100)*m.hits);
   }
@@ -258,6 +348,95 @@ test('连续双击方向键冲刺，可直接转为进攻或防守',()=>{
  step(s,[8,0]);assert.equal(p.action,'block');
  step(s,[1,0]);step(s);step(s,[1,0]);assert.equal(p.action,'dash');assert.ok(p.vx< -5);
  step(s,[32,0]);assert.equal(p.action,'kick');
+});
+test('九种武器都可使用前后、空中与下段拳脚，左右方向按面朝计算',()=>{
+ assert.equal(new Set(Object.values(commandNames).flat()).size,8);
+ for(const style of styles.keys())for(const side of [0,1]){
+  for(const [variant,key] of [['forward',side?1:2],['back',side?2:1],['air',4],['low',512]]){
+   for(const [i,attack] of [16,32].entries()){
+    const s=ready(80,side?[0,style]:[style,0]);
+    const p=s.players[side],q=s.players[1-side],start=p.x;
+    step(s,side?[0,key|attack]:[key|attack,0]);
+    assert.equal(p.variant,variant);assert.equal(p.skill,-1);
+    assert.equal(p.action,i?'kick':'punch');
+    const m=moveFor(p);
+    assert.equal(m.name,commandNames[variant][i]);
+    if(variant==='forward')assert.ok((p.x-start)*p.dir>0);
+    if(variant==='back')assert.ok((p.x-start)*p.dir<0);
+    if(variant==='low')assert.ok(p.crouch&&m.height<80);
+    if(variant==='air')assert.ok(p.y>0);
+    run(s,40);assert.ok(q.hp<q.maxHp,style+' '+m.name);
+    run(s,18);assert.equal(p.variant,'');
+   }
+  }
+ }
+});
+test('先按 W 再出拳脚和先按 S 再出低招，低箭能打中蹲姿',()=>{
+ for(const swing of [16,32])for(const delay of [1,6,12,17,26]){
+  const s=ready(),[a,b]=s.players;
+  run(s,delay,[4,0]);step(s,[swing,0]);assert.equal(a.variant,'air');
+  run(s,24);assert.ok(b.hp<b.maxHp);
+ }
+ for(const swing of [16,32]){
+  const s=ready(),p=s.players[0];
+  run(s,6,[512,0]);step(s,[512|swing,0]);assert.equal(p.variant,'low');
+ }
+ const arrow=ready(300,[1,0]);
+ run(arrow,10,[528,512]);assert.equal(arrow.shots[0].y,68);
+ const copy=JSON.parse(JSON.stringify(arrow));
+ run(arrow,18,[0,512]);run(copy,18,[0,512]);
+ assert.deepEqual(copy,arrow);assert.ok(arrow.players[1].hp<arrow.players[1].maxHp);
+});
+test('L 短暂虚化穿身换边，后闪、冷却、按住不连发和墙边不推人',()=>{
+ assert.equal(phaseTicks,10);assert.equal(phaseCooldown,72);
+ for(const side of [0,1]){
+  const s=ready(),p=s.players[side],q=s.players[1-side],x=p.x,y=q.x,dir=p.dir;
+  const keys=side?[0,1025]:[1024,0];
+  step(s,keys);assert.equal(p.action,'phase');assert.equal(p.phaseCd,phaseCooldown);
+  assert.ok(s.effects.some(e=>e.kind==='phase'));
+  run(s,phaseTicks-1,keys);
+  assert.equal(p.x,x+180*dir);assert.equal(q.x,y);
+  assert.equal(p.dir,-dir);assert.equal(q.dir,dir);
+  run(s,82,side?[0,1024]:[1024,0]);assert.equal(p.action,'idle');assert.equal(p.phaseCd,0);
+  assert.equal(p.x,x+180*dir);
+  step(s);step(s,side?[0,1025]:[1026,0]);
+  assert.equal(p.action,'phase');assert.equal(p.dash,dir);
+ }
+ const wall=ready(),[p,q]=wall.players;p.x=810;q.x=914;
+ run(wall,11,[1024,0]);assert.equal(q.x,914);assert.equal(p.x,852);
+ assert.equal(p.dir,1);assert.equal(q.dir,-1);
+ step(wall);step(wall,[1024,0]);assert.equal(p.action,'idle');
+});
+test('虚化能避拳脚和箭，落位后恢复碰撞，形态不缩短 L 冷却',()=>{
+ const s=ready(),[a,b]=s.players;
+ a.energy=100;step(s,[2048,0]);run(s,10,[1024,16]);
+ assert.equal(a.hp,a.maxHp);assert.equal(a.phaseCd,phaseCooldown-9);
+ assert.equal(s.hitstop,0);assert.equal(b.combo,0);
+ run(s,15);run(s,6,[0,16]);assert.ok(a.hp<a.maxHp);
+ const arrows=ready(180,[1,0]);
+ run(arrows,11,[16,0]);run(arrows,10,[0,1024]);
+ assert.equal(arrows.players[1].hp,arrows.players[1].maxHp);
+ assert.ok(arrows.shots[0].x>arrows.players[1].x);
+ arrows.clock=1;step(arrows);
+ assert.ok(arrows.players.every(p=>!p.ultimateReady&&!p.phaseCd&&!p.variant));
+});
+test('满怒仍需 O，再按 I 只释放一次，长按、同帧和过期均不能抢放',()=>{
+ for(const held of [false,true]){
+  const s=ready(250),[p]=s.players;
+  p.energy=100;
+  if(held)run(s,5,[64,0]);
+  assert.equal(p.energy,100);assert.equal(p.skill,-1);
+  step(s,[2048|64,0]);
+  assert.equal(p.form,formTicks);assert.equal(p.ultimateReady,true);
+  assert.ok(s.effects.some(e=>e.kind==='form'));
+  run(s,48,[64,0]);assert.equal(p.ultimateReady,true);assert.equal(p.skill,-1);
+  step(s);step(s,[64,0]);
+  assert.equal(p.skill,2);assert.equal(p.form,formTicks-50);assert.equal(p.ultimateReady,false);
+  run(s,70);step(s,[64,0]);assert.equal(p.skill,-1);assert.ok(p.form>0);
+ }
+ const s=ready(),p=s.players[0];p.energy=100;step(s,[2048,0]);
+ run(s,formTicks-1);assert.equal(p.ultimateReady,true);assert.equal(p.form,1);
+ step(s,[64,0]);assert.equal(p.skill,-1);assert.equal(p.ultimateReady,false);assert.equal(p.form,0);
 });
 test('擒拿可破防，滑铲能避高拳，肩撞抗打，反击有空窗',()=>{
  const grab=cast(2,0,80,8);

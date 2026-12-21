@@ -4,7 +4,7 @@ import {roster} from './duel-roles.mjs';
 import {avatar} from './chess-players.mjs';
 
 export const palette=['#ead0a4','#b9cebb','#d8c5ac','#a8c6ce','#edb18e','#bfd4df','#cebdc7','#dbb490','#ebce96'];
-export const movesFor=second=>second?['4','5','3']:['U','I','L'];
+export const movesFor=second=>second?['4','7','5']:['U','H','I'];
 const attributes=[['hp','体力'],['attack','攻击'],['defense','防御'],['speed','移速']];
 
 function profileCard(seat,mode){
@@ -74,8 +74,14 @@ function profileCard(seat,mode){
    return `<div><span>${title}</span><i style="--level:${value/maximum*100}%"></i><b>${key==='hp'?value+'×'+barCount:value}</b></div>`;
   }).join('');
   const second=seat&&mode==='local';
-  const keys=[second?'1':'J',...movesFor(second)];
-  slot.querySelector('.fp-moves').innerHTML=[model.basic,...model.moves].map((move,i)=>
+  const [first,other,finish]=movesFor(second);
+  const keys=[first,other,second?'6':'O',finish];
+  const basic=(second?['1','2','3']:['J','K','L']).map((key,i)=>
+   `<span title="${[model.basic.hint,'配合前后、跳跃或下蹲出腿','向前或向后短移，可穿过对手'][i]}"><kbd>${key}</kbd><b>${['拳','腿','虚化'][i]}</b>${i===0?'<small>'+model.basic.name+'</small>':''}</span>`
+  ).join('');
+  const form={name:'变身',hint:'满怒开启，解锁一次必杀'};
+  slot.querySelector('.fp-moves').innerHTML='<div class="fp-basics">'+basic+'</div>'+
+   [model.moves[0],model.moves[1],form,model.moves[2]].map((move,i)=>
    `<div><kbd>${keys[i]}</kbd><b>${move.name}</b><small>${move.hint}</small></div>`
   ).join('');
   face=role.face;
@@ -120,9 +126,9 @@ export function chooseFighters(root,submit,mode,seat=0){
   root.innerHTML=`<div class="fp-versus"></div>
    <div class="fp-team"><div class="fp-note">
     <div class="fp-hint" aria-live="polite"></div>
-    <small>满怒必杀<span> · </span>变身 ${formTicks/60} 秒<span> · 技能冷却双倍速</span></small>
+    <small>变身 ${formTicks/60} 秒 · 必杀一次<span> · 技能冷却双倍速</span></small>
     <button type="button" class="fp-transform" aria-pressed="false">预览变身</button>
-    <button type="button" class="fp-mode" disabled>3D …</button>
+    <button type="button" class="fp-mode" disabled>写实 2D</button>
    </div><div class="fp-grid" role="group" aria-label="格斗选手"></div></div>`;
   const versus=root.querySelector('.fp-versus'),grid=root.querySelector('.fp-grid'),hint=root.querySelector('.fp-hint');
   const previews=sides.map((side,i)=>{
@@ -170,8 +176,8 @@ export function chooseFighters(root,submit,mode,seat=0){
    for(const card of previews)card.showForm(active);
   };
   function updateView(){
-   modeButton.textContent=in3D()?'实时 3D':'经典 2D';
-   modeButton.title=in3D()?'切换至经典 2D':'切换至实时 3D';
+   modeButton.textContent=in3D()?'实时 3D':'写实 2D';
+   modeButton.title=in3D()?'切换至写实 2D':'切换至实时 3D';
    for(const card of previews){
     const canvas=card.slot.querySelector('canvas');
     canvas.title=in3D()?'左右拖动旋转角色':'';
@@ -180,7 +186,16 @@ export function chooseFighters(root,submit,mode,seat=0){
     card.draw(0);
    }
   }
-  modeButton.onclick=()=>{switchGraphics();updateView()};
+  modeButton.onclick=async()=>{
+   modeButton.disabled=true;
+   if(!in3D())modeButton.textContent='加载 3D…';
+   const rendered=await prepare3D(true);
+   if(!modeButton.isConnected)return;
+   if(rendered)switchGraphics();
+   updateView();
+   modeButton.disabled=!rendered;
+   if(!rendered)modeButton.title='设备无法开启 WebGL 2，已使用写实画面';
+  };
   prepare3D().then(renderer=>{
    if(!modeButton.isConnected)return;
    updateView();

@@ -1,6 +1,8 @@
 // One step is one 60 Hz simulation frame, independent of render and network rate.
 // All physics and timers use integers. The entire match fits in a JSON snapshot.
-const LEFT=1,RIGHT=2,JUMP=4,GUARD=8,PUNCH=16,KICK=32,SPECIAL=64;
+const LEFT=1,RIGHT=2,JUMP=4,GUARD=8,PUNCH=16,KICK=32,SPECIAL=64,CROUCH=512,PHASE=1024,FORM=2048;
+export const phaseTicks=10,phaseCooldown=72;
+const phaseSpeed=18;
 export const barCount=3;
 export const roundSeconds=150;
 export const formTicks=15*60;
@@ -11,7 +13,7 @@ const playerIds=['p-3','p-2','p-1','p-0','p-13','p-4','p-5','p-7','p-14'];
 export function fighterIndex(playerId){return playerIds.indexOf(playerId)}
 const attacks={
  punch:{start:5,end:8,length:19,reach:112,height:118,damage:6,chip:0,stun:12,push:5,gain:14},
- kick:{start:9,end:13,length:29,reach:149,height:98,damage:11,chip:1,stun:17,push:8,gain:21},
+ kick:{action:'kick',start:9,end:13,length:29,reach:149,height:98,damage:11,chip:1,stun:17,push:8,gain:21},
  special:{start:15,length:39,damage:24,chip:6,stun:24,push:12,gain:0}
 };
 // The same move definitions drive input timing, collisions, previews and labels.
@@ -82,9 +84,46 @@ export const styles=[
    kick('日轮','腾空两次连击','leap',8,{speed:5,hits:2,end:19,height:48,push:3,gain:11,cool:130,length:40}),
    superMove(shot('晨光破幕','高速光束穿透防守','pierce',22,{speed:27,breaks:true,stun:23}))]}
 ];
-function activeMove(p){
- if(p.skill<0)return p.action==='punch'?styles[p.style].basic:attacks[p.action];
- return styles[p.style].moves[p.skill];
+export const commandNames={
+ forward:['突进拳','冲膝踢'],back:['撤步拳','迎击腿'],air:['腾空拳','飞身踢'],low:['蹲直拳','扫堂腿']
+};
+// Directional attacks share the user's weapon, range and strength. Bake each
+// set once so collision checks, previews and drawing all read the same data.
+const commandSets=styles.map(({basic:b},id)=>{
+ const weight=id===7?4:id===6?-1:0;
+ const jab=(variant,start,end,length,height,reach,damage,extra={})=>{
+  const delay=variant==='air'?0:weight;
+  const m={...b,name:commandNames[variant][0],height,reach:(b.reach||112)+reach,
+   start:start+delay,end:end+delay,length:length+delay,damage:b.damage+damage,...extra};
+  if(b.type==='arrow'){
+   const [release,duration,speed]={
+    forward:[11,34,22],back:[12,35,19],air:[9,28,18],low:[9,30,17]
+   }[variant];
+   return {...m,reach:undefined,start:release,end:release,length:duration,speed,height:variant==='air'?106:height};
+  }
+  return m;
+ };
+ const leg=(variant,start,end,length,height,reach,damage,extra={})=>({...attacks.kick,
+  name:commandNames[variant][1],action:'kick',start,end,length,height,reach,damage,...extra});
+ return {
+  forward:{
+   punch:jab('forward',7,11,27,111,8,3,{stun:14,push:8}),
+   kick:leg('forward',10,14,33,96,132,13,{stun:18,push:10})},
+  back:{
+   punch:jab('back',9,13,30,134,17,2,{launch:5,push:6}),
+   kick:leg('back',8,13,31,137,156,10,{launch:8,push:7})},
+  air:{
+   punch:jab('air',5,10,22,60,8,1,{stun:13,push:6}),
+   kick:leg('air',8,13,25,34,156,12,{stun:15,push:8})},
+  low:{
+   punch:jab('low',5,9,21,68,-7,-1,{stun:10,push:4}),
+   kick:leg('low',10,14,32,32,165,10,{stun:21,push:5})}
+ };
+});
+export function moveFor(p){
+ if(p.skill>=0)return styles[p.style].moves[p.skill];
+ if(p.variant)return commandSets[p.style][p.variant]?.[p.action];
+ return p.action==='punch'?styles[p.style].basic:attacks[p.action];
 }
 
 const clampX=x=>Math.max(46,Math.min(914,x));
@@ -94,12 +133,13 @@ function fighter(x,dir,style){
  const maxHp=barCount*styles[style].stats.hp;
  return {x,y:0,dir,vx:0,vy:0,pace:0,maxHp,hp:maxHp,energy:0,form:0,freeze:0,burn:0,action:'idle',age:0,combo:0,
   style,skill:-1,cool:[0,0],tap:0,tapUntil:0,dash:0,contacts:0,contactAt:0,
+  guard:false,crouch:false,hitHeight:100,buffered:0,variant:'',phaseCd:0,ultimateReady:false,
   lastHit:-100,keys:0,queued:0,until:0,stun:0,push:0,landed:false,chain:0};
 }
 function stage(ids){
  const index=i=>Number.isInteger(ids?.[i])&&styles[ids[i]]?ids[i]:i;
  return {phase:'intro',wait:120,clock:roundSeconds*60,players:[fighter(285,1,index(0)),fighter(675,-1,index(1))],
-  roundWinner:null,shots:[],effects:[]};
+  roundWinner:null,hitstop:0,shots:[],effects:[]};
 }
 export function initial(ids=[0,1]){
  return {tick:0,round:1,wins:[0,0],winner:null,...stage(ids)};
@@ -107,8 +147,22 @@ export function initial(ids=[0,1]){
 function pose(p,action){
  if(p.action!==action){p.action=action;p.age=0}
 }
-function effect(s,side,kind,x,y,skill=s.players[side].skill){
- s.effects.push({side,kind,x,y,age:0,skill,style:s.players[side].style});
+function effect(s,side,kind,x,y,skill=s.players[side].skill,stop=0){
+ s.effects.push({side,kind,x,y,age:0,skill,style:s.players[side].style,stop});
+}
+function commandMotion(p,move,dx){
+ const t=p.age;
+ p.crouch=p.variant==='low'&&t<=move.end;
+ if(p.variant==='air'&&p.y+p.vy>0){
+  p.vx=dx*4;
+  // Follow the striking limb down from the apex. A jump attack can connect
+  // after takeoff without an invisible hitbox beneath the character's feet.
+  if(t===move.start&&p.y>95&&move.type!=='arrow')p.vy=Math.min(p.vy,-7);
+ }
+ if(p.landed)return;
+ if(p.variant==='forward'&&t<move.start)p.vx=p.dir*(p.action==='kick'?7:6);
+ if(p.variant==='back'&&t<5)p.vx=-p.dir*(p.action==='kick'?3:5);
+ if(p.variant==='low'&&p.action==='kick'&&t<move.start)p.vx=p.dir;
 }
 function air(p){
  p.y+=p.vy;
@@ -131,35 +185,72 @@ function motion(p,m){
 }
 function control(s,side,keys){
  const p=s.players[side];
- const pressed=keys&~p.keys;
+ const buffered=p.buffered;
+ const pressed=(keys&~p.keys)|buffered;
  p.keys=keys;
+ keys|=buffered;
+ p.buffered=0;
  const dx=Number(!!(keys&RIGHT))-Number(!!(keys&LEFT));
  p.vx=0;
+ p.guard=p.crouch=false;
+ const move=moveFor(p);
  // A short buffer preserves taps during recovery. Holding punch repeats, while
- // a fresh kick press can take priority and end the two-jab sequence.
- const moves=PUNCH|KICK|(p.energy===100&&!p.form?SPECIAL:0)|(p.cool[0]?0:128)|(p.cool[1]?0:256);
- if(pressed&moves){p.queued=pressed&moves;p.until=s.tick+9}
+ // a fresh kick press can take priority and end the two-jab sequence. An
+ // input tapped during impact lasts until the first actionable frame.
+ // Form, ultimate and phase require a fresh press. In particular a held I,
+ // or O and I together, cannot spend a newly granted ultimate.
+ const repeat=PUNCH|KICK|(p.cool[0]?0:128)|(p.cool[1]?0:256);
+ const moves=repeat|(p.ultimateReady&&p.form?SPECIAL:0)|(p.energy===100&&!p.form?FORM:0)|(p.phaseCd?0:PHASE);
+ if(pressed&(moves|JUMP)){
+  p.queued=(pressed&(moves|JUMP))|(keys&(LEFT|RIGHT|CROUCH));
+  const recovery=move?move.length-p.age:p.stun;
+  p.until=s.tick+(buffered&p.queued?Math.max(9,recovery):9);
+ }
  if(s.tick>p.until)p.queued=0;
  if(p.stun>0){
   p.stun--;
   if(p.stun>0)return;
  }
- const intent=(p.queued||keys)&moves;
- const move=activeMove(p);
- const cancel=p.skill===-1&&p.action==='punch'&&p.style!==7&&p.landed&&p.age>=(p.style===6?8:11)&&
+ if(p.action==='phase'&&p.age<phaseTicks){p.vx=p.dash*phaseSpeed;return}
+ const intent=(p.queued&moves)||(keys&repeat);
+ const cancel=p.skill===-1&&!p.variant&&p.action==='punch'&&p.style!==7&&p.landed&&p.age>=(p.style===6?8:11)&&
   ((intent&(KICK|128|256|SPECIAL))||(intent&PUNCH&&p.chain<(p.style===6?3:2)));
  if(move&&p.age<move.length&&!cancel){
+  p.guard=p.action==='block';
   if(p.skill>=0)motion(p,move);
+  else if(p.variant)commandMotion(p,move,dx);
   else if(p.y)p.vx=dx*4;
   else if(move.type==='arrow')p.vx=dx;
   else if(p.age<move.start&&p.action!=='special')p.vx=p.dir*2+dx*2;
   else if(p.age>move.end)p.vx=dx*2;
   return;
  }
- p.skill=-1;
- p.dir=s.players[1-side].x>p.x?1:-1;
- if(!p.y&&keys&GUARD){pose(p,'block');p.queued=0;return}
- if(!p.y&&pressed&JUMP){
+ p.skill=-1;p.variant='';
+ p.dir=Math.sign(s.players[1-side].x-p.x)||p.dir;
+ const direction=p.queued&(LEFT|RIGHT);
+ const steer=direction===LEFT?-1:direction===RIGHT?1:dx;
+ if(!p.y&&intent&PHASE){
+  p.dash=steer||p.dir;
+  p.vx=p.dash*phaseSpeed;p.phaseCd=phaseCooldown;
+  p.push=p.tap=p.queued=0;
+  pose(p,'phase');effect(s,side,'phase',p.x,72);
+  return;
+ }
+ if(!p.y&&intent&FORM){
+  p.energy=0;p.form=formTicks;p.ultimateReady=true;
+  p.queued=0;
+  effect(s,side,'form',p.x,84);
+ }
+ const jump=!p.y&&!!(p.queued&JUMP);
+ // Down alone slips high strikes. Down + back or guard also covers lows.
+ // A fresh attack or jump can leave the crouch without releasing Ctrl.
+ if(!p.y&&(keys&GUARD||keys&CROUCH&&!intent&&!jump)){
+  p.crouch=!!(keys&CROUCH);
+  p.guard=!!(keys&GUARD)||dx===-p.dir;
+  pose(p,p.crouch?'crouch':'block');p.queued=0;return;
+ }
+ if(jump){
+  p.queued=0;
   p.vy=17;
   effect(s,side,'jump',p.x,1);
  }
@@ -168,19 +259,23 @@ function control(s,side,keys){
  const skill=styles[p.style].moves[index];
  const action=skill?skill.action:intent&KICK?'kick':intent&PUNCH?'punch':null;
  if(action){
+  if(!skill)p.variant=airborne?'air':(keys|p.queued)&CROUCH?'low':steer===p.dir?'forward':steer?'back':'';
   p.chain=cancel?p.chain+1:1;
   p.action=action;p.age=0;
   p.queued=0;p.landed=false;p.contacts=0;p.contactAt=0;
   if(skill){
    p.skill=index;
-   if(index===2){p.energy=0;p.form=formTicks}
+   p.guard=action==='block';
+   if(index===2)p.ultimateReady=false;
    else p.cool[index]=skill.cool;
    motion(p,skill);
    effect(s,side,'burst',p.x,p.y+84);
-  }else p.vx=airborne?dx*4:p.style===1&&action==='punch'?dx:p.dir*2;
+  }else if(p.variant)commandMotion(p,moveFor(p),dx);
+  else p.vx=p.style===1&&action==='punch'?dx:p.dir*2;
   return;
  }
  // A dash can be cancelled by jumping, guarding or attacking.
+ p.guard=!airborne&&dx===-p.dir;
  if(p.action==='dash'&&p.age<9&&!airborne){p.vx=p.dash*13;return}
  if(!airborne&&dx&&(pressed&(LEFT|RIGHT))){
   if(dx===p.tap&&s.tick<=p.tapUntil){
@@ -200,38 +295,74 @@ function control(s,side,keys){
  pose(p,airborne?'jump':dx?'walk':'idle');
 }
 function movePair([a,b]){
+ const phasing=[a,b].filter(p=>p.action==='phase');
+ if(phasing.length===1){
+  const [p]=phasing,q=p===a?b:a;
+  const gap=(q.x-p.x)*p.dash,exit=q.x+62*p.dash;
+  // Don't cross if there's no room to reappear on the other side. Capping the
+  // approach here avoids a visible jump backwards when a rival hugs the wall.
+  if(gap>0&&(clampX(exit)!==exit||gap+62>(phaseTicks-p.age)*phaseSpeed)){
+   p.vx=gap>62?p.dash*Math.min(phaseSpeed,gap-62):0;
+  }
+ }
  for(const p of [a,b]){
   p.x=clampX(p.x+p.vx+p.push);
   p.push-=Math.sign(p.push);
   air(p);
  }
+ // Phase is intangible for the entire travel. Resolve the last step on the
+ // moving fighter alone, never shoving a stationary rival into the wall.
+ if(phasing.length===1){
+  const [p]=phasing,q=p===a?b:a;
+  const exit=Math.sign(p.x-q.x)||p.dash;
+  const space=q.x+exit*62;
+  if(p.age===phaseTicks-1&&Math.abs(q.x-p.x)<62){
+   p.x=clampX(space)===space?space:q.x-exit*62;
+  }
+  if(p.age===phaseTicks-1)p.dir=Math.sign(q.x-p.x);
+ }
+ // A jump can swap sides in the movement pass. Retarget free stances before
+ // checking contact so the old back direction becomes forward immediately.
+ for(const p of [a,b]){
+  if(p.y||p.skill>=0||!['idle','walk','crouch','block','dash'].includes(p.action))continue;
+  const other=p===a?b:a;
+  if((other.x-p.x)*p.dir<0){
+   p.dir=-p.dir;
+   const back=p.dir===1?LEFT:RIGHT;
+   p.guard=!!(p.keys&GUARD)||(p.keys&(LEFT|RIGHT))===back;
+  }
+ }
  // Only let fighters cross when the jumping fighter clears the other torso.
- if(Math.abs(a.y-b.y)>108)return;
+ if(phasing.some(p=>p.age<phaseTicks-1)||Math.abs(a.y-b.y)>108)return;
  const [left,right]=a.x<=b.x?[a,b]:[b,a];
  if(right.x-left.x<62){
   left.x=Math.max(46,Math.min(852,Math.floor((left.x+right.x-62)/2)));
   right.x=left.x+62;
  }
 }
+function evades(target,y){
+ return target.action==='phase'||y-target.y>=105&&(target.crouch||moveFor(target)?.type==='slide'&&target.age<=16);
+}
 function strike(s,side,hits){
- const p=s.players[side],target=s.players[1-side],move=activeMove(p);
+ const p=s.players[side],target=s.players[1-side],move=moveFor(p);
  if(!move||p.age<move.start||p.age>move.end||p.action==='block')return;
  if(p.action==='special'||move.type==='arrow'){
   if(p.age!==move.start&&!(move.type==='echo'&&p.age===27))return;
   const sky=move.type==='meteor';
   const x=sky?target.x-p.dir*94:p.x+p.dir*64;
   const heights=sky?[285]:move.type==='fan'?[35,95,158]:[p.y+move.height];
-  for(const y of heights)s.shots.push({x,y,side,dir:p.dir,age:0,type:move.type,skill:p.skill,style:p.style});
+  for(const y of heights)s.shots.push({x,y,side,dir:p.dir,age:0,type:move.type,skill:p.skill,style:p.style,
+   ...(p.variant?{variant:p.variant}:{})});
   effect(s,side,'burst',x,heights[0]);
   return;
  }
  // Each additional strike starts seven ticks after the previous hit.
  if(p.landed||p.contacts&&p.age-p.contactAt<7)return;
  const gap=(target.x-p.x)*p.dir;
- const y=p.y+(p.skill<0&&p.y&&p.action==='kick'?41:move.height);
+ const y=p.y+(p.skill<0&&!p.variant&&p.y&&p.action==='kick'?41:move.height);
  if(gap<0||gap>move.reach||y<target.y+6||y>target.y+163)return;
  if(move.type==='grab'&&target.y>10)return;
- if(activeMove(target)?.type==='slide'&&target.age<=16&&y>=105)return;
+ if(evades(target,y))return;
  hits.push({side,dir:p.dir,y,move,skill:p.skill});
  if(move.hits>1){
   p.contactAt=p.age;p.contacts++;
@@ -242,14 +373,14 @@ function projectiles(s,hits){
  s.shots=s.shots.filter(shot=>{
   const target=s.players[1-shot.side];
   const kit=styles[shot.style??0];
-  const move=shot.skill===-1?kit.basic:kit.moves[shot.skill??2];
+  const move=shot.variant?commandSets[shot.style][shot.variant].punch:shot.skill===-1?kit.basic:kit.moves[shot.skill??2];
   const sky=move.type==='meteor';
   if(shot.age++){
    shot.x+=shot.dir*(sky?6:move.speed);
    if(sky)shot.y-=13;
+   else if(shot.variant==='air')shot.y-=21;
   }
-  const duck=activeMove(target)?.type==='slide'&&target.age<=16&&shot.y>=105;
-  if(!duck&&Math.abs(shot.x-target.x)<=45&&target.y<=shot.y+12&&target.y+174>=shot.y){
+  if(!evades(target,shot.y)&&Math.abs(shot.x-target.x)<=45&&target.y<=shot.y+12&&target.y+174>=shot.y){
    hits.push({...shot,move});
    return false;
   }
@@ -258,18 +389,25 @@ function projectiles(s,hits){
 }
 function hit(s,{side,dir,y,move,skill=-1}){
  const attacker=s.players[side],target=s.players[1-side];
- const defense=activeMove(target);
- const blocked=target.action==='block'&&target.dir===-dir&&!move.breaks;
+ const defense=moveFor(target);
+ const blocked=target.guard&&target.dir===-dir&&!move.breaks;
  const armor=defense?.type==='armor'&&target.age<=defense.end&&!move.breaks;
  const base=blocked?move.chip:armor?Math.ceil(move.damage/2):move.damage;
  const damage=Math.round(base*styles[attacker.style].stats.attack/styles[target.style].stats.defense);
  target.hp=Math.max(0,target.hp-damage);
- effect(s,side,blocked||armor?'guard':'hit',target.x-dir*(blocked?30:14),y,skill);
+ // One shared stop, even if several arrows connect on the same frame.
+ const stop=blocked||armor?2:skill===2||move.damage>=15?7:skill>=0||move.damage>=10?5:3;
+ s.hitstop=Math.max(s.hitstop,stop);
+ target.hitHeight=Math.max(0,y-target.y);
+ effect(s,side,blocked||armor?'guard':'hit',target.x-dir*(blocked?30:14),y,skill,stop);
  target.push=armor?0:dir*(blocked?3:move.push);
+ // A jab bounced off a guard cannot loop into another fast jab. The attacker
+ // can still commit to a slower kick or spend a skill to change the rhythm.
+ if((blocked||armor)&&move===styles[attacker.style].basic&&move.reach)attacker.chain=3;
  if(blocked){
   recharge(attacker,move.gain?4:0);recharge(target,7);
   if(defense?.type==='counter'&&move.action!=='special'&&move.type!=='arrow'&&target.age<17){
-   target.action='punch';target.age=0;target.push=0;
+   target.action='punch';target.age=0;target.push=0;target.guard=false;
    effect(s,1-side,'burst',target.x,112);
   }
   return;
@@ -278,8 +416,13 @@ function hit(s,{side,dir,y,move,skill=-1}){
  if(!armor){
   if(move.burn)target.burn=move.burn;
   if(move.freeze)target.freeze=Math.max(target.freeze,move.stun);
-  target.stun=Math.max(move.stun,target.freeze);
-  target.action='hurt';target.age=0;target.vx=0;target.skill=-1;
+  // Give the defender an opening after a long uninterrupted string. At a wall
+  // the striker absorbs some recoil rather than pinning the defender in place.
+  const extended=attacker.combo>=3&&target.stun>0;
+  target.stun=Math.max(extended?Math.min(6,move.stun):move.stun,target.freeze);
+  if(extended&&move.reach&&(target.x-480)*dir>375)attacker.push=-dir*7;
+  target.guard=target.crouch=false;
+  target.action='hurt';target.age=0;target.vx=0;target.skill=-1;target.variant='';
   if(move.launch&&target.y<25)target.vy=move.launch;
   else if(target.y)target.vy=Math.min(3,target.vy);
  }
@@ -294,9 +437,11 @@ function finishRound(s){
  s.roundWinner=w;
  if(w!==-1)s.wins[w]++;
  s.phase='break';s.wait=126;
- s.shots=[];
+ s.shots=[];s.hitstop=0;
  s.players.forEach((p,i)=>{
   p.vx=p.push=p.stun=p.freeze=p.burn=p.form=0;p.skill=-1;
+  p.guard=p.crouch=false;p.keys=p.buffered=p.queued=0;
+  p.variant='';p.phaseCd=0;p.ultimateReady=false;
   p.vy=Math.min(p.vy,0);
   pose(p,!p.hp?'ko':w===i?'win':w<0?'idle':'hurt');
  });
@@ -304,15 +449,19 @@ function finishRound(s){
 export function step(s,masks=[0,0]){
  if(s.phase==='over')return s;
  s.tick++;
+ s.hitstop??=0;
  s.effects=s.effects.filter(e=>++e.age<18);
  for(const p of s.players){
   // Rooms opened before the styles update still use the original inputs.
   if(!p.cool)Object.assign(p,{style:s.players.indexOf(p),skill:p.action==='special'?2:-1,cool:[0,0]});
   p.maxHp??=100;p.pace??=0;p.burn??=0;p.freeze??=0;p.form??=0;
-  p.age++;
+  p.hitHeight??=100;p.buffered??=0;p.guard??=p.action==='block';p.crouch??=false;
+  p.variant??='';p.phaseCd??=0;p.ultimateReady??=false;
+  if(p.phaseCd>0)p.phaseCd--;
+  if(!s.hitstop)p.age++;
   // Charge elapsed time to the previous tick's form, even in hit stun.
   const rate=p.form>0?2:1;
-  if(p.form>0)p.form--;
+  if(p.form>0&&--p.form===0)p.ultimateReady=false;
   for(let i=0;i<2;i++)if(p.cool[i]>0)p.cool[i]=Math.max(0,p.cool[i]-rate);
   if(s.tick-p.lastHit>54)p.combo=0;
  }
@@ -334,18 +483,33 @@ export function step(s,masks=[0,0]){
   // Process existing timers before resolving new contacts. Reapplying fire
   // refreshes one timer, never duplicates it or extends the duration past 2s.
   for(const p of s.players){
-   if(p.freeze>0)p.freeze--;
+   if(p.freeze>0){
+    p.freeze--;
+    if(s.hitstop&&p.stun>0)p.stun--;
+   }
    if(p.burn>0&&--p.burn%burnInterval===0)p.hp=Math.max(0,p.hp-1);
   }
-  control(s,0,masks[0]|0);control(s,1,masks[1]|0);
-  movePair(s.players);
-  // Collect contacts for both sides before delivering damage. Simultaneous
-  // hits and double KOs never depend on which player is the host.
-  const hits=[];
-  strike(s,0,hits);strike(s,1,hits);
-  projectiles(s,hits);
-  for(const event of hits)hit(s,event);
-  for(const p of s.players)if(p.action==='hurt')p.combo=0;
+  if(s.hitstop){
+   // Freeze poses and physical motion, never the match clock or timed effects.
+   // Capture rising edges from both local and server-delivered short taps.
+   s.hitstop--;
+   s.players.forEach((p,i)=>{
+    const keys=masks[i]|0;
+    p.buffered|=keys&~p.keys;
+    p.keys=keys;
+    if(p.queued)p.until++;
+   });
+  }else{
+   control(s,0,masks[0]|0);control(s,1,masks[1]|0);
+   movePair(s.players);
+   // Collect contacts for both sides before delivering damage. Simultaneous
+   // hits and double KOs never depend on which player is the host.
+   const hits=[];
+   strike(s,0,hits);strike(s,1,hits);
+   projectiles(s,hits);
+   for(const event of hits)hit(s,event);
+   for(const p of s.players)if(p.action==='hurt')p.combo=0;
+  }
   if(--s.clock===0||s.players.some(p=>!p.hp))finishRound(s);
  }
  return s;
@@ -364,8 +528,11 @@ export function bot(s,side=1){
  if(s.shots.some(a=>a.side!==side&&Math.abs(a.x-p.x)<185)&&choice<73)return GUARD;
  const available=m=>m.action==='special'?(!m.range||d<m.range):d<(m.reach+(m.speed||0)*m.end);
  const skills=styles[p.style].moves;
- if(!p.form&&p.energy===100&&available(skills[2])&&choice<71)return SPECIAL;
+ if(!p.form&&p.energy===100&&choice<71)return FORM;
+ if(p.form&&p.ultimateReady&&available(skills[2])&&choice<71)return SPECIAL;
  if(p.y)return f|(d<158?KICK:0);
+ if(!p.phaseCd&&choice>=94&&d<=116&&attacks[q.action])return PHASE|f;
+ if(q.crouch&&choice<55&&d<=150)return CROUCH|KICK;
  // Briefly reset the distance between exchanges so a beginner can react.
  if(d<225&&(s.tick+side*53)%103<31)return d<152?b:0;
  for(const i of [choice%2,1-choice%2]){

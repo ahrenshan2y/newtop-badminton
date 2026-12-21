@@ -166,7 +166,15 @@ async function fighterName(DB,playerId,name,waiting){
 const fightClock=previous=>({at:Date.now()*60,expires:[0,0],seq:previous?.seq||[-1,-1]});
 function validControls({mask,taps,seq}){
  if(mask===undefined&&taps===undefined&&seq===undefined)return true;
- return duelInt(mask,0,511)&&(taps===undefined||duelInt(taps,0,511))&&Number.isSafeInteger(seq)&&seq>=0;
+ return duelInt(mask,0,4095)&&(taps===undefined||duelInt(taps,0,4095))&&Number.isSafeInteger(seq)&&seq>=0;
+}
+function clearFightControls(game){
+ game.inputs=[0,0];game.taps=[0,0];game.state.hitstop=0;
+ for(const p of game.state.players){
+  p.form=p.keys=p.queued=p.buffered=0;
+  p.guard=p.crouch=false;
+  p.phaseCd=0;p.variant='';p.ultimateReady=false;
+ }
 }
 function advanceFight(game,time,side,{op,mask,taps=0,seq}){
  const {state,inputs}=game,now=Date.now()*60;
@@ -191,7 +199,7 @@ function advanceFight(game,time,side,{op,mask,taps=0,seq}){
   state.players.forEach((p,i)=>{p.action=i===side?'ko':'win';p.age=p.freeze=p.burn=p.form=0;p.skill=-1});
  }
  if(state.phase==='over'){
-  game.phase='over';game.inputs=[0,0];game.taps=[0,0];
+  game.phase='over';clearFightControls(game);
   return true;
  }
  // Process the elapsed interval using *previous* keys. Keep edges until a
@@ -286,7 +294,14 @@ async function duelApi(req,DB,table=false){
   // Keep the first rematch selection private until both players have voted.
   let {picks,timing,...game}=JSON.parse(row.data);
   if((game.kind??null)!==kind)return duelError('请核对游戏类型和房间号。',404);
-  if(kind==='fight')for(const p of game.state.players)p.form??=0;
+  if(kind==='fight'){
+   game.state.hitstop??=0;
+   for(const p of game.state.players){
+    p.form??=0;p.hitHeight??=100;p.buffered??=0;
+    p.guard??=p.action==='block';p.crouch??=false;
+    p.phaseCd??=0;p.variant??='';p.ultimateReady??=false;
+   }
+  }
   if(kind!=='pool')game.playerIds??=[null,null];
   if(kind==='chess')game.restartBy??=null;
   let guest=row.guest_hash,side=key===row.host_hash?0:key===guest?1:-1;
@@ -326,7 +341,7 @@ async function duelApi(req,DB,table=false){
     game.phase='closed';
     if(table)game.action=null;
     if(kind==='chess')game.restartBy=null;
-    if(kind==='fight')for(const p of game.state.players)p.form=0;
+    if(kind==='fight')clearFightControls(game);
     picks=undefined;
    }else if(op==='restart'){
     // The offer belongs to this exact revision. An intervening move, withdrawal

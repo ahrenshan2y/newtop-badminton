@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import {initial,styles,formTicks} from './web/fight-engine.mjs';
 import {person} from './web/fight-model.mjs';
+import {poseFrame,in3D} from './web/fight-art.mjs';
 import {skeleton} from './web/fight-motion.mjs';
 
+assert.equal(in3D(),false);
 const signatures=new Set(),stances=[];
 let count=0;
 for(const [id,style] of styles.entries()){
@@ -47,6 +49,21 @@ for(const [id,style] of styles.entries()){
  p.freeze=0;p.form=0;p.action='idle';p.skill=-1;
  model.update(p,17,null,false);
  assert.deepEqual(meshes().map(m=>m.material.uuid),materials.map(m=>m.uuid));
+ const sheet={naturalWidth:1254,naturalHeight:1254};
+ model.update(p,18,null,false,sheet);
+ const face=meshes().find(m=>m.material.map?.image===sheet);
+ assert.ok(face);
+ for(const uv of face.geometry.attributes.uv.array)assert.ok(uv>0&&uv<1);
+ assert.ok(face.geometry.index.count>3);
+ const idle=skeleton(p,1);
+ const crouch={...p,action:'crouch',crouch:true,age:10};
+ assert.equal(poseFrame(crouch,10),10);
+ assert.ok(skeleton(crouch,10).head[1]<idle.head[1]);
+ assert.equal(poseFrame({...p,action:'walk',guard:true},20),4);
+ model.update({...p,form:100},19,null,false,sheet);
+ assert.ok(!face.visible);
+ model.update(p,20,null,false,sheet);
+ assert.ok(face.visible);
 }
 assert.equal(signatures.size,styles.length);
 console.log('PASS 3D bodies, skills, frozen pose and restored materials ('+count+' poses)');

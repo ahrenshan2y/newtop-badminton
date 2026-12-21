@@ -1,4 +1,5 @@
 import * as T from './three.mjs';
+import {moveFor} from './fight-engine.mjs';
 
 // Build one vertex-colored mesh per moving part. Local +X follows the shaft;
 // the hand socket is the origin. No geometry is allocated by update().
@@ -221,10 +222,11 @@ function equipBow(root){
  return (p,pose,t,torso)=>{
   pack.position.fromArray(pose.neck);pack.quaternion.copy(torso);
   const firing=p.action==='punch'||p.action==='special',f=p.age;
-  const second=p.skill===1&&f>19;
-  const start=p.action==='punch'?9:second?27:15;
+  const shot=firing?moveFor(p.style===1?p:{...p,style:1}):null;
+  const second=shot?.type==='echo'&&f>19;
+  const start=second?shot.end:shot?.start;
   const phase=second?f-19:f;
-  const notch=firing&&f<start?clamp(phase/3):0;
+  const notch=shot&&f<start?clamp(phase/3):0;
   grip.fromArray(pose.hands[1]);
   y.fromArray(pose.aim[1]).normalize();
   x.set(1,0,.12);
@@ -238,7 +240,7 @@ function equipBow(root){
   const stretch=notch*clamp((grip.distanceTo(u)-17)/49);
   // Bend wood under tension. After release the string settles around the
   // braced position with a small damped oscillation.
-  const recoil=firing&&f>=start?4*Math.cos((f-start)*1.79)*Math.exp(-(f-start)*.59):0;
+  const recoil=shot&&f>=start?4*Math.cos((f-start)*1.79)*Math.exp(-(f-start)*.59):0;
   nock.copy(grip).addScaledVector(x,-17+recoil).addScaledVector(y,3);
   if(notch)nock.lerp(u,notch);
   M.makeBasis(x,y,z);

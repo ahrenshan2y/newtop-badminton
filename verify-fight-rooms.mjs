@@ -72,8 +72,8 @@ try{
  });
  await check('格斗只接收有效按键，不能提交伤害、胜者或改写时钟',async()=>{
   const room=await open(),{code}=room;
-  for(const bad of [{mask:0},{seq:0},{mask:512,seq:1},{mask:-1,seq:2},{mask:1,seq:'3'},
-   {mask:1,taps:512,seq:2},{mask:1,taps:1.5,seq:2},{mask:true,seq:2},{mask:1,seq:-1}]){
+  for(const bad of [{mask:0},{seq:0},{mask:4096,seq:1},{mask:-1,seq:2},{mask:1,seq:'3'},
+   {mask:1,taps:4096,seq:2},{mask:1,taps:1.5,seq:2},{mask:true,seq:2},{mask:1,seq:-1}]){
    await call('sync',0,code,bad,400);
   }
   await call('play',0,code,{action:{angle:0,power:1},rev:1},400);
@@ -127,11 +127,18 @@ try{
  await check('旧版对局延续血量与招式，再战时按选手档案载入新属性',async()=>{
   const {code}=await open();
   const legacy=JSON.parse(DB.sqlite.prepare('SELECT data FROM duel_rooms WHERE code=?').get(code).data);
+  delete legacy.state.hitstop;
   for(const [i,p] of legacy.state.players.entries()){
    delete p.maxHp;delete p.pace;delete p.form;
+   delete p.hitHeight;delete p.crouch;delete p.guard;delete p.buffered;
+   delete p.ultimateReady;delete p.phaseCd;delete p.variant;
    p.hp=70+i;p.style=8-i;
   }
   DB.sqlite.prepare('UPDATE duel_rooms SET data=? WHERE code=?').run(JSON.stringify(legacy),code);
+  const reconnected=await enter(code);
+  assert.equal(reconnected.state.hitstop,0);
+  assert.ok(reconnected.state.players.every(p=>p.phaseCd===0&&p.variant===''&&p.ultimateReady===false));
+  assert.ok(reconnected.state.players.every(p=>p.hitHeight===100&&p.crouch===false&&p.guard===false&&p.buffered===0));
   now+=125;
   const r=await sync(code,1,{seq:1,mask:2});
   assert.deepEqual(r.state.players.map(p=>[p.hp,p.maxHp,p.style]),[[70,100,8],[71,100,7]]);
@@ -183,24 +190,32 @@ try{
   const {state}=room;
   for(const p of state.players)p.energy=100;
   DB.sqlite.prepare('UPDATE duel_rooms SET data=? WHERE code=?').run(JSON.stringify(room),code);
-  // Both clients use the same public button as before. Only server ticks
-  // may start the form or change the remaining duration.
-  await sync(code,0,{seq:1,mask:0,taps:64});
+  // Only server ticks grant the ultimate after an explicit form activation.
+  await sync(code,0,{seq:1,mask:0,taps:2048});
   const checkFrame=async(milliseconds,masks)=>{
    now+=milliseconds;
    for(let j=0;j<milliseconds*60/1000;j++)step(state,j===0?masks:[0,0]);
    assert.deepEqual((await sync(code,0)).state,state);
    assert.deepEqual((await sync(code,1)).state,state);
   };
-  await checkFrame(1000,[64,0]);await checkFrame(500,[0,0]);
+  await checkFrame(50,[2048,0]);
+  assert.equal(state.players[0].ultimateReady,true);
+  await sync(code,0,{seq:2,mask:0,taps:64});
+  await checkFrame(950,[64,0]);await checkFrame(500,[0,0]);
+  assert.equal(state.players[0].ultimateReady,false);
   assert.deepEqual(state.players.map(p=>p.form),[formTicks-89,0]);
+  await sync(code,1,{seq:1,mask:0,taps:2048});
+  await checkFrame(50,[0,2048]);
+  assert.deepEqual(state.players.map(p=>p.ultimateReady),[false,true]);
+  assert.deepEqual((await enter(code)).state,state);
   await Promise.all([
-   sync(code,0,{seq:2,mask:0,taps:128,form:999}),
-   sync(code,1,{seq:1,mask:0,taps:64})
+   sync(code,0,{seq:3,mask:0,taps:128,form:999}),
+   sync(code,1,{seq:2,mask:0,taps:64})
   ]);
-  await checkFrame(250,[128,64]);
+  await checkFrame(200,[128,64]);
   const [a,b]=state.players;
   assert.equal(a.skill,0);assert.equal(b.skill,2);
+  assert.ok(state.players.every(p=>!p.ultimateReady));
   assert.equal(b.form-a.form,90);
   const cool=a.cool[0];await checkFrame(250,[0,0]);
   assert.equal(a.cool[0],cool-30);assert.equal(a.energy+b.energy,0);
@@ -229,9 +244,56 @@ try{
   now+=100;
   for(let i=0;i<6;i++)step(state,[128,0]);
   assert.deepEqual((await sync(code,1)).state,state);
-  const full=await sync(code,0,{mask:511,taps:511,seq:2});
-  assert.equal(full.inputs[0],511);
-  assert.equal(full.taps[0],511);
+  const full=await sync(code,0,{mask:4095,taps:4095,seq:2});
+  assert.equal(full.inputs[0],4095);
+  assert.equal(full.taps[0],4095);
+ });
+ await check('联机虚化穿身换边和方向出招可重连，双端仍与本地一致',async()=>{
+  const {code}=await open();
+  await ready(code);
+  const room=JSON.parse(DB.sqlite.prepare('SELECT data FROM duel_rooms WHERE code=?').get(code).data);
+  const {state}=room,[a,b]=state.players;
+  b.x=a.x+80;
+  DB.sqlite.prepare('UPDATE duel_rooms SET data=? WHERE code=?').run(JSON.stringify(room),code);
+  const checkFrame=async(frames,keys=[0,0])=>{
+   now+=frames*1000/60;
+   for(let i=0;i<frames;i++)step(state,i===0?keys:[0,0]);
+   assert.deepEqual((await sync(code)).state,state);
+   assert.deepEqual((await sync(code,1)).state,state);
+  };
+  await sync(code,0,{seq:1,mask:0,taps:1024});
+  await checkFrame(6,[1024,0]);assert.equal(a.action,'phase');
+  assert.deepEqual((await enter(code)).state,state);
+  await checkFrame(6);assert.ok(a.x>b.x);assert.equal(a.dir,-1);
+  await sync(code,0,{seq:2,mask:0,taps:1|16});
+  await sync(code,1,{seq:1,mask:0,taps:512|16});
+  await checkFrame(3,[17,528]);
+  assert.equal(a.variant,'forward');assert.equal(b.variant,'low');
+  assert.deepEqual((await enter(code)).state,state);
+  await checkFrame(21);assert.ok(a.hp<a.maxHp);assert.equal(b.hp,b.maxHp);
+ });
+ await check('联机 O 和 I 同按不自动释放，按住 I 及伪造资格不能再放一次',async()=>{
+  const {code}=await open();
+  await ready(code);
+  const room=JSON.parse(DB.sqlite.prepare('SELECT data FROM duel_rooms WHERE code=?').get(code).data);
+  room.state.players[0].energy=100;
+  DB.sqlite.prepare('UPDATE duel_rooms SET data=? WHERE code=?').run(JSON.stringify(room),code);
+  await sync(code,0,{seq:1,mask:2048|64});
+  now+=100;
+  const active=await sync(code,0,{seq:2,mask:64});
+  assert.equal(active.state.players[0].ultimateReady,true);
+  now+=150;
+  const held=await sync(code,0,{seq:3,mask:0});
+  assert.equal(held.state.players[0].skill,-1);assert.equal(held.state.players[0].ultimateReady,true);
+  await sync(code,0,{seq:4,mask:0,taps:64});
+  now+=100;
+  const first=(await sync(code,1)).state.players[0];
+  assert.equal(first.skill,2);assert.equal(first.ultimateReady,false);
+  now+=1000;
+  await sync(code,0,{seq:5,mask:0,taps:64,ultimateReady:true,energy:100});
+  now+=100;
+  const second=(await sync(code,1)).state.players[0];
+  assert.equal(second.skill,-1);assert.equal(second.ultimateReady,false);assert.ok(second.form>0);
  });
  await check('短按和同帧松开不会丢失，乱序或重复数据不能重放',async()=>{
   const {code}=await open();
@@ -249,6 +311,53 @@ try{
   const punch=await sync(code,1);
   assert.equal(punch.state.players[1].action,'punch');
   assert.deepEqual(await sync(code,1,{seq:2,mask:0,taps:16}),punch);
+ });
+ await check('联机下蹲闪拳、后退防守、停顿时短按接踢，重连保留完整状态',async()=>{
+  const {code}=await open();
+  await ready(code);
+  const game=JSON.parse(DB.sqlite.prepare('SELECT data FROM duel_rooms WHERE code=?').get(code).data);
+  const {state}=game,[a,b]=state.players;
+  b.x=a.x+80;
+  DB.sqlite.prepare('UPDATE duel_rooms SET data=? WHERE code=?').run(JSON.stringify(game),code);
+  const advance=async(ms,frames,keys)=>{
+   now+=ms;
+   for(let i=0;i<frames;i++)step(state,keys);
+   assert.deepEqual((await sync(code,0)).state,state);
+   assert.deepEqual((await sync(code,1)).state,state);
+  };
+  await sync(code,0,{seq:1,mask:16});
+  await sync(code,1,{seq:1,mask:514});
+  await advance(100,6,[16,514]);
+  assert.equal(b.crouch,true);assert.equal(b.guard,true);assert.equal(state.hitstop,0);
+  await sync(code,1,{seq:2,mask:2});
+  await advance(17,1,[16,2]);
+  assert.equal(b.action,'walk');assert.equal(b.guard,true);assert.equal(b.hp,b.maxHp);
+  assert.equal(state.hitstop,2);assert.equal(state.effects.at(-1).stop,2);
+  await sync(code,0,{seq:2,mask:0,taps:32});
+  await advance(17,1,[32,2]);
+  assert.equal(a.buffered,32);assert.equal(state.hitstop,1);
+  assert.deepEqual((await enter(code)).state,state);
+  await advance(100,6,[0,2]);
+  assert.equal(a.action,'kick');assert.equal(a.buffered,0);assert.equal(state.hitstop,0);
+ });
+ await check('联机停顿中认输或离房会清空姿态、暂停和按键',async()=>{
+  for(const op of ['resign','leave']){
+   const {code}=await open();
+   await ready(code);
+   const game=JSON.parse(DB.sqlite.prepare('SELECT data FROM duel_rooms WHERE code=?').get(code).data);
+   game.state.players[1].x=game.state.players[0].x+80;
+   DB.sqlite.prepare('UPDATE duel_rooms SET data=? WHERE code=?').run(JSON.stringify(game),code);
+   await sync(code,0,{seq:1,mask:32});await sync(code,1,{seq:1,mask:514});
+   now+=167;
+   const paused=await sync(code,0,{seq:2,mask:0,taps:16});
+   assert.equal(paused.state.hitstop,2);assert.equal(paused.state.players[1].crouch,true);
+   now+=17;
+   assert.equal((await sync(code)).state.players[0].buffered,16);
+   const ended=await call(op,0,code);
+   assert.equal(ended.state.hitstop,0);
+   assert.deepEqual(ended.inputs,[0,0]);assert.deepEqual(ended.taps,[0,0]);
+   assert.ok(ended.state.players.every(p=>!p.crouch&&!p.guard&&!p.buffered&&!p.queued&&!p.keys));
+  }
  });
  await check('两侧并发更新和聊天互不覆盖，固定帧与本地模拟一致',async()=>{
   const {code}=await open(),{state}=await ready(code);
@@ -283,7 +392,8 @@ try{
  await check('服务端从按键判定命中与胜负，三局两胜后同步停表',async()=>{
   const {code}=await open();
   let r=await ready(code);
-  for(let i=1;i<=360&&r.phase==='playing';i++){
+  // Allow the extra three frozen ticks after each light attack.
+  for(let i=1;i<=420&&r.phase==='playing';i++){
    const [a,b]=r.state.players;
    const mask=Math.abs(a.x-b.x)<92?16:a.x<b.x?2:1;
    now+=125;

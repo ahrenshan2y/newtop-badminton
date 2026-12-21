@@ -160,7 +160,7 @@ function mount(g){
  $('#undo span').textContent=g.kind==='pool'?'撤回一杆':'悔棋';
  if(g.kind==='fight'){
   g.view=fight.mount(surface,g,{
-   tone,blocked:()=>sheet.open||chat.isOpen(),poke:()=>poll(g,true),
+   tone,getAudio:()=>sound?audio:null,blocked:()=>sheet.open||chat.isOpen(),poke:()=>poll(g,true),
    finish:state=>{
     if(current!==g||g.online||g.phase==='over')return;
     g.state=state;g.phase='over';refresh(g);result(g);
