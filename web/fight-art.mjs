@@ -358,7 +358,8 @@ function weight(p,t,side,frame,opponent){
 }
 
 const cameras=new WeakMap();
-// Pan with the pair. The distance between them never sets the lens.
+// Keep the close-up through melee range. Ease out with the fighters,
+// retaining at least 85% of their grounded size at the far wall.
 export function followPair(players,previous,dt){
  const [a,b]=players,mid=(a.x+b.x)*.5;
  const air=Math.max(a.y,b.y),base=419+19*ramp(5,150,air);
@@ -366,11 +367,13 @@ export function followPair(players,previous,dt){
  const lifted=previous?previous.base+(base-previous.base)*blend:base;
  // Keep headroom on high jumps, then ease back onto the ground.
  const ceiling=(lifted-82)/(192+air);
- const scale=Math.min(ceiling,previous?previous.scale+(1.34-previous.scale)*blend:1.34);
+ const target=1-.15*ramp(230,1010,Math.abs(a.x-b.x));
+ const lens=previous?previous.lens+(target-previous.lens)*blend:target;
+ const scale=Math.min(ceiling,previous?previous.scale+(1.34*target-previous.scale)*blend:1.34*target);
  const half=480/scale;
  const aim=clamp(mid,arenaLeft-117+half,arenaRight+117-half);
  const x=previous?previous.x+(aim-previous.x)*blend:aim;
- return {x,base:lifted,scale};
+ return {x,base:lifted,scale,lens};
 }
 
 // Keep both bodies and the first 60 world units around each hand at
@@ -383,23 +386,24 @@ export function stageX(view,x){
 export function composeView(pair,players,moment,screen){
  const [a,b]=players,mid=(a.x+b.x)*.5,distance=Math.abs(a.x-b.x);
  const width=screen?Math.min(960,486*screen.ratio):960;
- let {x,base,scale}=pair;
+ let {x,base,scale,lens}=pair;
  let span=width;
  if(screen){
   span=screen.duo?width:clamp((screen.gap??width*.68)+142,width*.8,width);
   if(screen.duo)base=clamp(screen.base??356,302,372);
-  scale=Math.min(scale,screen.duo?1.19:1.28,(base-105)/(190+Math.max(a.y,b.y)));
+  scale=Math.min(scale,(screen.duo?1.19:1.28)*lens,(base-105)/(190+Math.max(a.y,b.y)));
   x=mid+(screen.duo?0:clamp(screen.shift||0,-48,48)/scale);
  }
- // Preserve close combat exactly. The smooth falloff means the fighters
- // continue to separate as either retreats, all the way to the walls.
- const limit=Math.max(254,span/scale-196),start=Math.min(340,limit*.68);
+ // Hold the minimum span in screen units. As the lens widens, the
+ // gap on screen must keep growing too, even on a narrow phone.
+ const limit=Math.min(width/scale-196,Math.max(254/lens,span/scale-196));
+ const start=Math.min(340/lens,limit*.68);
  const extra=Math.max(0,distance-start);
  const trim=extra*extra/(2*(extra+limit-start));
  const visible=distance-2*trim;
  const margin=Math.max(0,(width/scale-visible)*.5-98);
  x=clamp(x,mid-margin,mid+margin);
- const view={x,base,scale,mid,distance,trim};
+ const view={x,base,scale,lens,mid,distance,trim};
  if(!moment?.zoom)return view;
  const hero=players[moment.side],mix=moment.zoom;
  const focus=moment.both?Math.max(scale,Math.min(1.7,width/(visible+205))):2.58;

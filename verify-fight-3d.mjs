@@ -101,10 +101,11 @@ assert.equal(signatures.size,styles.length);
 console.log('PASS 3D bodies, skills, frozen pose and restored materials ('+count+' poses)');
 
 // A fast cross-up, a jump and a full retreat cannot outrun the camera.
-let view;
+let view,pair;
 const track=(x,y,u,v)=>{
  const players=[{x,y},{x:u,y:v}];
- view=composeView(followPair(players,view,1),players);
+ pair=followPair(players,pair,1);
+ view=composeView(pair,players);
  for(const p of players){
   const center=480+(stageX(view,p.x)-view.x)*view.scale;
   assert.ok(center>=95*view.scale&&center<=960-95*view.scale);
@@ -113,31 +114,47 @@ const track=(x,y,u,v)=>{
 };
 for(let i=0;i<180;i++)track(320+i*4,0,430+i*4,i%60<34?(i%60)*(34-i%60)/2:0);
 assert.ok(view.x>700);
-view=null;track(975,0,arenaRight,0);
+pair=null;track(975,0,arenaRight,0);
 const near=view.scale;
 for(let x=970;x>arenaLeft;x-=18)track(x,0,arenaRight,0);
 track(arenaLeft,0,arenaRight,0);
-assert.equal(view.scale,near);
+assert.ok(view.scale>=near*.85-1e-8&&view.scale<near*.86);
 for(let x=arenaRight;x>arenaLeft+60;x-=9)track(arenaLeft,0,x,0);
 assert.ok(view.x<0);
 for(const screen of [null,{ratio:1.4,gap:270,shift:73},{ratio:2.16,gap:541},{ratio:1.8,duo:true,base:345}]){
- let scale,previous=0;
+ let scale,previous=0,previousScale=Infinity;
  for(let d=62;d<=arenaRight-arenaLeft;d++){
   const players=[{x:arenaLeft,y:0},{x:arenaLeft+d,y:0}];
   const camera=composeView(followPair(players,null,0),players,null,screen);
   scale??=camera.scale;
-  assert.equal(camera.scale,scale);
+  const ratio=camera.scale/scale;
+  assert.ok(ratio>=.85-1e-8&&ratio<=1+1e-8);
+  assert.ok(camera.scale<=previousScale+1e-9);
+  if(d<=230)assert.equal(ratio,1);
+  if(d===620)assert.ok(Math.abs(ratio-.925)<1e-8);
+  if(d>=1010)assert.ok(Math.abs(ratio-.85)<1e-8);
+  previousScale=camera.scale;
   const x=v=>stageX(camera,v);
   const lo=x(arenaLeft),hi=x(arenaLeft+d);
-  assert.ok(hi-lo>previous);
-  previous=hi-lo;
-  for(const a of [hi,lo])assert.ok((Math.abs(a-camera.x)+92)*scale<Math.min(480,243*(screen?.ratio||2)));
+  assert.ok((hi-lo)*camera.scale>previous);
+  previous=(hi-lo)*camera.scale;
+  for(const a of [hi,lo])assert.ok((Math.abs(a-camera.x)+92)*camera.scale<Math.min(480,243*(screen?.ratio||2)));
   assert.ok(Math.abs(x(arenaLeft+d-45)-(hi-45))<1e-6);
   assert.ok(Math.abs(x(arenaLeft+45)-(lo+45))<1e-6);
   assert.ok(Math.abs(x(arenaLeft+d/2)-(lo+hi)/2)<1e-6);
  }
 }
-console.log("PASS 双方后撤至场地边缘，镜头倍率固定，飞行物与接触点同步");
+// A sudden retreat and a return to melee are eased rather than snapped.
+const close=[{x:395,y:0},{x:565,y:0}],far=[{x:arenaRight,y:0},{x:arenaLeft,y:0}];
+let moving=followPair(close,null,0);
+for(const actors of [far,close]){
+ const from=moving.scale,to=followPair(actors,null,0).scale;
+ moving=followPair(actors,moving,1);
+ assert.ok(Math.abs(moving.scale-from)<Math.abs(to-from)*.2);
+ for(let i=0;i<100;i++)moving=followPair(actors,moving,1);
+ assert.ok(Math.abs(moving.scale-to)<1e-6);
+}
+console.log("PASS 双方后撤平滑缩放至 85%，近身恢复原尺寸，飞行物与接触点同步");
 const simultaneous=initial([4,5]);
 simultaneous.phase='fight';
 simultaneous.players.forEach(p=>p.energy=100);
