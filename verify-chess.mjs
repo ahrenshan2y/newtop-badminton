@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {initial,play,computer,mount,rules} from './web/chess.mjs';
 import {inCheck,legalMoves} from './web/chess-engine.mjs';
+import {phrases,validPhrase} from './web/chess-phrases.mjs';
 let tests=0;
 function test(name,check){check();tests++;console.log('PASS '+name)}
 function position(pieces,turn=0){
@@ -92,5 +93,17 @@ test('电脑红黑双方回合着法合法且不篡改原局面',()=>{
   assert.ok(JSON.stringify(a).length<600);
   state=play(state,a);
  }
+});
+test('快捷语与聊天输入规则一致，常用语只从当前浏览器读取',()=>{
+ const stock=phrases({getItem(){throw Error('disabled')}});
+ assert.ok(stock.every(validPhrase));
+ assert.ok(stock.some(text=>text.includes('等的花都谢了')));
+ assert.ok(stock.some(text=>text.includes('太烂了')));
+ for(const text of [' ',null,1,'<script>','x\ny','落'.repeat(101)])assert.equal(validPhrase(text),false);
+ assert.ok(validPhrase('落'.repeat(100)));
+ const read=data=>phrases({getItem:()=>data});
+ assert.deepEqual(read(JSON.stringify(['好棋！'])),['好棋！']);
+ assert.deepEqual(read('[]'),[]);
+ for(const bad of ['{','[null]','{}','["<img>"]'])assert.deepEqual(read(bad),stock);
 });
 console.log('Verified '+tests+' xiangqi groups.');

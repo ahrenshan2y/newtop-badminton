@@ -98,12 +98,18 @@ export function createChat({send,release}){
   el('.dc-opponent').textContent=config.label;
   for(const [index,button] of [...replies].entries())button.textContent=config.quick[index];
   log.scrollTop=log.scrollHeight;
+  return text=>{
+   if(busy||docked!==config||panel.hidden)return false;
+   post(text,false);
+   return true;
+  };
  }
  function stop(){
   room++;
   if(docked){
    docked=null;
    el('.q-speaker')?.remove();
+   el('.q-presets')?.remove();
    document.body.append(panel);
    el('.dc-heading button').hidden=false;
    for(const [index,button] of [...replies].entries())button.textContent=['好球！','稍等一下','再来一局'][index];

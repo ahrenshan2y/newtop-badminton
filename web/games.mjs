@@ -152,7 +152,7 @@ function mount(g){
  if(g.kind==='chess'){
   refreshFaces(g);
   chat.start(g.names,g.side);g.chatStarted=true;
-  dockChess(g,chat);
+  dockChess(g,chat,{box,closeSheet,alertText});
  }else if(g.online){
   chat.start(g.names,g.side);g.chatStarted=true;
  }

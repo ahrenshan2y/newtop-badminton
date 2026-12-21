@@ -235,3 +235,36 @@
 }
 @media (max-height:820px) and (orientation:portrait) and (max-width:680px){.xq-stack .dc-quick{display:none}}
 @media (max-width:361px){[data-game=chess] .table-buttons svg{display:none}}
+
+/* Always reachable, including landscape screens where shortcut chips are hidden. */
+.xq-stack .dc-heading .q-presets{
+ flex-shrink:0;gap:3px;margin:0 0 0 2px;padding:3px 8px;width:auto;height:26px;
+ background:#f6c48414;border:1px solid #f6c48445;border-radius:8px;
+ font-size:12px;color:#ffdaaa;font-weight:650
+}
+.xq-stack .dc-heading .q-presets svg{width:14px;height:14px;fill:currentColor;stroke-width:1}
+.xq-stack .dc-heading .q-presets:hover{background:#ffcb8030}
+.xq-stack .dc-heading:has(.q-speaker) .dc-opponent{display:none}
+@container (max-width:290px){
+ .xq-stack .dc-heading{gap:4px}
+ .xq-stack .dc-heading strong{font-size:14px}
+ .xq-stack .dc-heading .q-speaker{padding-inline:6px}
+ .xq-stack .dc-heading .q-presets{padding-inline:5px}
+ .xq-stack .dc-heading:before{display:none}
+}
+.q-actions,.q-edit-info,.q-edit-nav{display:flex;align-items:center;gap:10px;font-size:13px;color:#b5c8da}
+.q-actions span,.q-edit-info span{margin-right:auto}
+#sheet-body .q-actions button{min-height:34px;padding:5px 12px;border:1px solid var(--line);font-size:14px;color:#f0f5ff;border-radius:9px}
+#sheet-body .q-actions .q-add{background:var(--accent);color:#1b1916;border-color:transparent}
+.q-lines{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;max-height:min(56dvh,430px);overflow-y:auto;scrollbar-width:thin;padding:2px;overscroll-behavior:contain}
+#sheet-body .q-lines button{
+ min-height:46px;padding:10px 12px;text-align:left;justify-content:space-between;
+ font-size:15px;font-weight:550;line-height:1.55;border-radius:10px;
+ background:#c5dfff09;border:1px solid #c5dfff20;overflow-wrap:anywhere;white-space:pre-wrap
+}
+#sheet-body .q-lines button:focus-visible{outline-offset:-2px}
+.q-lines svg{color:var(--xq-accent,#ffd195);width:16px}
+#sheet-body .q-lines button:hover{border-color:var(--accent);background:#ffd1950c}
+.q-edit-info{margin-top:-6px}
+.q-edit-nav{justify-content:space-between}
+#sheet-body .q-edit .q-remove{color:#ffad9c}
