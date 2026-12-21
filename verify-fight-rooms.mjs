@@ -2,8 +2,19 @@ import assert from 'node:assert/strict';
 import worker from './server/worker.mjs';
 import {localDB} from './local-db.mjs';
 import {initial,step} from './web/fight-engine.mjs';
+import {initialState} from './web/engine.mjs';
 
 const DB=localDB(),tokens=[crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID()];
+const ids=['p-3','p-2','p-1','p-0','p-13','p-4','p-5','p-7','p-14'];
+const entry=i=>({name:'选手'+i,playerId:ids[i]});
+const tournament=initialState();
+for(const p of tournament.players){
+ const i=ids.indexOf(p.id);
+ if(i>=0){p.name=entry(i).name;p.confirmed=true}
+}
+const original=JSON.stringify(tournament);
+DB.sqlite.prepare('INSERT INTO tournament_state (id,revision,data,updated_at,changed_by) VALUES (?,?,?,?,?)')
+ .run('main',1,original,new Date().toISOString(),'测试');
 const realTime=Date.now;
 let now=Date.now(),checks=0;
 Date.now=()=>now;
@@ -25,8 +36,8 @@ async function call(op,side,code,extra={},expected=200){
  for(const token of tokens)assert.ok(!JSON.stringify(data).includes(token));
  return data;
 }
-const host=()=>call('create',0,null,{name:'甲',playerId:'p-a',avatar:'unused-image'});
-const enter=code=>call('join',1,code,{name:'乙',playerId:'p-b'});
+const host=()=>call('create',0,null,{...entry(0),avatar:'unused-image'});
+const enter=code=>call('join',1,code,entry(1));
 const open=async()=>enter((await host()).code);
 const sync=(code,side=0,data={})=>call('sync',side,code,data);
 async function ready(code){
@@ -41,18 +52,20 @@ async function ready(code){
 try{
  await check('双方头像编号与房间绑定，重连保留，第三人不可控制',async()=>{
   const room=await host(),{code}=room;
-  assert.deepEqual(room.playerIds,['p-a',null]);
+  assert.deepEqual(room.playerIds,[ids[0],null]);
   assert.deepEqual(room.state,initial());
   now+=5000;
   assert.deepEqual(await sync(code,0,{mask:2,seq:1}),room);
   await call('resign',0,code,{},409);
   await call('join',1,code,{name:'乙',playerId:'bad id'},400);
   const game=await enter(code);
-  assert.deepEqual(game.playerIds,['p-a','p-b']);
+  assert.deepEqual(game.playerIds,ids.slice(0,2));
+  assert.deepEqual(game.names,[entry(0).name,entry(1).name]);
   assert.deepEqual(game.state,initial());
   assert.equal(game.phase,'playing');
-  assert.deepEqual(await call('join',1,code,{name:'丙',playerId:'other'}),game);
-  await call('join',2,code,{name:'丙'},409);
+  assert.deepEqual(await enter(code),game);
+  await call('join',1,code,entry(2),409);
+  await call('join',2,code,entry(2),409);
   for(const op of ['leave','sync','resign','again'])await call(op,2,code,{},403);
   for(const kind of ['chess','pool'])await call('sync',0,code,{kind},404);
   assert.ok(!DB.sqlite.prepare('SELECT data FROM duel_rooms WHERE code=?').get(code).data.includes('unused-image'));
@@ -68,29 +81,68 @@ try{
   await call('again',0,code,{},409);
   assert.deepEqual(await sync(code,1,{timing:{at:1},inputs:[1,2],state:{winner:1}}),room);
  });
- await check('流派按席位绑定，重连及双方再战保留原本选择',async()=>{
-  const styles=r=>r.state.players.map(p=>p.style);
-  assert.deepEqual(styles(await open()),[0,1]);
-  const room=await call('create',0,null,{name:'甲',playerId:'p-a',style:8});
-  const {code}=room;
-  assert.deepEqual(styles(room),[8,1]);
-  for(const style of [-1,9,1.5,null,'3',true,[]]){
-   await call('create',0,null,{name:'甲',style},400);
-   await call('join',1,code,{name:'乙',style},400);
+ await check('缺失或未确认的档案、假名、指定技能与重复选人均不会占用房间',async()=>{
+  const {code}=await host();
+  for(const bad of [{},{name:'乙'},{...entry(1),playerId:'p-15'},{...entry(1),playerId:null},
+    {...entry(1),name:entry(2).name},{...entry(1),style:4},{...entry(1),style:null},{...entry(1),styles:[0,1]}]){
+   await call('create',0,null,bad,400);
+   await call('join',1,code,bad,400);
   }
-  const game=await call('join',1,code,{name:'乙',playerId:'p-b',style:0});
-  assert.deepEqual(game.state,initial([8,0]));
-  assert.deepEqual(await call('join',1,code,{name:'丙',style:2}),game);
-  assert.deepEqual(styles(await sync(code,0,{style:4})),[8,0]);
+  await call('join',1,code,entry(0),409);
+  const update=DB.sqlite.prepare("UPDATE tournament_state SET data=? WHERE id='main'");
+  const disabled=structuredClone(tournament);
+  disabled.players.find(p=>p.id===ids[1]).confirmed=false;
+  update.run(JSON.stringify(disabled));
+  await call('create',0,null,entry(1),400);
+  await call('join',1,code,entry(1),400);
+  const renamed=structuredClone(tournament);
+  renamed.players.find(p=>p.id===ids[0]).name='已改名';
+  update.run(JSON.stringify(renamed));
+  await call('join',1,code,entry(1),409);
+  update.run(original);
+  assert.equal((await sync(code)).phase,'waiting');
+  assert.equal((await enter(code)).phase,'playing');
+ });
+ await check('九位选手按档案锁定属性与技能，重连和再战不可调换',async()=>{
+  for(let i=0;i<ids.length;i++){
+   const j=(i+1)%ids.length;
+   const room=await call('create',0,null,entry(i));
+   const {code}=room;
+   assert.equal(room.state.players[0].style,i);
+   const game=await call('join',1,code,entry(j));
+   assert.deepEqual(game.state,initial([i,j]));
+   assert.deepEqual(game.playerIds,[ids[i],ids[j]]);
+   assert.deepEqual(await call('join',1,code,entry(j)),game);
+   await call('sync',0,code,{style:2},400);
+   await call('sync',0,code,entry(j),400);
+   await call('resign',0,code);
+   await call('again',0,code,{style:5},400);
+   await call('again',0,code,entry(j),400);
+   await call('again',0,code);
+   const restarted=await call('again',1,code);
+   assert.deepEqual(restarted.state,game.state);
+   assert.deepEqual(restarted.playerIds,game.playerIds);
+  }
+ });
+ await check('旧版对局延续血量与招式，再战时按选手档案载入新属性',async()=>{
+  const {code}=await open();
+  const legacy=JSON.parse(DB.sqlite.prepare('SELECT data FROM duel_rooms WHERE code=?').get(code).data);
+  for(const [i,p] of legacy.state.players.entries()){
+   delete p.maxHp;delete p.pace;
+   p.hp=70+i;p.style=8-i;
+  }
+  DB.sqlite.prepare('UPDATE duel_rooms SET data=? WHERE code=?').run(JSON.stringify(legacy),code);
+  now+=125;
+  const r=await sync(code,1,{seq:1,mask:2});
+  assert.deepEqual(r.state.players.map(p=>[p.hp,p.maxHp,p.style]),[[70,100,8],[71,100,7]]);
   await call('resign',0,code);
-  await call('again',0,code,{style:3});
-  const restarted=await call('again',1,code);
-  assert.deepEqual(restarted.state,game.state);
-  assert.deepEqual(restarted.playerIds,game.playerIds);
+  await call('again',0,code);
+  const next=await call('again',1,code);
+  assert.deepEqual(next.state,initial([0,1]));
  });
  await check('双方技能短按与长按同步到对应流派，冷却及动作与本地一致',async()=>{
-  const {code}=await call('create',0,null,{name:'甲',style:4});
-  await call('join',1,code,{name:'乙',style:7});
+  const {code}=await call('create',0,null,entry(4));
+  await call('join',1,code,entry(7));
   const {state}=await ready(code);
   await Promise.all([
    sync(code,0,{mask:128,seq:1}),
@@ -186,7 +238,7 @@ try{
   assert.deepEqual(await call('again',0,code),voted);
   const r=await call('again',1,code);
   assert.deepEqual(r.chat,chat.chat);
-  assert.deepEqual(r.playerIds,['p-a','p-b']);
+  assert.deepEqual(r.playerIds,ids.slice(0,2));
   assert.deepEqual(r.state,initial());
   assert.deepEqual(r.inputs,[0,0]);
   assert.deepEqual(r.taps,[0,0]);
@@ -195,9 +247,8 @@ try{
   assert.equal((await sync(code,1,{seq:now,mask:1})).phase,'closed');
   now+=3600001;
   await call('sync',0,code,{},404);
-  for(const table of ['tournament_state','tournament_history']){
-   assert.equal(DB.sqlite.prepare('SELECT COUNT(*) AS n FROM '+table).get().n,0);
-  }
+  assert.equal(DB.sqlite.prepare("SELECT data FROM tournament_state WHERE id='main'").get().data,original);
+  assert.equal(DB.sqlite.prepare('SELECT COUNT(*) AS n FROM tournament_history').get().n,0);
  });
 }finally{
  Date.now=realTime;

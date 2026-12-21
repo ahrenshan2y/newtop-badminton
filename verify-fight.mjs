@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
-import {initial,step,bot,styles} from './web/fight-engine.mjs';
+import {initial,step,bot,styles,fighterIndex} from './web/fight-engine.mjs';
+import {readFileSync} from 'node:fs';
+import {frames} from './web/fight-frames.mjs';
+import {poseFrame} from './web/fight-art.mjs';
 let n=0;
 function test(name,check){check();n++;console.log('PASS '+name)}
 function run(s,frames,masks=[0,0]){
  for(let i=0;i<frames;i++)step(s,masks);
  return s;
 }
-function ready(distance=80){
- const s=initial();
+function ready(distance=80,ids=[0,0]){
+ const s=initial(ids);
  run(s,s.wait);
  s.players[0].x=320;s.players[1].x=320+distance;
  return s;
@@ -26,9 +29,9 @@ test('行走不会穿过对方或越界，跳过对手后自动转向',()=>{
  run(s,160,[2,1]);assert.equal(a.x,914);assert.equal(b.x,46);
 });
 test('远距离挥空，命中只扣一次血，拳脚距离不同',()=>{
- const s=ready(140),[a,b]=s.players;
- run(s,19,[16,0]);assert.equal(b.hp,100);
- run(s,25,[32,0]);assert.equal(b.hp,89);assert.ok(b.x>460);
+ const s=ready(140,[2,0]),[a,b]=s.players;
+ step(s,[16,0]);run(s,18);assert.equal(b.hp,100);
+ run(s,25,[32,0]);assert.equal(b.hp,88);assert.ok(b.x>460);
  assert.equal(a.combo,1);assert.ok(a.energy>0&&b.energy>0);
  run(s,60);assert.equal(a.combo,0);
 });
@@ -93,12 +96,12 @@ test('联机快照序列化后继续运行与逐帧运行一致',()=>{
    const snapshot=JSON.stringify(copy);assert.ok(snapshot.length<2048);
    copy=JSON.parse(snapshot);assert.deepEqual(s,copy);
   }
-  for(const p of s.players)assert.ok(p.hp>=0&&p.hp<=100&&p.energy>=0&&p.energy<=100&&p.y>=0&&p.y<=153);
+  for(const p of s.players)assert.ok(p.hp>=0&&p.hp<=p.maxHp&&p.energy>=0&&p.energy<=100&&p.y>=0&&p.y<=153);
  }
  assert.deepEqual(s,copy);assert.equal(s.phase,'over');
 });
 function cast(style,skill,gap=80,response=0){
- const s=initial([style,1]);
+ const s=initial([style,0]);
  run(s,s.wait);
  const [p,q]=s.players;
  q.x=p.x+gap;
@@ -119,8 +122,8 @@ test('九种流派的 27 个独立技能都有判定，抢攻与反击可命中'
    else assert.equal(p.cool[j],m.cool);
    if(m.type==='counter')step(s,[0,16]);
    run(s,75);
-   assert.ok(q.hp<100&&p.hp===100,m.name);
-   if(m.hits)assert.equal(100-q.hp,m.damage*m.hits);
+   assert.ok(q.hp<q.maxHp&&p.hp===p.maxHp,m.name);
+   if(m.hits)assert.equal(q.maxHp-q.hp,Math.round(m.damage*style.stats.attack/100)*m.hits);
   }
  }
 });
@@ -130,7 +133,7 @@ test('技能冷却独立，换局保留流派并恢复技能',()=>{
  step(s,[256,0]);assert.equal(p.skill,1);
  assert.ok(p.cool[1]>p.cool[0]&&p.cool[0]>0);
  s.clock=1;step(s);run(s,s.wait);
- assert.deepEqual(s.players.map(p=>p.style),[6,1]);
+ assert.deepEqual(s.players.map(p=>p.style),[6,0]);
  assert.deepEqual(s.players[0].cool,[0,0]);
  assert.deepEqual(initial([10,null]).players.map(p=>p.style),[0,1]);
 });
@@ -143,21 +146,21 @@ test('连续双击方向键冲刺，可直接转为进攻或防守',()=>{
 });
 test('擒拿可破防，滑铲能避高拳，肩撞抗打，反击有空窗',()=>{
  const grab=cast(2,0,80,8);
- run(grab,8,[0,8]);assert.equal(grab.players[1].hp,85);
+ run(grab,8,[0,8]);assert.equal(grab.players[1].hp,84);
  const slip=cast(6,0,80,16);
- run(slip,18);assert.equal(slip.players[0].hp,100);assert.equal(slip.players[1].hp,88);
+ run(slip,18);assert.equal(slip.players[0].hp,92);assert.equal(slip.players[1].hp,87);
  const armor=cast(2,1,80,16);
- run(armor,8);assert.equal(armor.players[0].hp,97);assert.equal(armor.players[0].action,'punch');
+ run(armor,8);assert.equal(armor.players[0].hp,105);assert.equal(armor.players[0].action,'punch');
  const counter=cast(3,0);
  run(counter,28);assert.equal(counter.players[1].hp,100);
 });
 test('射程、落点与追击不同，命中变化不依赖绘制或设备',()=>{
  const hp=(i,j,range)=>run(cast(i,j,range),80).players[1].hp;
  assert.equal(hp(2,2,430),100);
- assert.equal(hp(2,2,180),71);
+ assert.equal(hp(2,2,180),70);
  assert.equal(hp(1,2,430),73);
- assert.equal(hp(3,2,430),74);
- assert.equal(hp(4,2,430),73);
+ assert.equal(hp(3,2,430),76);
+ assert.equal(hp(4,2,430),69);
  const escape=cast(4,2,230);run(escape,52,[0,2]);assert.equal(escape.players[1].hp,100);
  const freeze=cast(5,1,202);run(freeze,31);assert.ok(freeze.players[1].stun>30);
 });
@@ -175,5 +178,80 @@ test('电脑使用技能，九种流派均可在联机快照间继续模拟',()=
   }
   assert.ok(skill);assert.deepEqual(s,copy);
  }
+});
+test('按档案编号锁定职业，未知编号不分配角色',()=>{
+ const ids=['p-13','p-2','p-3','p-1','p-4','p-0','p-5','p-7','p-14'];
+ const names=['烈焰火人','疾风弓手','雷霆剑客','铁拳斗士','极寒冰人','潮汐武僧','暗影刺客','岩锤卫士','星辉法师'];
+ assert.deepEqual(ids.map(id=>styles[fighterIndex(id)].name),names);
+ // Roster order: Ahrens belongs to the ice kit, Claudio to the fire kit.
+ const ice=styles[fighterIndex('p-4')],fire=styles[fighterIndex('p-13')];
+ assert.deepEqual([ice.basic.name,...ice.moves.map(m=>m.name)],['冰拳','白刃扫','霜晶','冰川涌']);
+ assert.deepEqual([fire.basic.name,...fire.moves.map(m=>m.name)],['火拳','焰星','燃芯','星火坠']);
+ for(const id of ['','p-8','p-13 ','雷霆剑客',null,0])assert.equal(fighterIndex(id),-1);
+ assert.equal(new Set(styles.map(r=>r.basic.name)).size,9);
+ assert.equal(new Set(styles.map(r=>JSON.stringify(r.stats))).size,9);
+});
+test('面板血量、跑速、攻击、防御影响实际对局',()=>{
+ for(const [i,r] of styles.entries()){
+  const target=(i+1)%styles.length;
+  const s=ready(460,[i,target]),[a,b]=s.players;
+  assert.equal(a.maxHp,r.stats.hp);assert.equal(a.hp,a.maxHp);
+  run(s,20,[2,0]);assert.equal(a.x-320,r.stats.speed);
+  b.x=a.x+80;
+  step(s,[32,0]);run(s,10);
+  assert.equal(b.maxHp-b.hp,Math.round(11*r.stats.attack/styles[target].stats.defense));
+ }
+});
+test('九种普攻，弓箭可远射与跳射，长剑比拳套触及更远',()=>{
+ const attack=(id,gap=80,mask=16)=>{
+  const s=ready(gap,[id,0]);step(s,[mask,0]);run(s,42);
+  return s.players[1].hp;
+ };
+ for(let i=0;i<styles.length;i++)assert.ok(attack(i)<100);
+ assert.ok(attack(1,430)<100);assert.equal(attack(1,430,20),100);
+ assert.ok(attack(0,160)<100);assert.equal(attack(2,160),100);
+ const s=ready(430,[1,7]);step(s,[20,0]);run(s,9);
+ assert.equal(s.shots[0].type,'arrow');assert.ok(s.shots[0].y>106);
+});
+test('时间到按剩余血量比例判胜，换局时各自满血',()=>{
+ const s=ready(430,[6,7]),[a,b]=s.players;
+ a.hp=68;b.hp=71;s.clock=1;step(s);
+ assert.equal(s.roundWinner,0);
+ run(s,s.wait);assert.ok(s.players.every(p=>p.hp===p.maxHp));
+ run(s,s.wait);s.clock=1;step(s);
+ assert.equal(s.roundWinner,-1);
+});
+test('九套独立角色图集，144 个动作的裁剪和脚底坐标都在图内',()=>{
+ assert.equal(frames.length,styles.length);
+ for(const [id,poses] of frames.entries()){
+  const data=readFileSync(new URL('./web/fighter-'+id+'.webp',import.meta.url));
+  assert.equal(data.toString('ascii',8,16),'WEBPVP8X');
+  assert.ok(data[20]&16,'missing alpha channel');
+  const width=data.readUIntLE(24,3)+1,height=data.readUIntLE(27,3)+1;
+  assert.equal(poses.length,16);
+  for(const [x,y,w,h,foot,ground] of poses){
+   assert.ok(x>=0&&y>=0&&w>0&&h>0&&x+w<=width&&y+h<=height);
+   assert.ok(foot>=x&&foot<x+w&&ground>=y&&ground<y+h);
+  }
+ }
+});
+test('技能、出手帧、格挡和倒地使用对应姿势',()=>{
+ for(const [style,kit] of styles.entries()){
+  const pose=(action,age=0,skill=-1)=>poseFrame({style,action,age,skill,chain:1},age);
+  assert.equal(pose('block'),4);
+  assert.equal(pose('ko',12),15);
+  assert.equal(pose('kick',9),9);
+  for(const [index,move] of [kit.basic,...kit.moves].entries()){
+   const sequence=new Set();
+   for(let age=0;age<move.length;age++){
+    const frame=pose(move.action,age,index-1);
+    assert.ok(frames[style][frame]);
+    sequence.add(frame);
+   }
+   if(move.action!=='block')assert.ok(sequence.size>1,kit.name);
+  }
+ }
+ assert.equal(poseFrame({style:fighterIndex('p-4'),action:'kick',skill:0,age:10},10),12);
+ assert.equal(poseFrame({style:fighterIndex('p-13'),action:'special',skill:2,age:15},15),12);
 });
 console.log('Verified '+n+' fighting groups.');

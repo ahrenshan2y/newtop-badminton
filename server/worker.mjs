@@ -38,15 +38,16 @@ async function duelPayload(req){
 
 // Games share room codes and seat authentication, never match state.
 const tableEngine=kind=>kind==='chess'?chessEngine:poolEngine;
-const tableState=(kind,names,playerIds,styles)=>({
+const fixedFighters=ids=>fightEngine.initial(ids.map(fightEngine.fighterIndex));
+const tableState=(kind,names,playerIds)=>({
  kind,names,phase:names[1]?'playing':'waiting',action:null,again:[false,false],
- state:kind==='fight'?fightEngine.initial(styles):tableEngine(kind).initial(),
+ state:kind==='fight'?fixedFighters(playerIds):tableEngine(kind).initial(),
  ...(kind==='fight'?{playerIds,inputs:[0,0],taps:[0,0]}:{}),
  ...(kind==='chess'?{playerIds,restartBy:null}:{})
 });
-async function createDuel(DB,name,host,playerId,kind,style){
+async function createDuel(DB,name,host,playerId,kind){
  const names=[name,''],playerIds=[playerId??null,null];
- const game=kind?tableState(kind,names,playerIds,[style??0,1]):duelState(names,playerIds),now=Date.now();
+ const game=kind?tableState(kind,names,playerIds):duelState(names,playerIds),now=Date.now();
  for(let attempt=0;attempt<5;attempt++){
   const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const code=Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>alphabet[n&31]).join('');
@@ -145,6 +146,21 @@ function validTableAction(kind,action){
   (spinX===undefined||spinX*spinX+spinY*spinY<=1);
 }
 
+// Resolve the profile once when occupying a seat. Never copy player images or
+// fetch the full tournament record on the high-frequency input path.
+async function fighterName(DB,playerId,name,waiting){
+ const row=await loadState({DB});
+ const players=JSON.parse(row.data).players;
+ const registeredName=id=>players.find(p=>p.id===id&&p.confirmed)?.name.trim();
+ if(waiting&&registeredName(waiting.playerIds[0])!==waiting.names[0]){
+  return duelError('房主的选手档案已变更，请房主重新建房。',409);
+ }
+ const registered=registeredName(playerId);
+ if(!registered)return duelError('选手档案未确认，请刷新后重新选择。');
+ if(registered!==name)return duelError('姓名与选手档案不一致，请刷新后重新选择。');
+ return registered;
+}
+
 // Only server time advances the fight. Store time in sixtieths of a
 // millisecond so a 60 Hz simulation carries fractions across requests.
 const fightClock=previous=>({at:Date.now()*60,expires:[0,0],seq:previous?.seq||[-1,-1]});
@@ -214,12 +230,15 @@ async function duelApi(req,DB,table=false){
  }
  const input=await duelPayload(req);
  if(input instanceof Response)return input;
- const {op,token,rev,event,pos,playerId,action,decision,style}=input;
+ const {op,token,rev,event,pos,playerId,action,decision}=input;
  const kind=table?input.kind:null;
  if(table&&!['chess','pool','fight'].includes(kind))return duelError('请选择有效的游戏。');
  if(kind==='fight'&&op==='sync'&&!validControls(input))return duelError('格斗操作无效。');
- if(kind==='fight'&&(op==='create'||op==='join')&&style!==undefined&&!duelInt(style,0,8)){
-  return duelError('格斗流派无效，请重新选择。');
+ if(kind==='fight'){
+  if(input.style!==undefined||input.styles!==undefined)return duelError('每位选手的角色和技能固定，请刷新后重新选人。');
+  if(op==='create'||op==='join'){
+   if(fightEngine.fighterIndex(playerId)<0)return duelError('请选择一位可参战的选手。');
+  }else if(playerId!==undefined||input.name!==undefined)return duelError('对局中无法更换选手，请重新建房。');
  }
  if(op==='restart'){
   if(kind!=='chess'||!['offer','accept','cancel','decline'].includes(decision)||!Number.isSafeInteger(rev)||rev<0){
@@ -231,8 +250,9 @@ async function duelApi(req,DB,table=false){
  if(op!=='create'&&!/^[A-Z0-9]{6}$/.test(code))return duelError('请输入 6 位房间号。');
  const name=typeof input.name==='string'?input.name.trim():'';
  if(op==='create'||op==='join'||op==='again'){
-  if((op!=='again'||input.name!==undefined)&&(!name||[...name].length>40||/[<>\x00-\x1f\x7f]/.test(name))){
-   return duelError('请输入 1 至 40 个字符的选手名。');
+  const maxName=kind==='fight'?60:40;
+  if((op!=='again'||input.name!==undefined)&&(!name||[...name].length>maxName||/[<>\x00-\x1f\x7f]/.test(name))){
+   return duelError('请输入 1 至 '+maxName+' 个字符的选手名。');
   }
   if((table&&name.toLowerCase()===token.toLowerCase())||playerId!==undefined&&(!duelPlayerId(playerId)||playerId.toLowerCase()===token.toLowerCase())){
    return duelError('选手编号无效。');
@@ -253,7 +273,11 @@ async function duelApi(req,DB,table=false){
  }
  const digest=await crypto.subtle.digest('SHA-256',encoder.encode(token.toLowerCase()));
  const key=btoa(String.fromCharCode(...new Uint8Array(digest)));
- if(op==='create')return createDuel(DB,name,key,playerId,kind,style);
+ if(op==='create'){
+  const selected=kind==='fight'?await fighterName(DB,playerId,name):name;
+  if(selected instanceof Response)return selected;
+  return createDuel(DB,selected,key,playerId,kind);
+ }
 
  // Retry independent actions (e.g. simultaneous rematch votes), never replay a shot.
  for(let attempt=0;attempt<(kind==='fight'?6:3);attempt++){
@@ -268,15 +292,26 @@ async function duelApi(req,DB,table=false){
   const snapshot=({revision,chat,positions})=>reply({code,side,rev:revision,...game,chat:JSON.parse(chat),
    ...(table?{}:{positions:JSON.parse(positions)})});
   if(op==='join'){
-   if(side!==-1)return snapshot(row);
+   if(side!==-1){
+    if(kind==='fight'&&(game.playerIds[side]!==playerId||game.names[side]!==name)){
+     return duelError('你已在该房间中，请使用原选手重连。',409);
+    }
+    return snapshot(row);
+   }
    if(game.phase!=='waiting'||guest)return duelError('房间已满或已关闭。',409);
+   if(kind==='fight'){
+    if(game.playerIds[0]===playerId)return duelError('对方已选择这位选手，请换一位。',409);
+    if(fightEngine.fighterIndex(game.playerIds[0])<0)return duelError('房间使用旧版角色，请房主重新建房。',409);
+   }
+   const selected=kind==='fight'?await fighterName(DB,playerId,name,game):name;
+   if(selected instanceof Response)return selected;
    guest=key;
    side=1;
-   game.names[1]=name;
+   game.names[1]=selected;
    if(kind!=='pool')game.playerIds[1]=playerId??null;
    game.phase=table?'playing':'serve';
    if(kind==='fight'){
-    game.state=fightEngine.initial([game.state.players[0].style??0,style??1]);
+    game.state=fixedFighters(game.playerIds);
     timing=fightClock();
    }
   }else{
@@ -304,12 +339,14 @@ async function duelApi(req,DB,table=false){
     }
    }else if(table&&op==='again'){
     if(game.phase!=='over')return duelConflict();
+    if(kind==='fight'&&(game.playerIds[0]===game.playerIds[1]||game.playerIds.some(id=>fightEngine.fighterIndex(id)<0))){
+     return duelError('旧版房间缺少两位不同的选手，请重新建房。',409);
+    }
     if(game.again[side])return snapshot(row);
     game.again[side]=true;
     game.action=null;
     if(game.again[1-side]){
-     const styles=kind==='fight'?game.state.players.map((p,i)=>p.style??i):undefined;
-     game=tableState(kind,game.names,game.playerIds,styles);
+     game=tableState(kind,game.names,game.playerIds);
      if(kind==='fight')timing=fightClock(timing);
     }
    }else if(op==='again'){

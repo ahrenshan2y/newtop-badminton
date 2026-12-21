@@ -1,63 +1,29 @@
 import {initial,step,bot,styles} from './fight-engine.mjs';
+import {palette,movesFor} from './fight-picker.mjs';
 import {drawFighters} from './fight-art.mjs';
 import {available,avatar} from './chess-players.mjs';
 export {initial};
 
 export const rules=[
- '每局 60 秒，三局两胜。击倒对手或时间到时体力较多者胜。打满三局胜场相同则为平局。',
- '<strong>1P / 联机</strong>　A D 移动，W 跳跃，S 防守。J 出拳，K 踢击，U / I 技能，L 必杀。',
- '<strong>同屏 2P</strong>　方向键移动，上跳下防。1 出拳，2 踢击，4 / 5 技能，3 必杀。支持小键盘。',
- '双击左或右快速冲刺。地面按技能键出招，每招单独冷却。选人时可更换流派。',
- '贴近后试试拳、拳、踢。跳起按踢可飞踢。按住防守可挡拳、减轻踢击和必杀伤害。',
+ '每局 60 秒，三局两胜。击倒对手或时间到时剩余体力比例较高者胜。打满三局胜场相同则为平局。',
+ '<strong>1P / 联机</strong>　A D 移动，W 跳跃，S 防守。J 普攻，K 踢击，U / I 技能，L 必杀。',
+ '<strong>同屏 2P</strong>　方向键移动，上跳下防。1 普攻，2 踢击，4 / 5 技能，3 必杀。支持小键盘。',
+ '双击左或右快速冲刺。地面按技能键出招，每招单独冷却。每位选手的职业、属性和招式固定。',
+ '弓手可以跳射，刺客可以近身连斩。按住防守可减少伤害，擒拿能破防。',
  '命中、受击和格挡都会积攒能量，能量满后在地面按必杀释放专属招式。',
  '手机可同时按方向和招式。联机按 Enter 聊天，对战继续。娱乐对局不计入赛事积分。'
 ];
-const palette=['#c2fb39','#47f6b6','#cad9f4','#58aaff','#ff8259','#89ecff','#cc9aff','#ea994c','#ffd453'];
-const localKeys=['4','5','3'],mainKeys=['U','I','L'];
-function skillNames(index,secondary){
- const keys=secondary?localKeys:mainKeys;
- return styles[index].moves.map((m,i)=>`<div><kbd>${keys[i]}</kbd><b>${m.name}</b><small>${m.hint}</small></div>`).join('');
-}
 export function guide(g){
- const info=(g?.styles||[]).map((id,i)=>`<strong>${i?'蓝方':'红方'} · ${styles[id].name}</strong><br>`+
-  styles[id].moves.map((m,j)=>(g.mode==='local'&&i?localKeys:mainKeys)[j]+'　'+m.name+' · '+m.hint).join('<br>'));
+ const info=(g?.styles||[]).map((id,i)=>{
+  const style=styles[id],second=g.mode==='local'&&i;
+  const keys=[second?'1':'J',...movesFor(second)];
+  return '<strong>'+(i?'蓝方':'红方')+' · '+style.name+'</strong><br>'+
+   [style.basic,...style.moves].map((m,j)=>keys[j]+'　'+m.name+' · '+m.hint).join('<br>');
+ });
  return [...info,...rules];
 }
 
-// A player keeps a default style according to their place in the shared roster.
-// Overriding it here changes this match only, never their profile.
-export function picker(before,mode,side=0){
- const panel=document.createElement('div'),online=mode==='online';
- panel.className='ft-selection'+(online?' online':'');
- const sides=online?[side]:[0,1],picks=sides.slice(),last=[];
- const tiles=sides.map((seat,i)=>{
-  const box=document.createElement('section'),title=online?'我的流派':mode==='solo'&&seat?'陪练流派':seat?'蓝方流派':'红方流派';
-  box.innerHTML=`<div class="ft-select-head"><label>${title}</label><select aria-label="${title}"></select></div><div class="ft-list"></div>`;
-  const select=box.querySelector('select');
-  styles.forEach((style,n)=>select.append(new Option(style.name,String(n))));
-  function refresh(id){
-   picks[i]=id;select.value=id;
-   box.style.setProperty('--tech',palette[id]);
-   box.lastElementChild.innerHTML=skillNames(id,seat&&mode==='local');
-  }
-  select.onchange=()=>refresh(+select.value);
-  refresh(seat);
-  panel.append(box);
-  return refresh;
- });
- before.before(panel);
- return {get:()=>picks.slice(),show(roles,players){
-  roles.forEach((role,i)=>{
-   const key=role?.id;
-   if(last[i]===key)return;
-   last[i]=key;
-   const n=players.indexOf(role);
-   tiles[i](n<0?sides[i]:n%styles.length);
-  });
- }};
-}
-
-const labels=['左移','右移','跳跃','防守','出拳','踢击','必杀','技能一','技能二'];
+const labels=['左移','右移','跳跃','防守','普攻','踢击','必杀','技能一','技能二'];
 const keys=['A','D','W','S','J','K','L','U','I'],digits=['←','→','↑','↓','1','2','3','4','5'];
 const codes=['KeyA','KeyD','KeyW','KeyS','KeyJ','KeyK','KeyL','KeyU','KeyI'];
 const second=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Digit1','Digit2','Digit3','Digit4','Digit5'];
@@ -65,7 +31,7 @@ const fps=1000/60;
 function deck(side,secondSeat,id){
  const style=styles[id];
  const command=i=>{
-  const skill=style.moves[[7,8,6].indexOf(i)],name=skill?.name||labels[i];
+  const skill=i===4?style.basic:style.moves[[7,8,6].indexOf(i)],name=skill?.name||labels[i];
   return `<button data-bit="${1<<i}" data-side="${side}" title="${skill?.hint||name}" aria-label="${side+1}P ${labels[i]}${skill?' · '+name:''}"><kbd>${(secondSeat?digits:keys)[i]}</kbd><span>${name}</span>${skill?'<em></em>':''}</button>`;
  };
  return `<div class="ft-pad ft-p${side}" style="--tech:${palette[id]}"><b>${side+1}P</b>
@@ -76,7 +42,7 @@ function gauges(i){
   <div class="ft-portrait"></div>
   <div class="ft-info">
    <div class="ft-label"><strong></strong><small></small><span><i></i><i></i></span></div>
-   <div class="ft-life" role="meter" aria-label="${i+1}P 体力" aria-valuemin="0" aria-valuemax="100"><span></span><i></i></div>
+   <div class="ft-life" role="meter" aria-label="${i+1}P 体力" aria-valuemin="0" aria-valuemax="100"><span></span><i></i><b></b></div>
   </div>
   <div class="ft-combo"></div>
   <div class="ft-power" role="meter" aria-label="${i+1}P 能量" aria-valuemin="0" aria-valuemax="100"><b>POWER</b><i></i></div>
@@ -112,9 +78,13 @@ function gauge(parent,side,g,faces){
    button.classList.toggle('cooling',frames>0);
   });
   if(life!==p.hp){
-   life=p.hp;hp.style.setProperty('--value',life+'%');
+   life=p.hp;
+   const max=p.maxHp||100;
+   hp.style.setProperty('--value',life/max*100+'%');
+   hp.setAttribute('aria-valuemax',max);
+   hp.querySelector('b').textContent=life+' / '+max;
    hp.setAttribute('aria-valuenow',life);
-   hp.classList.toggle('low',life<=20);
+   hp.classList.toggle('low',life<=max*.2);
   }
   if(energy!==p.energy){
    energy=p.energy;power.style.setProperty('--value',energy+'%');

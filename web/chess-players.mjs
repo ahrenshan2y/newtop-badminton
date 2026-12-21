@@ -46,9 +46,8 @@ function choice(p,action){
  tile.onclick=action;
  return tile;
 }
-export function localRoles(root,mode,onStart,kind='chess',onRoles){
- const sides=kind==='fight'?['红方','蓝方']:['红方','黑方'];
- const storage=kind==='chess'?mode:kind+'-'+mode;
+export function localRoles(root,mode,onStart){
+ const sides=['红方','黑方'];
  const solo=mode==='solo',labels=solo?['你','电脑']:sides;
  const slots=root.querySelector('.q-slots'),grid=root.querySelector('.q-grid');
  let selected=[null,null],active=0,first=true;
@@ -61,7 +60,6 @@ export function localRoles(root,mode,onStart,kind='chess',onRoles){
  });
  const items=[];
  function paint(){
-  onRoles?.(selected,items.map(([,p])=>p));
   slotButtons.forEach((b,i)=>{
    const p=selected[i],name=p?.name||labels[i];
    avatar(b.firstElementChild,p,name,solo&&i===1);
@@ -75,7 +73,7 @@ export function localRoles(root,mode,onStart,kind='chess',onRoles){
   }
  }
  paint();
- const start=root.querySelector('[data-start]');
+ const start=root.querySelector('#start-chess');
  start.disabled=true;
  const slow=setTimeout(()=>{
   if(!root.isConnected)return;
@@ -83,16 +81,16 @@ export function localRoles(root,mode,onStart,kind='chess',onRoles){
  },3800);
  start.onclick=()=>{
   const ids=selected.map(p=>p?.id||null);
-  if(items.length)remember(storage,ids);
+  if(items.length)remember(mode,ids);
   onStart({names:selected.map((p,i)=>p?.name||labels[i]),playerIds:ids,roles:selected});
  };
  available().then(players=>{
   clearTimeout(slow);
   if(!root.isConnected)return;
-  start.textContent=kind==='fight'?'开始格斗':'开始对局';start.disabled=false;
+  start.textContent='开始对局';start.disabled=false;
   grid.replaceChildren();
   if(!players.length){grid.hidden=true;return}
-  const keys=recalled(storage);
+  const keys=recalled(mode);
   selected[0]=players.find(p=>p.id===keys[0])||players[0];
   const rest=players.filter(p=>p!==selected[0]);
   selected[1]=rest.find(p=>p.id===keys[1])||rest[0]||null;
@@ -109,18 +107,16 @@ export function localRoles(root,mode,onStart,kind='chess',onRoles){
  });
 }
 
-export function onlineRole(form,kind='chess',onRoles){
- const storage=kind==='chess'?'online':kind+'-online';
+export function onlineRole(form){
  const input=form.elements.nickname,grid=form.querySelector('.q-grid'),tiles=[];
  let selected=null,pinned=false;
- const [last,alias]=recalled(storage);
+ const [last,alias]=recalled('online');
  function sync(){
   const name=input.value.trim();
   if(!pinned&&name!==selected?.name){
    const matches=tiles.filter(([,p])=>p.name===name);
    selected=matches.length===1?matches[0][1]:null;
   }
-  onRoles?.([selected],tiles.map(([,p])=>p));
   for(const [button,p] of tiles)button.setAttribute('aria-pressed',String(selected===p));
  }
  input.addEventListener('input',sync);
@@ -133,7 +129,6 @@ export function onlineRole(form,kind='chess',onRoles){
     pinned=selected!==p;
     selected=pinned?p:null;
     if(pinned)input.value=p.name.slice(0,20);
-    onRoles?.([selected],players);
     for(const [b,item] of tiles)b.setAttribute('aria-pressed',String(item===selected));
    });
    tiles.push([tile,p]);grid.append(tile);
@@ -144,7 +139,7 @@ export function onlineRole(form,kind='chess',onRoles){
  });
  return ()=>{
   const id=selected?.id;
-  remember(storage,[id,input.value.trim()]);
+  remember('online',[id,input.value.trim()]);
   return id;
  };
 }

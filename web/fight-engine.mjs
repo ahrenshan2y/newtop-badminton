@@ -1,6 +1,9 @@
 // One step is one 60 Hz simulation frame, independent of render and network rate.
 // All physics and timers use integers. The entire match fits in a JSON snapshot.
 const LEFT=1,RIGHT=2,JUMP=4,GUARD=8,PUNCH=16,KICK=32,SPECIAL=64;
+// Stable roster IDs keep equipment bound through team and name changes.
+const playerIds=['p-3','p-2','p-1','p-0','p-13','p-4','p-5','p-7','p-14'];
+export function fighterIndex(playerId){return playerIds.indexOf(playerId)}
 const attacks={
  punch:{start:5,end:8,length:19,reach:112,height:118,damage:6,chip:0,stun:12,push:5,gain:14},
  kick:{start:9,end:13,length:29,reach:149,height:98,damage:11,chip:1,stun:17,push:8,gain:21},
@@ -14,46 +17,66 @@ const kick=(name,hint,type,damage,extra={})=>({...attacks.kick,name,hint,type,ac
 const shot=(name,hint,type,damage,extra={})=>({...attacks.special,name,hint,type,action:'special',
  start:15,end:15,height:96,speed:13,cool:120,damage,chip:2,stun:17,push:7,gain:17,...extra});
 const superMove=m=>({...m,gain:0,cool:0});
+const stats=(hp,attack,defense,speed)=>({hp,attack,defense,speed});
+const basic=(name,hint,extra)=>({...attacks.punch,name,hint,action:'punch',...extra});
 export const styles=[
- {name:'脉冲',moves:[
-  punch('闪进','向前突进直拳','rush',13,{speed:15}),
-  punch('拔弧','上挑击飞，截击跳跃','rise',14,{height:122,launch:10,cool:120}),
-  superMove(shot('极电贯流','远程重击，强力击退','bolt',24,{chip:6,stun:24,push:12}))]},
- {name:'疾风',moves:[
-  kick('凌风步','腾空前跃飞踢','leap',13,{height:48,speed:10}),
-  punch('剪风','近身三连击','flurry',5,{hits:3,end:22,push:2,stun:10,gain:7,chip:1,length:36,cool:128}),
-  superMove(shot('千羽阵','上中下三路齐射','fan',9,{push:4}))]},
- {name:'锻钢',moves:[
-  punch('锁肘','近身擒拿，穿透防守','grab',15,{reach:94,height:96,breaks:true,push:10,cool:126}),
-  punch('铆肩','硬扛来袭向前撞击','armor',13,{speed:8,push:9,length:39,cool:150}),
-  superMove(shot('震炉','近身重炮，无视防守','blast',29,{speed:18,range:255,breaks:true,push:14}))]},
- {name:'回潮',moves:[
-  punch('借浪','架招后反击近身攻击','counter',16,{action:'block',reach:182,length:24,cool:136}),
-  shot('退潮线','贴地慢波封路','wave',12,{height:28,speed:7}),
-  superMove(shot('潮汐叠浪','先后发出两道浪涌','echo',13,{chip:3,end:27,length:48}))]},
- {name:'星火',moves:[
-  shot('焰星','远程高速火弹','bolt',10,{speed:19,cool:98}),
-  punch('燃芯','突进两连拳','rush',8,{hits:2,end:15,speed:10,push:4,gain:10,length:34,cool:126}),
-  superMove(shot('星火坠','锁定对手位置空袭','meteor',27,{push:9,chip:5}))]},
- {name:'凝霜',moves:[
-  kick('白刃扫','扫腿封地，延长硬直','sweep',12,{height:35,reach:167,stun:28}),
-  shot('霜晶','冰弹命中后定身','bolt',9,{speed:10,stun:39,push:2,cool:162}),
-  superMove(shot('冰川涌','贴地疾射，长时间定身','wave',23,{height:28,speed:21,chip:5,stun:54,push:1}))]},
- {name:'夜行',moves:[
-  kick('潜影','滑铲突入，避开高拳','slide',12,{height:35,speed:13}),
-  shot('离影','后退拉开距离再发射','fade',11,{speed:16,cool:130}),
-  superMove(punch('暗夜追袭','长途突进三连击','rush',9,{reach:133,speed:23,hits:3,end:26,length:47,stun:12,push:3}))]},
- {name:'岩崩',moves:[
-  punch('断层','前顶挑飞，震退对手','rise',13,{height:122,speed:9,launch:7,push:11}),
-  kick('裂台','震击中距离地面','slam',13,{height:24,reach:258,stun:22,cool:143}),
-  superMove(punch('撼山擒','突进擒拿，破防抛飞','grab',30,{speed:17,reach:106,breaks:true,launch:12,push:13,height:96,length:45}))]},
- {name:'耀光',moves:[
-  punch('折光','前移双击，快速收招','flurry',6,{speed:7,hits:2,end:15,push:3,gain:9,length:23,cool:84}),
-  kick('日轮','起跳两次连踢','leap',8,{speed:5,hits:2,end:19,height:48,push:3,gain:11,cool:130,length:40}),
-  superMove(shot('晨光破幕','高速光束穿透防守','pierce',22,{speed:27,breaks:true,stun:23}))]}
+ {name:'雷霆剑客',stats:stats(100,100,100,108),
+  basic:basic('挥斩','中距离剑斩',{reach:162}),
+  moves:[
+   punch('奔雷刺','突进长剑直刺','rush',13,{speed:15,reach:162}),
+   punch('弧光斩','挑剑击飞，截击跳跃','rise',14,{height:122,reach:154,launch:10,cool:120}),
+   superMove(shot('极电剑浪','远程剑气，强力击退','bolt',24,{chip:6,stun:24,push:12}))]},
+ {name:'疾风弓手',stats:stats(96,100,96,118),
+  basic:basic('射箭','远程射箭，可在空中释放',{type:'arrow',speed:18,height:106,start:9,end:9,length:28,damage:7,stun:13,push:6,gain:10}),
+  moves:[
+   shot('破风箭','高速破防，击退敌人','arrow',11,{height:114,speed:25,push:9,breaks:true,cool:108}),
+   shot('双弦','低位双箭，截击前进','echo',7,{height:68,speed:24,end:27,length:40,stun:10,gain:9,push:4,cool:138}),
+   superMove(shot('千羽阵','上中下三路齐射','fan',9,{push:4}))]},
+ {name:'铁拳斗士',stats:stats(108,105,104,96),
+  basic:basic('重拳','近身重拳，迅速收招',{damage:7,length:17}),
+  moves:[
+   punch('锁肘','近身擒拿，穿透防守','grab',15,{reach:94,height:96,breaks:true,push:10,cool:126}),
+   punch('铆肩','硬扛来袭向前撞击','armor',13,{speed:8,push:9,length:39,cool:150}),
+   superMove(shot('震炉','近身重炮，无视防守','blast',29,{speed:18,range:255,breaks:true,push:14}))]},
+ {name:'潮汐武僧',stats:stats(104,96,108,102),
+  basic:basic('掌击','将对手推开',{reach:130,push:8}),
+  moves:[
+   punch('借浪','架招后反击近身攻击','counter',16,{action:'block',reach:182,length:24,cool:136}),
+   shot('退潮线','贴地慢波封路','wave',12,{height:28,speed:7}),
+   superMove(shot('潮汐叠浪','先后发出两道浪涌','echo',13,{chip:3,end:27,length:48}))]},
+ {name:'烈焰火人',stats:stats(98,116,96,100),
+  basic:basic('火拳','格挡也会灼伤',{chip:2}),
+  moves:[
+   shot('焰星','远程破防火弹','bolt',10,{speed:20,cool:92,breaks:true}),
+   punch('燃芯','突进两连拳','rush',8,{hits:2,end:15,speed:10,push:4,gain:10,length:34,cool:126}),
+   superMove(shot('星火坠','锁定对手位置空袭','meteor',27,{push:9,chip:5}))]},
+ {name:'极寒冰人',stats:stats(105,92,110,90),
+  basic:basic('冰拳','命中延长硬直',{stun:17,push:4,damage:5,length:23}),
+  moves:[
+   kick('白刃扫','扫腿封地，延长硬直','sweep',12,{height:35,reach:167,stun:28}),
+   shot('霜晶','冰弹命中后定身','bolt',9,{speed:10,stun:39,push:2,cool:162}),
+   superMove(shot('冰川涌','贴地疾射，长时间定身','wave',23,{height:28,speed:21,chip:5,stun:54,push:1}))]},
+ {name:'暗影刺客',stats:stats(92,108,90,132),
+  basic:basic('双刃','短刀快斩，可连三击',{reach:124,start:4,end:7,length:15,damage:5,push:3,stun:9,gain:10}),
+  moves:[
+   kick('潜影','滑铲突入，避开高拳','slide',12,{height:35,speed:13}),
+   shot('离影','后退拉开距离再发射','fade',11,{speed:16,cool:130}),
+   superMove(punch('暗夜追袭','长途突进三连击','rush',9,{reach:133,speed:23,hits:3,end:26,length:47,stun:12,push:3}))]},
+ {name:'岩锤卫士',stats:stats(112,100,110,76),
+  basic:basic('锤击','蓄势横扫，大幅击退',{reach:175,height:96,start:10,end:15,length:32,damage:11,chip:1,push:10,stun:17,gain:18}),
+  moves:[
+   punch('断层','举锤挑飞，震退对手','rise',11,{height:122,reach:146,speed:9,launch:7,push:11,length:42,cool:140}),
+   kick('裂台','锤击地面，震荡前方','slam',10,{height:24,reach:258,stun:22,cool:167,length:46}),
+   superMove(punch('撼山擒','突进擒拿，破防抛飞','grab',23,{speed:17,reach:106,breaks:true,launch:12,push:13,height:96,length:45}))]},
+ {name:'星辉法师',stats:stats(92,108,96,94),
+  basic:basic('法击','法杖横击，中距离牵制',{reach:152,start:6,end:10,push:7,length:23}),
+  moves:[
+   punch('折光','法杖双击，快速收招','flurry',6,{speed:7,hits:2,end:15,push:3,gain:9,length:23,cool:84,reach:152}),
+   kick('日轮','腾空两次连击','leap',8,{speed:5,hits:2,end:19,height:48,push:3,gain:11,cool:130,length:40}),
+   superMove(shot('晨光破幕','高速光束穿透防守','pierce',22,{speed:27,breaks:true,stun:23}))]}
 ];
 function activeMove(p){
- if(p.skill<0)return attacks[p.action];
+ if(p.skill<0)return p.action==='punch'?styles[p.style].basic:attacks[p.action];
  return styles[p.style].moves[p.skill];
 }
 
@@ -61,7 +84,8 @@ const clampX=x=>Math.max(46,Math.min(914,x));
 const recharge=(p,n)=>{p.energy=Math.min(100,p.energy+n)};
 
 function fighter(x,dir,style){
- return {x,y:0,dir,vx:0,vy:0,hp:100,energy:0,action:'idle',age:0,combo:0,
+ const maxHp=styles[style].stats.hp;
+ return {x,y:0,dir,vx:0,vy:0,pace:0,maxHp,hp:maxHp,energy:0,action:'idle',age:0,combo:0,
   style,skill:-1,cool:[0,0],tap:0,tapUntil:0,dash:0,contacts:0,contactAt:0,
   lastHit:-100,keys:0,queued:0,until:0,stun:0,push:0,landed:false,chain:0};
 }
@@ -115,11 +139,12 @@ function control(s,side,keys){
  }
  const intent=(p.queued||keys)&moves;
  const move=activeMove(p);
- const cancel=p.skill===-1&&p.action==='punch'&&p.landed&&p.age>=11&&
-  ((intent&(KICK|128|256|SPECIAL))||(intent&PUNCH&&p.chain<2));
+ const cancel=p.skill===-1&&p.action==='punch'&&p.style!==7&&p.landed&&p.age>=(p.style===6?8:11)&&
+  ((intent&(KICK|128|256|SPECIAL))||(intent&PUNCH&&p.chain<(p.style===6?3:2)));
  if(move&&p.age<move.length&&!cancel){
   if(p.skill>=0)motion(p,move);
   else if(p.y)p.vx=dx*4;
+  else if(move.type==='arrow')p.vx=dx;
   else if(p.age<move.start&&p.action!=='special')p.vx=p.dir*2+dx*2;
   else if(p.age>move.end)p.vx=dx*2;
   return;
@@ -145,7 +170,7 @@ function control(s,side,keys){
    else p.cool[index]=skill.cool;
    motion(p,skill);
    effect(s,side,'burst',p.x,p.y+84);
-  }else p.vx=airborne?dx*4:p.dir*2;
+  }else p.vx=airborne?dx*4:p.style===1&&action==='punch'?dx:p.dir*2;
   return;
  }
  // A dash can be cancelled by jumping, guarding or attacking.
@@ -157,7 +182,14 @@ function control(s,side,keys){
   }
   p.tap=dx;p.tapUntil=s.tick+13;
  }
- p.vx=dx*(airborne?4:5);
+ // Carry sub-pixel movement between ticks so even a 2% speed change
+ // translates to real distance without introducing floating-point drift.
+ if(airborne)p.vx=dx*4;
+ else if(dx){
+  p.pace+=5*styles[p.style].stats.speed;
+  p.vx=dx*Math.floor(p.pace/100);
+  p.pace%=100;
+ }
  pose(p,airborne?'jump':dx?'walk':'idle');
 }
 function movePair([a,b]){
@@ -177,11 +209,11 @@ function movePair([a,b]){
 function strike(s,side,hits){
  const p=s.players[side],target=s.players[1-side],move=activeMove(p);
  if(!move||p.age<move.start||p.age>move.end||p.action==='block')return;
- if(p.action==='special'){
+ if(p.action==='special'||move.type==='arrow'){
   if(p.age!==move.start&&!(move.type==='echo'&&p.age===27))return;
   const sky=move.type==='meteor';
   const x=sky?target.x-p.dir*94:p.x+p.dir*64;
-  const heights=sky?[285]:move.type==='fan'?[35,95,158]:[move.height];
+  const heights=sky?[285]:move.type==='fan'?[35,95,158]:[p.y+move.height];
   for(const y of heights)s.shots.push({x,y,side,dir:p.dir,age:0,type:move.type,skill:p.skill,style:p.style});
   effect(s,side,'burst',x,heights[0]);
   return;
@@ -202,13 +234,15 @@ function strike(s,side,hits){
 function projectiles(s,hits){
  s.shots=s.shots.filter(shot=>{
   const target=s.players[1-shot.side];
-  const move=styles[shot.style??0].moves[shot.skill??2];
+  const kit=styles[shot.style??0];
+  const move=shot.skill===-1?kit.basic:kit.moves[shot.skill??2];
   const sky=move.type==='meteor';
   if(shot.age++){
    shot.x+=shot.dir*(sky?6:move.speed);
    if(sky)shot.y-=13;
   }
-  if(Math.abs(shot.x-target.x)<=45&&target.y<=shot.y+12&&target.y+174>=shot.y){
+  const duck=activeMove(target)?.type==='slide'&&target.age<=16&&shot.y>=105;
+  if(!duck&&Math.abs(shot.x-target.x)<=45&&target.y<=shot.y+12&&target.y+174>=shot.y){
    hits.push({...shot,move});
    return false;
   }
@@ -220,13 +254,14 @@ function hit(s,{side,dir,y,move,skill=-1}){
  const defense=activeMove(target);
  const blocked=target.action==='block'&&target.dir===-dir&&!move.breaks;
  const armor=defense?.type==='armor'&&target.age<=defense.end&&!move.breaks;
- const damage=blocked?move.chip:armor?Math.ceil(move.damage/2):move.damage;
+ const base=blocked?move.chip:armor?Math.ceil(move.damage/2):move.damage;
+ const damage=Math.round(base*styles[attacker.style].stats.attack/styles[target.style].stats.defense);
  target.hp=Math.max(0,target.hp-damage);
  effect(s,side,blocked||armor?'guard':'hit',target.x-dir*(blocked?30:14),y,skill);
  target.push=armor?0:dir*(blocked?3:move.push);
  if(blocked){
   recharge(attacker,move.gain?4:0);recharge(target,7);
-  if(defense?.type==='counter'&&move.action!=='special'&&target.age<17){
+  if(defense?.type==='counter'&&move.action!=='special'&&move.type!=='arrow'&&target.age<17){
    target.action='punch';target.age=0;target.push=0;
    effect(s,1-side,'burst',target.x,112);
   }
@@ -244,7 +279,9 @@ function hit(s,{side,dir,y,move,skill=-1}){
 }
 function finishRound(s){
  const [a,b]=s.players;
- const w=a.hp===b.hp?-1:a.hp>b.hp?0:1;
+ // Compare remaining life as a fraction of each character's own health bar.
+ const margin=a.hp*b.maxHp-b.hp*a.maxHp;
+ const w=margin===0?-1:margin>0?0:1;
  s.roundWinner=w;
  if(w!==-1)s.wins[w]++;
  s.phase='break';s.wait=126;
@@ -262,6 +299,7 @@ export function step(s,masks=[0,0]){
  for(const p of s.players){
   // Rooms opened before the styles update still use the original inputs.
   if(!p.cool)Object.assign(p,{style:s.players.indexOf(p),skill:p.action==='special'?2:-1,cool:[0,0]});
+  p.maxHp??=100;p.pace??=0;
   p.age++;
   for(let i=0;i<2;i++)if(p.cool[i]>0)p.cool[i]--;
   if(s.tick-p.lastHit>54)p.combo=0;
@@ -317,6 +355,8 @@ export function bot(s,side=1){
   if(!p.cool[i]&&choice>50&&choice<84&&available(m)&&
    (m.type!=='counter'||attacks[q.action]))return i===0?128:256;
  }
+ if(p.style===1&&d>153&&choice>35)return PUNCH;
+ if(p.style===1&&d<=153&&choice<50)return KICK;
  if(d>164)return f|(d<246&&choice<23?JUMP:0);
  if(q.y&&choice<58||attacks[q.action]&&choice<34)return GUARD;
  if(choice>=83)return b;

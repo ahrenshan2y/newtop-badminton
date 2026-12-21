@@ -4,6 +4,7 @@ import {localRoles,onlineRole,refreshFaces} from './chess-players.mjs';
 import {dockChess,localChat} from './chess-room.mjs';
 import {roster} from './duel-roles.mjs';
 import * as fight from './fight.mjs';
+import {chooseFighters} from './fight-picker.mjs';
 import * as pool from './pool.mjs';
 import * as chess from './chess.mjs';
 import {drawPoolPoster} from './pool-art.mjs';
@@ -123,14 +124,17 @@ function select(kind){
 }
 for(const btn of document.querySelectorAll('.poster[data-game]'))btn.onclick=()=>select(btn.dataset.game);
 function chooseSeats(mode,kind){
- const combat=kind==='fight',title=mode==='solo'?'选择选手与陪练':'选择双方选手';
- box('roles',title,
-  '<div class="q-choice"><div class="q-slots"></div><div class="q-grid">正在读取选手…</div>'+
-  button('start-'+kind,combat?'开始格斗':'开始对局')+button('back-modes','其他模式','minor')+'</div>');
- $('#start-'+kind).dataset.start='';
+ const title=mode==='solo'?'选择选手与陪练':'选择双方选手';
+ if(kind==='fight'){
+  box('roles',title,'<div class="fp-pick"></div><div class="fp-bottom">'+button('back-modes','其他模式','minor')+button('start-fight','开始格斗')+'</div>');
+  const start=$('#start-fight'),read=chooseFighters(content.querySelector('.fp-pick'),start,mode);
+  start.onclick=()=>{const selected=read();if(selected)startLocal(kind,mode,selected)};
+ }else{
+  box('roles',title,'<div class="q-choice"><div class="q-slots"></div><div class="q-grid">正在读取选手…</div>'+
+   button('start-chess','开始对局')+button('back-modes','其他模式','minor')+'</div>');
+  localRoles(content.querySelector('.q-choice'),mode,roles=>startLocal(kind,mode,roles));
+ }
  $('#back-modes').onclick=()=>select(kind);
- const school=combat?fight.picker($('#start-'+kind),mode):null;
- localRoles(content.querySelector('.q-choice'),mode,roles=>startLocal(kind,mode,{...roles,styles:school?.get()}),kind,school?.show);
 }
 function gameState(kind,mode){
  return {kind,mode,game:games[kind],online:mode==='online',side:0,rev:-1,
@@ -375,14 +379,15 @@ function leave(){
  showHall();
 }
 function roomForm(kind,op,invite=''){
- const joining=op==='join';
+ const joining=op==='join',combat=kind==='fight';
  const label=joining?'加入房间':'创建房间';
  document.body.dataset.game=kind;
  box('room-form',titles[kind]+' · '+label,`<form>
   ${joining?'<label>房间号<input name="code" maxlength="6" minlength="6" placeholder="6 位房间号" autocapitalize="characters" autocomplete="off" required></label>':''}
-  <label>昵称<input name="nickname" list="players" placeholder="输入昵称或选择选手" maxlength="20" required autocomplete="off"></label>
-  ${kind!=='pool'?'<div class="q-room-pick"><span>选手头像</span><div class="q-grid">正在读取选手…</div></div>':'<datalist id="players"></datalist>'}
-  <button class="primary" type="submit">${label}</button>${button('other-mode','其他模式','minor')}
+  ${combat?'<div class="fp-pick"></div>':'<label>昵称<input name="nickname" list="players" placeholder="输入昵称或选择选手" maxlength="20" required autocomplete="off"></label>'}
+  ${kind==='chess'?'<div class="q-room-pick"><span>选手头像</span><div class="q-grid">正在读取选手…</div></div>':kind==='pool'?'<datalist id="players"></datalist>':''}
+  ${combat?'<div class="fp-bottom">'+button('other-mode','其他模式','minor'):''}
+  <button class="primary" type="submit">${label}</button>${combat?'</div>':button('other-mode','其他模式','minor')}
  </form>`);
  const form=content.querySelector('form'),submit=form.querySelector('button[type=submit]');
  if(joining){
@@ -396,17 +401,18 @@ function roomForm(kind,op,invite=''){
   };
   if(!invite)code.focus();
  }
- try{form.elements.nickname.value=localStorage.getItem('table-name')||''}catch{}
+ if(!combat)try{form.elements.nickname.value=localStorage.getItem('table-name')||''}catch{}
  $('#other-mode').onclick=()=>select(kind);
- const school=kind==='fight'?fight.picker(submit,'online',joining?1:0):null;
- const selected=kind!=='pool'?onlineRole(form,kind,school?.show):null;
- if(!selected)roster().then(players=>{
+ const fighters=combat?chooseFighters(form.querySelector('.fp-pick'),submit,'online',joining?1:0):null;
+ const selected=kind==='chess'?onlineRole(form):null;
+ if(kind==='pool')roster().then(players=>{
   if(form.isConnected)for(const p of players)if(p.id)form.querySelector('datalist').append(new Option(p.name,p.name));
  });
  form.onsubmit=async e=>{
   e.preventDefault();if(submit.disabled)return;
-  const name=form.elements.nickname.value.trim();
-  if(!name){alertText('请先填写昵称');return}
+  const role=fighters?.()?.roles[0];
+  const name=combat?role?.name?.trim():form.elements.nickname.value.trim();
+  if(!name){alertText(combat?'请选择选手':'请先填写昵称');return}
   const g=gameState(kind,'online');g.token=crypto.randomUUID();
   if(joining){
    g.code=form.elements.code.value.trim().toUpperCase();
@@ -414,10 +420,10 @@ function roomForm(kind,op,invite=''){
   }
   submit.disabled=true;submit.textContent='连接中…';alertText('');
   try{
-   const data=await request(g,op,{name,playerId:selected?.(),style:school?.get()[0]});
+   const data=await request(g,op,{name,playerId:combat?role.id:selected?.()});
    g.code=data.code;
    if(!form.isConnected){request(g,'leave').catch(()=>{});return}
-   try{localStorage.setItem('table-name',name)}catch{}
+   if(!combat)try{localStorage.setItem('table-name',name)}catch{}
    await enter(g,data);
   }catch(err){
    if(!form.isConnected)return;
