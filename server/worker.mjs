@@ -43,7 +43,7 @@ const tableState=(kind,names,playerIds)=>({
  kind,names,phase:names[1]?'playing':'waiting',action:null,again:[false,false],
  state:kind==='fight'?fixedFighters(playerIds):tableEngine(kind).initial(),
  ...(kind==='fight'?{playerIds,inputs:[0,0],taps:[0,0]}:{}),
- ...(kind==='chess'?{playerIds,restartBy:null}:{})
+ ...(kind==='chess'?{playerIds,restartBy:null,undoBy:null,undoDepth:0}:{})
 });
 async function createDuel(DB,name,host,playerId,kind){
  const names=[name,''],playerIds=[playerId??null,null];
@@ -214,6 +214,28 @@ function advanceFight(game,time,side,{op,mask,taps=0,seq}){
  return state.tick!==before;
 }
 
+// Keep private checkpoints rather than copying the whole move list and
+// repetition history for every ply. Replaying a block costs at most 31 moves.
+function recordChessMove(log,state,action){
+ if(!log.length||log.at(-1).moves.length===32){
+  if(log.length===4)log.shift();
+  log.push({state,moves:[]});
+ }
+ log.at(-1).moves.push(action);
+}
+function undoDepth(log){
+ return Math.min(2,log.reduce((n,block)=>n+block.moves.length,0));
+}
+function rewindChess(log,count){
+ let block;
+ while(count--){
+  block=log.at(-1);
+  block.moves.pop();
+  if(!block.moves.length)log.pop();
+ }
+ return block.moves.reduce(chessEngine.play,block.state);
+}
+
 function playTable(game,side,op,action){
  if(game.phase!=='playing')return duelConflict();
  if(op==='resign'){
@@ -227,7 +249,7 @@ function playTable(game,side,op,action){
   catch{return duelError(game.kind==='chess'?'这一步不能走，请重新选子。':'出杆无效，请重新瞄准。');}
   game.action=action;
  }
- if(game.kind==='chess')game.restartBy=null;
+ if(game.kind==='chess')game.restartBy=game.undoBy=null;
  if(game.state.winner!==null)game.phase='over';
 }
 
@@ -248,9 +270,10 @@ async function duelApi(req,DB,table=false){
    if(fightEngine.fighterIndex(playerId)<0)return duelError('请选择一位可参战的选手。');
   }else if(playerId!==undefined||input.name!==undefined)return duelError('对局中无法更换选手，请重新建房。');
  }
- if(op==='restart'){
+ const proposal=op==='restart'||op==='undo';
+ if(proposal){
   if(kind!=='chess'||!['offer','accept','cancel','decline'].includes(decision)||!Number.isSafeInteger(rev)||rev<0){
-   return duelError('象棋重开请求无效，请刷新对局。');
+   return duelError(op==='undo'?'象棋悔棋请求无效，请刷新对局。':'象棋重开请求无效，请刷新对局。');
   }
  }else if(!['create','join','sync','play','leave','again','chat'].includes(op)&&!(table&&op==='resign'))return duelError('未知对战操作。');
  if(!duelUUID(token))return duelError('对战身份无效。');
@@ -291,8 +314,8 @@ async function duelApi(req,DB,table=false){
  for(let attempt=0;attempt<(kind==='fight'?6:3);attempt++){
   const row=await duelRoom(DB,code,key,op,pos,id,text,kind);
   if(!row)return duelError('房间不存在或已过期。',404);
-  // Keep the first rematch selection private until both players have voted.
-  let {picks,timing,...game}=JSON.parse(row.data);
+  // Keep rematch picks, simulation timing and chess checkpoints server-side.
+  let {picks,timing,undoLog,...game}=JSON.parse(row.data);
   if((game.kind??null)!==kind)return duelError('请核对游戏类型和房间号。',404);
   if(kind==='fight'){
    game.state.hitstop??=0;game.state.cutin??=null;
@@ -303,7 +326,12 @@ async function duelApi(req,DB,table=false){
    }
   }
   if(kind!=='pool')game.playerIds??=[null,null];
-  if(kind==='chess')game.restartBy??=null;
+  if(kind==='chess'){
+   undoLog??=[];
+   game.restartBy??=null;
+   game.undoBy??=null;
+   game.undoDepth=undoDepth(undoLog);
+  }
   let guest=row.guest_hash,side=key===row.host_hash?0:key===guest?1:-1;
   const snapshot=({revision,chat,positions})=>reply({code,side,rev:revision,...game,chat:JSON.parse(chat),
    ...(table?{}:{positions:JSON.parse(positions)})});
@@ -340,20 +368,27 @@ async function duelApi(req,DB,table=false){
    else if(op==='leave'){
     game.phase='closed';
     if(table)game.action=null;
-    if(kind==='chess')game.restartBy=null;
+    if(kind==='chess')game.restartBy=game.undoBy=null;
     if(kind==='fight')clearFightControls(game);
     picks=undefined;
-   }else if(op==='restart'){
+   }else if(proposal){
     // The offer belongs to this exact revision. An intervening move, withdrawal
     // or a new offer invalidates old decisions, including delayed retries.
     if(game.phase!=='playing'||rev!==row.revision)return duelConflict();
     const required=decision==='offer'?null:decision==='cancel'?side:1-side;
-    if(game.restartBy!==required)return duelConflict();
-    if(decision==='accept')game=tableState(kind,game.names,game.playerIds);
-    else{
-     game.restartBy=decision==='offer'?side:null;
-     game.action=null;
+    const undo=op==='undo',field=undo?'undoBy':'restartBy';
+    if(game[field]!==required||(undo?game.restartBy:game.undoBy)!==null)return duelConflict();
+    if(undo){
+     // Undo through the applicant's last move, including a reply if played.
+     const applicant=game.undoBy??side;
+     const count=applicant===game.state.turn?2:1;
+     if(count>game.undoDepth)return duelConflict();
+     if(decision==='accept')game.state=rewindChess(undoLog,count);
+    }else if(decision==='accept'){
+     game=tableState(kind,game.names,game.playerIds);
     }
+    game[field]=decision==='offer'?side:null;
+    game.action=null;
    }else if(table&&op==='again'){
     if(game.phase!=='over')return duelConflict();
     if(kind==='fight'&&(game.playerIds[0]===game.playerIds[1]||game.playerIds.some(id=>fightEngine.fighterIndex(id)<0))){
@@ -379,15 +414,21 @@ async function duelApi(req,DB,table=false){
     }
    }else{
     if((op==='play'||rev!==undefined)&&rev!==row.revision)return duelConflict();
+    const before=game.state;
     const error=table?playTable(game,side,op,action):playDuel(game,side,event);
     if(error)return error;
+    if(kind==='chess'&&op==='play')recordChessMove(undoLog,before,action);
    }
+  }
+  if(kind==='chess'){
+   if(game.phase!=='playing'||game.state.ply===0)undoLog=[];
+   game.undoDepth=undoDepth(undoLog);
   }
   const now=Date.now();
   const saved=await DB.prepare('UPDATE duel_rooms SET revision = revision + 1, data = ?, guest_hash = ?, expires_at = ? WHERE code = ? AND revision = ? AND host_hash = ? AND expires_at > ? RETURNING revision, chat, positions')
-   .bind(JSON.stringify({...game,picks,timing}),guest,now+DUEL_TTL,code,row.revision,row.host_hash,now).first();
+   .bind(JSON.stringify({...game,picks,timing,undoLog}),guest,now+DUEL_TTL,code,row.revision,row.host_hash,now).first();
   if(saved)return snapshot(saved);
-  if(op==='play'||(op==='resign'&&kind!=='fight')||op==='restart')return duelConflict();
+  if(op==='play'||(op==='resign'&&kind!=='fight')||proposal)return duelConflict();
  }
  return duelConflict();
 }

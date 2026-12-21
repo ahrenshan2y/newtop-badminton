@@ -101,6 +101,16 @@
  .xq-empty i{width:40px;font-size:21px}
 }
 
+[data-game=chess] #toast{pointer-events:none}
+[data-game=chess] .table-buttons .q-pending{
+ color:var(--accent);border-color:#ffd19591;background:#ffd19516
+}
+.q-takeback{border-radius:12px;overflow:hidden;border:1px solid #ffd19538;background:#080f1c69}
+.q-takeback div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 15px}
+.q-takeback div+div{border-top:1px solid var(--line)}
+.q-takeback span{font-size:14px;color:#ffad98}
+.q-takeback [data-side="1"] span{color:#bddefa}
+.q-takeback strong{font-size:17px;letter-spacing:.06em}
 /* Player identities stay visible on the narrowest board. */
 .q-face{
  position:relative;display:grid;place-items:center;overflow:hidden;border-radius:50%;

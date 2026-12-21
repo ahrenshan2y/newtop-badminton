@@ -53,7 +53,8 @@ export function localChat(g,chat,text,id){
   /稍等|等一|稍后/.test(text)?'好，慢慢来。':
   /你好|指教|您好|哈[啰喽]|hello/i.test(text)?'你好！一起切磋一下。':
   /好棋|厉害|漂亮|佩服/.test(text)?'过奖了！':
-  /悔棋|怎么走|提示/.test(text)?'点一下棋子，可以看到能走的位置。':
+  /悔棋/.test(text)?'点下方的「悔棋」，就能重走上一步。':
+  /怎么走|提示/.test(text)?'点一下棋子，可以看到能走的位置。':
   g.state.check?'留意将军，先解围。':'收到，继续对弈吧。';
  g.response=setTimeout(()=>{
   if(!g.gone)chat.sync([{id:id+'-reply',side:1,text:reply,ts:Date.now()}]);

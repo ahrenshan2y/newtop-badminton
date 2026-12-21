@@ -143,7 +143,7 @@ function chooseSeats(mode,kind){
 }
 function gameState(kind,mode){
  return {kind,mode,game:games[kind],online:mode==='online',side:0,rev:-1,
-  restartBy:null,speaker:0,history:[],animating:false,writing:false,view:null,state:null,phase:'',chatStarted:false};
+  restartBy:null,undoBy:null,undoDepth:0,speaker:0,history:[],animating:false,writing:false,view:null,state:null,phase:'',chatStarted:false};
 }
 function active(g){
  return g.state?.winner===null&&(g.mode==='local'||g.state.turn===g.side);
@@ -162,7 +162,6 @@ function mount(g){
  $('#play-mode').hidden=g.online;$('#room-id').hidden=!g.online;
  $('#play-mode').textContent=g.mode==='solo'?'单人练习':'同屏双人';
  if(g.online)$('#room-id').innerHTML=g.code+icon('copy');
- $('#undo span').textContent=g.kind==='pool'?'撤回一杆':'悔棋';
  if(g.kind==='fight'){
   $('#full').hidden=!canExpand;
   g.view=fight.mount(surface,g,{
@@ -204,14 +203,18 @@ function refresh(g){
  const who=g.mode==='local'?(poolGame?(s.turn?'乙方':'甲方'):tags[s.turn]):s.turn===g.side?'你':g.online?'对方':'电脑';
  say($('#turn'),g.offline?'正在重连':locked?(g.animating?(poolGame?'击球中':'落子中'):'同步中'):finished?'对局结束':who+(poolGame?'出杆':'走棋'));
  say($('#feedback'),g.animating?'':s.message||(poolGame?'拖动瞄准，调整力度后出杆':'红方先行'));
- $('#undo').hidden=g.online||finished;
- const reset=$('#reset-game');
+ const undo=$('#undo'),reset=$('#reset-game');
+ undo.hidden=finished||poolGame&&g.online;
  reset.hidden=finished||(poolGame?g.online:g.mode==='solo');
- say(reset,poolGame?'重新开始':g.restartBy==null?'申请重开':g.restartBy===g.side?'撤回申请':'回应重开');
+ say(undo.querySelector('span'),poolGame?'撤回一杆':g.mode==='solo'?'悔棋':proposalLabel(g,'undo'));
+ say(reset,poolGame?'重新开始':proposalLabel(g,'restart'));
+ undo.classList.toggle('q-pending',g.undoBy!==null);
+ reset.classList.toggle('q-pending',g.restartBy!==null);
  $('#resign').hidden=finished;
  $('#final').hidden=!finished;
- $('#undo').disabled=locked||!g.history.length;
- $('#resign').disabled=$('#reset-game').disabled=locked;
+ undo.disabled=locked||g.restartBy!==null||(g.online?g.undoBy===null&&g.undoDepth<undoCount(s,g.side):!g.history.length);
+ reset.disabled=locked||g.undoBy!==null;
+ $('#resign').disabled=locked;
 }
 async function present(g,state,action=null){
  if(g.kind==='fight'){
@@ -287,17 +290,77 @@ function sharedConsent(g,action,done){
   $('#agree-game').onclick=()=>{closeSheet();if(current===g)done()};
  });
 }
-function decideRestart(g,rev,decision){
- if(g!==current||g.rev!==rev||g.phase!=='playing'||g.kind!=='chess'||!g.online)return;
- closeSheet();
- writeRoom(g,'restart',{decision});
+const colours=['红方','黑方'];
+const proposalNames={restart:'重开',undo:'悔棋'};
+// If the opponent has already replied, rewind that reply as well.
+const undoCount=(state,side)=>state.turn===side?2:1;
+function proposalLabel(g,op){
+ const owner=g[op+'By'];
+ return owner===null?'申请'+proposalNames[op]:owner===g.side?'撤回申请':'回应'+proposalNames[op];
 }
-function respond(g){
- const rev=g.rev;
- box('restart-answer','对方申请重开','<p></p>'+button('decline','拒绝重开','secondary')+button('accept','同意重开'));
- content.querySelector('p').textContent=g.names[1-g.side]+' 想重新开局。同意后清空棋谱，保留聊天。';
- $('#decline').onclick=()=>decideRestart(g,rev,'decline');
- $('#accept').onclick=()=>decideRestart(g,rev,'accept');
+function showUndoMoves(state,side){
+ const count=undoCount(state,side);
+ const list=document.createElement('div');
+ list.className='q-takeback';
+ for(const [i,move] of state.history.slice(-count).entries()){
+  const row=document.createElement('div'),actor=(side+i)%2;
+  row.dataset.side=actor;
+  const label=document.createElement('span'),notation=document.createElement('strong');
+  label.textContent='第 '+(state.ply-count+i+1)+' 手 · '+colours[actor];
+  notation.textContent=move;
+  row.append(label,notation);list.append(row);
+ }
+ content.querySelector('p').after(list);
+}
+function localUndo(g){
+ const state=g.state;
+ const options=[1,2].filter(n=>n<=g.history.length);
+ box('undo-local','申请悔棋','<p>选择要撤回的着法，交给另一方确认。</p>'+
+  options.map(n=>button('back-'+n,'','secondary')).join('')+button('stay','取消','minor'));
+ $('#stay').onclick=closeSheet;
+ for(const count of options){
+  const side=g.history.at(-count).turn,peer=colours[1-side];
+  const choice=$('#back-'+count);
+  choice.textContent=colours[side]+' · '+state.history.at(-count)+'　退 '+count+' 手';
+  choice.onclick=()=>{
+   box('handoff','请'+peer+'确认','<p></p>'+button('keep-game','拒绝','secondary')+button('agree-game','同意悔棋'));
+   content.querySelector('p').textContent=colours[side]+'申请退回 '+count+' 手，退回后由'+colours[side]+'重走。';
+   showUndoMoves(state,side);
+   $('#keep-game').onclick=closeSheet;
+   $('#agree-game').onclick=()=>{
+    closeSheet();
+    if(current!==g||state!==g.state)return;
+    const [before]=g.history.splice(-count);
+    present(g,before);
+    toast('已退回 '+count+' 手，轮到'+colours[side]);
+   };
+  };
+ }
+}
+function proposal(g,op){
+ if(g!==current||!g.online||g.kind!=='chess'||g.phase!=='playing'||g.writing||g.animating)return;
+ const rev=g.rev,owner=g[op+'By'],label=proposalNames[op];
+ const decide=decision=>{
+  if(current!==g||g.rev!==rev||g.phase!=='playing')return;
+  closeSheet();writeRoom(g,op,{decision});
+ };
+ if(owner===g.side)return decide('cancel');
+ const answering=owner!==null;
+ const side=owner??g.side;
+ const count=undoCount(g.state,side);
+ const detail=op==='undo'?'退回 '+count+' 手，由'+colours[side]+'重走。':'清空棋谱，保留聊天。';
+ if(answering){
+  box('proposal','对方申请'+label,'<p></p>'+button('decline','拒绝','secondary')+button('accept','同意'+label));
+  content.querySelector('p').textContent=g.names[side]+' 申请'+label+'。同意后'+detail;
+  $('#decline').onclick=()=>decide('decline');
+  $('#accept').onclick=()=>decide('accept');
+ }else{
+  box('proposal','申请'+label+'？','<p></p>'+button('confirm-action','发起申请')+button('stay','取消','secondary'));
+  content.querySelector('p').textContent='对方同意后'+detail+'继续走棋将取消申请。';
+  $('#stay').onclick=closeSheet;
+  $('#confirm-action').onclick=()=>decide('offer');
+ }
+ if(op==='undo')showUndoMoves(g.state,side);
 }
 $('#reset-game').onclick=()=>{
  const g=current;
@@ -307,19 +370,15 @@ $('#reset-game').onclick=()=>{
   return;
  }
  if(g.mode==='local')return sharedConsent(g,'重开',()=>restart(g,true));
- if(!g.online)return;
- if(g.restartBy===g.side)return decideRestart(g,g.rev,'cancel');
- if(g.restartBy!=null)return respond(g);
- const rev=g.rev;
- confirmAction('申请重开？','对方同意后才会清盘。继续走棋将取消申请。','发起申请',()=>decideRestart(g,rev,'offer'));
- modal='restart-request';
+ proposal(g,'restart');
 };
 $('#undo').onclick=()=>{
  const g=current;
- if(g.online||g.animating||!g.history.length||g.state.winner!==null)return;
- const undo=()=>{clearTimeout(g.ai);present(g,g.history.pop())};
- if(g.mode==='local'&&g.kind==='chess')sharedConsent(g,'悔棋',undo);
- else undo();
+ if(!g||g.animating||g.writing||g.state.winner!==null)return;
+ if(g.online)return proposal(g,'undo');
+ if(!g.history.length)return;
+ if(g.mode==='local'&&g.kind==='chess')return localUndo(g);
+ clearTimeout(g.ai);present(g,g.history.pop());
 };
 $('#resign').onclick=()=>{
  const g=current,side=g.mode==='local'?g.state.turn:g.side;
@@ -475,19 +534,21 @@ function terminal(g,err){
  if([403,404].includes(err.status)){remoteEnded(g,err.message);return true}
  return current!==g;
 }
-async function receive(g,data){
+async function receive(g,data,decision){
  if(current!==g||data.rev<g.rev)return;
  if(data.phase==='closed'){remoteEnded(g,'房间已关闭');return}
  if(g.offline){g.offline=false;if(g.view)refresh(g);if(modal==='waiting')alertText('')}
  if(g.chatStarted)chat.sync(data.chat);
  if(g.rev===data.rev||g.animating||g.writing)return;
  const previous=g.phase,sequential=g.rev+1===data.rev;
- const oldBy=g.restartBy;
  const xq=g.kind==='chess';
+ const wasUndo=g.undoBy,wasRestart=g.restartBy;
  if(g.kind==='fight')g.playerIds=data.playerIds;
  if(xq){
-  if(modal==='restart-answer'||modal==='restart-request')closeSheet();
+  if(modal==='proposal')closeSheet();
   g.restartBy=data.restartBy??null;
+  g.undoBy=data.undoBy??null;
+  g.undoDepth=data.undoDepth??0;
   g.playerIds=data.playerIds;
  }
  Object.assign(g,{side:data.side,rev:data.rev,names:data.names,phase:data.phase,again:data.again});
@@ -500,24 +561,32 @@ async function receive(g,data){
   closeSheet();g.state=null;
   if(!xq){g.view?.destroy();g.view=null}
  }
- // Negotiating a restart changes the room revision, not the board. Keep the
- // selected piece, current drag, chat draft and move-list scroll position.
+ // Negotiation alone should leave the selected piece, drag and log intact.
  const samePosition=xq&&g.state&&g.state.ply===data.state.ply&&g.state.board===data.state.board&&g.state.turn===data.state.turn;
  if(xq&&previous==='playing'&&g.phase==='playing'){
-  if(g.restartBy!==null&&g.restartBy!==oldBy){
-   if(g.restartBy===g.side)toast('已申请重开，等待对方确认');
-   else if(!sheet.open)respond(g);
-   else toast('对方申请重开');
-  }else if(oldBy!==null&&g.restartBy===null&&samePosition){
+  if(wasUndo!==null&&g.undoBy===null){
+   const steps=g.state.ply-data.state.ply;
+   if(steps>0)toast('已退回 '+steps+' 手，轮到'+colours[data.state.turn]);
+   else if(!samePosition)toast('棋局已更新，悔棋申请失效');
+   else if(decision==='cancel')toast('已撤回悔棋申请');
+   else if(decision==='decline')toast('已拒绝悔棋');
+   else toast(wasUndo===g.side?'对方拒绝了悔棋申请':'对方撤回了悔棋申请');
+  }else if(wasRestart!==null&&g.restartBy===null&&samePosition){
    toast('重开申请已结束，继续对局');
   }else if(data.state.ply===0&&g.state.ply>0)toast('双方已同意，重新开局');
-  if(samePosition){refresh(g);return}
  }
  const animation=g.kind==='fight'?data:sequential&&previous==='playing'?data.action:null;
- await present(g,data.state,animation);
+ if(samePosition&&previous==='playing'&&g.phase==='playing')refresh(g);
+ else await present(g,data.state,animation);
  if(g===current){
   chat.sync(data.chat);
-  if(xq&&previous!=='playing'&&g.phase==='playing'&&g.restartBy===1-g.side)respond(g);
+  if(xq&&g.phase==='playing'&&g.rev===data.rev){
+   const op=g.undoBy!==null?'undo':g.restartBy!==null?'restart':null;
+   if(!op)return;
+   if(g[op+'By']===g.side)toast('已申请'+proposalNames[op]+'，等待对方确认');
+   else if(!sheet.open)proposal(g,op);
+   else toast('对方申请'+proposalNames[op]);
+  }
  }
 }
 function poll(g,immediate=false){
@@ -562,12 +631,13 @@ async function writeRoom(g,op,details={}){
  if(current!==g||g.writing||g.animating)return;
  g.writing=true;
  const submitted=g.state;
- if(op==='restart')g.view.setBusy(true);
+ const negotiating=op==='restart'||op==='undo';
+ if(negotiating)g.view.setBusy(true);
  refresh(g);
  if(op==='again'&&$('#again-game'))$('#again-game').disabled=true;
  try{
   const data=await request(g,op,{rev:g.rev,...details});
-  g.writing=false;await receive(g,data);
+  g.writing=false;await receive(g,data,details.decision);
  }catch(err){
   if(terminal(g,err))return;
   g.writing=false;
@@ -584,7 +654,7 @@ async function writeRoom(g,op,details={}){
   }
  }finally{
   g.writing=false;
-  if(current===g){if(op==='restart')g.view.setBusy(false);refresh(g);poll(g)}
+  if(current===g){if(negotiating)g.view.setBusy(false);refresh(g);poll(g)}
  }
 }
 async function sendChat(text,id){

@@ -23,7 +23,7 @@ async function call(kind,op,side,code,extra={},expected=200){
  if(expected!==200)assert.deepEqual(Object.keys(data),['error']);
  else if(route==='table'){
   const keys=['action','again','chat','code','kind','names','phase','rev','side','state'];
-  if(kind==='chess')keys.push('playerIds','restartBy');
+  if(kind==='chess')keys.push('playerIds','restartBy','undoBy','undoDepth');
   assert.deepEqual(Object.keys(data).sort(),keys.sort());
   assert.equal(data.kind,kind);
   assert.equal(data.side,side);
@@ -36,6 +36,7 @@ const open=async kind=>join(kind,(await host(kind)).code);
 const sync=(room,side=0)=>call(room.kind,'sync',side,room.code);
 const turn=(room,action)=>call(room.kind,'play',room.state.turn,room.code,{rev:room.rev,action});
 const restart=(room,side,decision,status)=>call(room.kind,'restart',side,room.code,{rev:room.rev,decision},status);
+const undo=(room,side,decision,status)=>call(room.kind,'undo',side,room.code,{rev:room.rev,decision},status);
 
 await test('桌游建房、加入和重连，限制第三人访问',async()=>{
  for(const kind of [null,'','other','toString'])await call(kind,'create',0,null,{name:'甲'},400);
@@ -43,7 +44,7 @@ await test('桌游建房、加入和重连，限制第三人访问',async()=>{
  const room=await host('chess'),{code}=room;
  assert.match(code,/^[A-Z0-9]{6}$/);
  assert.deepEqual(room,{kind:'chess',code,side:0,rev:0,names:['甲',''],again:[false,false],
-  phase:'waiting',action:null,chat:[],state:chess.initial(),playerIds:[null,null],restartBy:null});
+  phase:'waiting',action:null,chat:[],state:chess.initial(),playerIds:[null,null],restartBy:null,undoBy:null,undoDepth:0});
  await call('chess','resign',0,code,{},409);
  const ready=await join('chess',code);
  assert.deepEqual(ready,{...room,side:1,rev:1,names:['甲','乙'],phase:'playing'});
@@ -151,6 +152,143 @@ await test('重开同意与落子并发，只提交同一版本的一个决定',
  assert.equal(latest.rev,offer.rev+1);
  assert.equal(latest.restartBy,null);
  assert.deepEqual(latest.state,accept===200?chess.initial():chess.play(r.state,action));
+});
+
+await test('悔棋只接受对局双方有效申请，尚未落子的一方不能申请',async()=>{
+ for(const kind of ['duel','pool','fight']){
+  await call(kind,'undo',0,'ABC123',{rev:1,decision:'offer'},400);
+ }
+ const waiting=await host('chess');
+ await undo(waiting,0,'offer',409);
+ const ready=await join('chess',waiting.code);
+ await undo(ready,0,'offer',409);
+ const first=await turn(ready,{from:64,to:67});
+ assert.equal(first.undoDepth,1);
+ for(const extra of [{decision:'offer'},{decision:'offer',rev:'2'},{rev:first.rev},{rev:first.rev,decision:'force'}]){
+  await call('chess','undo',0,first.code,extra,400);
+ }
+ await undo(first,1,'offer',409);
+ await undo(first,2,'offer',403);
+ for(const d of ['cancel','decline','accept'])await undo(first,0,d,409);
+ assert.deepEqual(await sync(first),first);
+});
+
+await test('对方同意后才可撤回一手，复原被吃棋子，保留聊天和选手',async()=>{
+ const room=await call('chess','create',0,null,{name:'甲',playerId:'p-a'});
+ const ready=await call('chess','join',1,room.code,{name:'乙',playerId:'p-b'});
+ const first=await turn(ready,{from:64,to:1});
+ const offer=await undo(first,0,'offer');
+ assert.deepEqual(offer,{...first,action:null,undoBy:0,rev:first.rev+1});
+ assert.deepEqual(await join('chess',room.code),{...offer,side:1});
+ for(const d of ['accept','decline','offer'])await undo(offer,0,d,409);
+ for(const d of ['offer','cancel'])await undo(offer,1,d,409);
+ const chat=await call('chess','chat',1,room.code,{id:crypto.randomUUID(),text:'好，退一步'});
+ assert.equal(chat.rev,offer.rev);
+ assert.equal(chat.undoBy,0);
+ const back=await undo(offer,1,'accept');
+ assert.deepEqual(back,{...ready,rev:offer.rev+1,chat:chat.chat});
+ assert.deepEqual(await sync(back),{...back,side:0});
+ await undo(offer,1,'accept',409);
+ await undo(back,0,'offer',409);
+});
+
+await test('已有应手则回退两手，复原重复局面记录并从新分支继续悔棋',async()=>{
+ const first=await turn(await open('chess'),{from:82,to:63});
+ const before=await turn(first,{from:1,to:18});
+ const capture=await turn(before,{from:70,to:7});
+ const reply=await turn(capture,{from:8,to:7});
+ assert.equal(reply.undoDepth,2);
+ const back=await undo(await undo(reply,0,'offer'),1,'accept');
+ assert.deepEqual(back,{...before,rev:reply.rev+2,action:null});
+ assert.deepEqual(await sync(back),{...back,side:0});
+ const alternate=await turn(back,{from:64,to:67});
+ const black=await undo(await undo(alternate,1,'offer'),0,'accept');
+ assert.deepEqual(black,{...first,rev:alternate.rev+2,action:null});
+ assert.equal(black.state.turn,1);
+});
+
+await test('跨过第 32 手检查点悔棋时，局面和棋谱一起回退',async()=>{
+ let r=await open('chess');
+ for(let file=0;file<9;file+=2){
+  for(const [from,to] of [[82,63],[1,18],[63,82],[18,1],[54+file,45+file],[27+file,36+file]]){
+   r=await turn(r,{from,to});
+  }
+ }
+ const before=await turn(r,{from:82,to:63});
+ const after=await turn(await turn(before,{from:1,to:18}),{from:63,to:82});
+ const back=await undo(await undo(after,1,'offer'),0,'accept');
+ assert.deepEqual(back,{...before,rev:after.rev+2,action:null});
+});
+
+await test('悔棋与重开申请互斥，拒绝或撤回不改棋局，旧同意不能重放',async()=>{
+ const r=await turn(await open('chess'),{from:64,to:67});
+ const first=await undo(r,0,'offer');
+ await restart(first,0,'offer',409);
+ await restart(first,1,'accept',409);
+ const cancelled=await undo(first,0,'cancel');
+ assert.deepEqual(cancelled,{...r,rev:first.rev+1,action:null});
+ const next=await undo(cancelled,0,'offer');
+ await undo(first,1,'accept',409);
+ const declined=await undo(next,1,'decline');
+ assert.deepEqual(declined,{...cancelled,rev:next.rev+1,side:1});
+ const reset=await restart(declined,1,'offer');
+ await undo(reset,0,'offer',409);
+ await undo(reset,0,'accept',409);
+ const fresh=await restart(reset,0,'accept');
+ assert.equal(fresh.undoDepth,0);
+ await undo(fresh,0,'offer',409);
+});
+
+await test('悔棋申请在合法落子、认输或离房后失效，再战不继承历史',async()=>{
+ const first=await turn(await open('chess'),{from:64,to:67});
+ const offer=await undo(first,0,'offer');
+ await call('chess','play',1,first.code,{rev:offer.rev,action:{from:0,to:1}},400);
+ assert.deepEqual(await sync(offer),offer);
+ const moved=await turn(offer,{from:1,to:18});
+ assert.equal(moved.undoBy,null);
+ await undo(offer,1,'accept',409);
+ const pending=await undo(moved,1,'offer');
+ const over=await call('chess','resign',0,moved.code,{rev:pending.rev});
+ assert.equal(over.undoBy,null);
+ await undo(over,0,'accept',409);
+ await undo(over,1,'offer',409);
+ await call('chess','again',0,moved.code);
+ const again=await call('chess','again',1,moved.code);
+ assert.equal(again.undoDepth,0);
+ const last=await undo(await turn(again,{from:64,to:67}),0,'offer');
+ const closed=await call('chess','leave',1,last.code);
+ assert.equal(closed.undoBy,null);
+ await undo(last,1,'accept',409);
+});
+
+await test('同意悔棋和落子并发时只生效一个决定',async()=>{
+ const first=await turn(await open('chess'),{from:64,to:67});
+ const offer=await undo(first,0,'offer'),action={from:1,to:18};
+ const [accept,play]=await Promise.all([
+  undo(offer,1,'accept',null),
+  call('chess','play',1,offer.code,{rev:offer.rev,action},null)
+ ]);
+ assert.deepEqual([accept,play].sort(),[200,409]);
+ const latest=await sync(offer);
+ assert.equal(latest.rev,offer.rev+1);
+ assert.equal(latest.undoBy,null);
+ assert.equal(latest.undoDepth,accept===200?0:2);
+ assert.deepEqual(latest.state,accept===200?chess.initial():chess.play(first.state,action));
+});
+
+await test('旧棋局没有可验证历史时只能撤销升级后走的棋',async()=>{
+ const first=await turn(await open('chess'),{from:64,to:67});
+ const {kind,names,phase,action,again,state,playerIds,restartBy}=first;
+ const legacy={kind,names,phase,action,again,state,playerIds,restartBy};
+ DB.sqlite.prepare('UPDATE duel_rooms SET data=? WHERE code=?').run(JSON.stringify(legacy),first.code);
+ const restored=await sync(first);
+ assert.deepEqual(restored,{...first,undoDepth:0});
+ await undo(restored,0,'offer',409);
+ const replied=await turn(restored,{from:1,to:18});
+ assert.equal(replied.undoDepth,1);
+ await undo(replied,0,'offer',409);
+ const back=await undo(await undo(replied,1,'offer'),0,'accept');
+ assert.deepEqual(back,{...restored,rev:replied.rev+2,action:null});
 });
 
 await test('同一个身份也不能跨游戏加入、移动、聊天或读写对局',async()=>{
