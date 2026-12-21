@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {initial,step,bot,styles,fighterIndex,barCount,roundSeconds,formTicks,formNames,
+import {initial,step,bot,styles,fighterIndex,barCount,roundSeconds,formTicks,formNames,cutinTicks,
  moveFor,commandNames,phaseTicks,phaseCooldown,arenaLeft,arenaRight} from './web/fight-engine.mjs';
 import {readFileSync} from 'node:fs';
 import {frames} from './web/fight-frames.mjs';
@@ -236,7 +236,7 @@ test('武器与招式决定命中停顿，格挡 2 帧，双方与飞行物同�
   const s=ready(),[a,b]=s.players;
   a.energy=100;
   if(key===64)step(s,[2048,0]);
-  run(s,frames,[key,defense]);
+  run(s,frames+(key===64?cutinTicks:0),[key,defense]);
   assert.equal(s.hitstop,stop);assert.equal(s.effects.at(-1).stop,stop);
   if(key===16)assert.equal(b.hitHeight,118);
   if(key===64)assert.equal(a.form,formTicks-16);
@@ -289,7 +289,7 @@ test('能量满后释放远程必杀，命中、防守、跳过三种结果',()=
   const s=ready(360),[a,b]=s.players;
   run(s,20,[64,0]);assert.equal(s.shots.length,0);assert.equal(a.action,'idle');
   a.energy=100;step(s,[2048,0]);
-  run(s,20,[64,0]);assert.equal(s.shots.length,1);assert.equal(a.energy,0);
+  run(s,20+cutinTicks,[64,0]);assert.equal(s.shots.length,1);assert.equal(a.energy,0);
   run(s,80,[64,key]);assert.equal(s.shots.length,0);
   return b.maxHp-b.hp;
  };
@@ -340,8 +340,89 @@ function cast(style,skill,gap=80,response=0){
  if(skill===2){p.energy=100;step(s,[2048,0]);assert.equal(p.ultimateReady,true)}
  step(s,[[128,256,64][skill],response]);
  assert.equal(p.skill,skill);
+ if(skill===2){
+  assert.deepEqual(s.cutin,{left:cutinTicks,sides:[0]});
+  run(s,cutinTicks,[64,response]);
+  assert.equal(s.cutin,null);
+ }else assert.equal(s.cutin,null);
  return s;
 }
+test('必杀特写只走网络帧，冻住双方姿态、时钟、冷却、状态和飞行物',()=>{
+ assert.equal(cutinTicks,54);
+ const s=ready(450),[a,b]=s.players;
+ a.energy=b.energy=100;
+ step(s,[2048,2048]);
+ Object.assign(a,{phaseCd:21,burn:99,cool:[32,45],combo:2,lastHit:s.tick-23});
+ Object.assign(b,{freeze:23,stun:23,finisherTicks:140,finisherBy:4});
+ s.shots.push({x:510,y:106,dir:1,side:0,age:1,style:1,type:'arrow',skill:-1});
+ step(s,[64,0]);assert.deepEqual(s.cutin,{left:54,sides:[0]});
+ assert.equal(a.age,0);assert.equal(a.skill,2);assert.equal(a.ultimateReady,false);
+ const frozen=structuredClone(s);
+ for(let i=1;i<cutinTicks;i++){
+  step(s,[64,0]);
+  assert.deepEqual(s,{...frozen,tick:frozen.tick+i,pausedTicks:i,cutin:{left:54-i,sides:[0]}});
+ }
+ step(s,[64,0]);
+ assert.equal(s.cutin,null);assert.equal(s.clock,frozen.clock);
+ assert.deepEqual(s.players,frozen.players);
+ assert.equal(s.shots[0].x,528);assert.equal(s.shots[0].age,2);
+ step(s);
+ assert.equal(s.clock,frozen.clock-1);assert.equal(a.age,1);
+ assert.equal(a.combo,2);assert.equal(a.burn,97);assert.equal(b.freeze,21);
+ assert.equal(b.finisherTicks,138);assert.equal(b.stun,21);
+ assert.deepEqual(a.cool,[28,41]);
+});
+test('特写中按键不缓存，按住跨特写也须松开再按，原有预输入和双击窗口保留',()=>{
+ const s=ready(600),[a,b]=s.players;
+ a.energy=b.energy=100;
+ step(s,[2048,2048]);step(s,[64,0]);
+ run(s,12,[0,16]);run(s,10);run(s,cutinTicks-22,[0,64|32|1024|4]);
+ step(s,[0,64|32|1024|4]);
+ assert.equal(s.cutin,null);assert.equal(b.action,'idle');assert.equal(b.ultimateReady,true);
+ assert.equal(b.buffered,0);assert.equal(b.queued,0);assert.equal(b.y,0);
+ step(s);step(s,[0,64]);
+ assert.deepEqual(s.cutin,{left:54,sides:[1]});
+ assert.equal(b.ultimateReady,false);assert.equal(a.age,3);
+ const buffered=ready(500),[caster,rival]=buffered.players;
+ caster.energy=100;step(buffered,[2048,2]);rival.stun=3;
+ step(buffered,[64,16]);assert.equal(rival.queued,16);
+ run(buffered,cutinTicks+2);
+ assert.equal(rival.action,'punch');assert.equal(rival.age,0);
+ const dash=ready(500);dash.players[0].energy=100;
+ step(dash,[2048,2]);step(dash,[64,0]);run(dash,cutinTicks);
+ step(dash,[0,2]);assert.equal(dash.players[1].action,'dash');
+});
+test('特写前同帧发动的攻击正常命中，打断起手不退款，最后一帧仍可判负',()=>{
+ for(const side of [0,1]){
+  for(const lastFrame of [false,true]){
+   const s=ready(),p=s.players[side];
+   p.energy=100;step(s,side?[0,2048]:[2048,0]);
+   run(s,6,side?[16,0]:[0,16]);
+   if(lastFrame)s.clock=1;
+   step(s,side?[0,64]:[64,0]);
+   if(!lastFrame){
+    assert.deepEqual(s.cutin,{left:54,sides:[side]});
+    assert.equal(p.hp,p.maxHp);assert.equal(p.age,0);assert.equal(p.skill,2);
+    run(s,cutinTicks);assert.equal(p.action,'hurt');assert.equal(s.hitstop,5);
+   }else{
+    assert.equal(s.phase,'break');assert.equal(s.roundWinner,1-side);
+   }
+   assert.equal(s.cutin,null);assert.equal(p.hp,p.maxHp-6);assert.equal(p.ultimateReady,false);
+   run(s,65);assert.equal(s.shots.length,0);
+  }
+ }
+});
+test('双方同帧发动必杀只停一次，同时击倒仍为平局',()=>{
+ const s=ready();
+ for(const p of s.players){p.energy=100;p.hp=15}
+ step(s,[2048,2048]);step(s,[64,64]);
+ assert.deepEqual(s.cutin,{left:54,sides:[0,1]});
+ assert.ok(s.players.every(p=>p.skill===2&&!p.ultimateReady));
+ run(s,cutinTicks+14);assert.equal(s.phase,'fight');
+ assert.equal(s.pausedTicks,54);
+ step(s);assert.equal(s.phase,'break');assert.equal(s.roundWinner,-1);
+ assert.equal(s.cutin,null);assert.ok(s.players.every(p=>p.action==='ko'));
+});
 test('九种形态用 O 开启，I 释放一次必杀，十秒到期，未满怒不能触发',()=>{
  assert.equal(formTicks,10*60);
  assert.equal(new Set(formNames).size,styles.length);
@@ -373,7 +454,7 @@ test('形态内 U 和 H 都能使用且冷却加倍，结束后按原值回怒',
 });
 test('格挡、受击和冻结不暂停形态倒计时，也不增加怒气',()=>{
  const s=ready(80,[0,5]),[a,b]=s.players;
- a.energy=100;step(s,[2048,0]);step(s,[64,0]);run(s,68);
+ a.energy=100;step(s,[2048,0]);step(s,[64,0]);run(s,68+cutinTicks);
  b.x=a.x+80;
  run(s,8,[8,16]);assert.equal(a.energy,0);assert.equal(a.hp,a.maxHp);
  run(s,28);step(s,[0,128]);run(s,10);
@@ -575,7 +656,7 @@ test('满怒仍需 O，再按 I 只释放一次，长按、同帧和过期均不
   run(s,48,[64,0]);assert.equal(p.ultimateReady,true);assert.equal(p.skill,-1);
   step(s);step(s,[64,0]);
   assert.equal(p.skill,2);assert.equal(p.form,formTicks-50);assert.equal(p.ultimateReady,false);
-  run(s,70);step(s,[64,0]);assert.equal(p.skill,-1);assert.ok(p.form>0);
+  run(s,70+cutinTicks);step(s,[64,0]);assert.equal(p.skill,-1);assert.ok(p.form>0);
  }
  const s=ready(),p=s.players[0];p.energy=100;step(s,[2048,0]);
  run(s,formTicks-1);assert.equal(p.ultimateReady,true);assert.equal(p.form,1);

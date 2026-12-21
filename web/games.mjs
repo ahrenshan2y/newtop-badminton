@@ -4,7 +4,7 @@ import {localRoles,onlineRole,refreshFaces} from './chess-players.mjs';
 import {dockChess,localChat} from './chess-room.mjs';
 import {roster} from './duel-roles.mjs';
 import * as fight from './fight.mjs';
-import {beginWide,leaveWide} from './fight-display.mjs';
+import {beginWide,leaveWide,toggleWide} from './fight-display.mjs';
 import {chooseFighters} from './fight-picker.mjs';
 import * as pool from './pool.mjs';
 import * as chess from './chess.mjs';
@@ -78,8 +78,10 @@ $('#sound').onclick=()=>{
  $('#sound').innerHTML=icon(sound?'loud':'quiet');
  $('#sound').setAttribute('aria-label',sound?'关闭音效':'开启音效');
 };
+const canExpand=!!(document.fullscreenEnabled||document.webkitFullscreenEnabled||document.documentElement.webkitRequestFullscreen);
 $('#full').hidden=!document.fullscreenEnabled;
 $('#full').onclick=async()=>{
+ if(current?.kind==='fight')return toggleWide();
  try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
  catch{toast('浏览器暂不支持全屏')}
 };
@@ -97,6 +99,7 @@ function path(kind,code){
 }
 function showHall(){
  leaveWide();
+ $('#full').hidden=!document.fullscreenEnabled;
  const g=current;
  current=null;
  if(g){g.gone=true;clearTimeout(g.response);clearTimeout(g.ai);clearTimeout(g.poll);g.view?.destroy();chat.stop()}
@@ -161,6 +164,7 @@ function mount(g){
  if(g.online)$('#room-id').innerHTML=g.code+icon('copy');
  $('#undo span').textContent=g.kind==='pool'?'撤回一杆':'悔棋';
  if(g.kind==='fight'){
+  $('#full').hidden=!canExpand;
   g.view=fight.mount(surface,g,{
    tone,getAudio:()=>sound?audio:null,blocked:()=>sheet.open||chat.isOpen(),poke:()=>poll(g,true),
    finish:state=>{

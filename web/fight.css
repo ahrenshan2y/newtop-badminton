@@ -434,17 +434,6 @@ body[data-game=fight]{
 
 /* Mobile arena: a fixed thumb centre and an independent strike cluster. */
 .ft-stick{display:none}
-.ft-rotate{
- color:var(--ivory);background:#17191b;flex-direction:column;align-items:center;
- justify-content:center;gap:12px;text-align:center;padding:32px 20px;overscroll-behavior:contain
-}
-dialog.ft-rotate[open]{display:flex;border:1px solid var(--line);border-radius:16px;width:min(320px,90vw);margin:auto}
-dialog.ft-rotate::backdrop{background:#08090ae8}
-div.ft-rotate{display:flex;position:fixed;inset:var(--head) 0 0;z-index:3;touch-action:none}
-.ft-rotate svg{width:64px;height:64px;color:var(--accent)}
-.ft-rotate strong{font-size:21px}
-.ft-rotate small{font-size:14px;color:#c6c3ba}
-.ft-rotate button{margin-top:12px}
 @media(max-width:900px),(pointer:coarse),(max-height:590px){
  .ft-keys .ft-pad>.ft-arrows,.ft-keys .ft-pad button kbd,.ft-keys.duo .ft-pad kbd{display:none}
  .ft-stick{
@@ -486,41 +475,174 @@ div.ft-rotate{display:flex;position:fixed;inset:var(--head) 0 0;z-index:3;touch-
  .ft-pad button:disabled .ft-finisher small{grid-row:2;font-size:10px;margin-top:3px}
  .ft-keys.duo{gap:16px}
 }
-@media(orientation:landscape) and (max-height:590px),(orientation:landscape) and (pointer:coarse) and (max-height:780px),(orientation:landscape) and (max-width:900px){
- body[data-game=fight]{
-  --head:clamp(38px,10dvh,50px);
-  --safe-l:max(8px,env(safe-area-inset-left));--safe-r:max(8px,env(safe-area-inset-right));
-  --floor:max(6px,env(safe-area-inset-bottom));--space:calc(100dvh - var(--head) - var(--floor) - 5px);
-  --left:clamp(88px,16vw,178px);--right:clamp(136px,20vw,236px);
-  --deck:clamp(84px,26dvh,128px)
- }
- [data-game=fight] #arc-head{padding-inline:var(--safe-l) var(--safe-r)}
- [data-game=fight] #game-title,[data-game=fight] #feedback{display:none}
- [data-game=fight] .match-bar{position:absolute;left:36%;top:calc(-1 * var(--head));height:var(--head);bottom:auto;margin:0}
- [data-game=fight] .table-tools{
-  position:absolute;top:calc(-1 * var(--head));left:50%;transform:translateX(-50%);
-  margin:0;padding:0;border:0;height:var(--head);min-height:0
- }
- [data-game=fight] #room-id{font-size:14px}
- [data-game=fight] .table-buttons button{padding:5px 10px;font-size:13px}
- [data-game=fight] #table{width:100%;padding:5px var(--safe-r) var(--floor) var(--safe-l);overscroll-behavior:none}
- [data-game=fight] #surface{position:relative;height:var(--space);display:grid;align-content:center;touch-action:none}
- .ft-stage{width:min(calc(100% - var(--left) - var(--right)),calc(var(--space)*1.975));margin-inline:auto;left:calc((var(--left) - var(--right)) / 2)}
- .ft-keys:not(.duo){position:absolute;inset:0;padding:0;align-items:center}
- .ft-keys:not(.duo) .ft-pad{padding-top:min(12dvh,60px)}
- .ft-keys:not(.duo) .ft-pad>b{display:none}
- .ft-keys:not(.duo) .ft-stick{--size:min(calc(var(--left) - 12px),52dvh);margin-left:3px}
- .ft-keys:not(.duo) .ft-pad>div:last-child{flex:0 0 calc(var(--right) - 6px);height:min(64dvh,240px)}
- .ft-keys:not(.duo) .ft-pad>div:last-child button{min-height:0;border-radius:10px}
- .ft-keys:not(.duo) .ft-pad>div:last-child button:nth-child(-n+3){font-weight:750}
- #surface:has(.duo) .ft-stage{left:0;width:min(100%,calc((var(--space) - var(--deck) - 6px)*1.975))}
- .ft-keys.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:6px 0 0;gap:2vw}
- .ft-keys.duo .ft-pad{position:relative;gap:1vw}
- .ft-keys.duo .ft-pad>b{position:absolute;left:0;top:-2px;font-size:11px}
- .ft-keys.duo .ft-stick{--size:min(14vw,var(--deck))}
- .ft-keys.duo .ft-pad>div:last-child{grid-template-columns:repeat(8,minmax(0,1fr));height:var(--deck);gap:4px}
- .ft-keys.duo .ft-pad>div:last-child button{grid-column:span 2;min-height:0;font-size:clamp(10px,1.76vw,14px)}
- .ft-keys.duo .ft-pad>div:last-child button:nth-last-child(-n+2){grid-column:span 3}
- .ft-keys.duo .ft-pad button:disabled .ft-finisher b{visibility:hidden}
- .ft-keys.duo .ft-pad button:disabled .ft-finisher small{grid-row:1;margin:0}
+
+/* Keep the arena edge-to-edge. The same layout is used in webviews which
+   keep reporting portrait coordinates while the device is held sideways. */
+body.ft-mobile{
+ --w:var(--ft-width);--h:var(--ft-height);--head:clamp(29px,calc(var(--h)*.087),42px);
+ --safe-l:max(9px,env(safe-area-inset-left));--safe-r:max(9px,env(safe-area-inset-right));
+ --safe-t:env(safe-area-inset-top,0px);--safe-b:max(8px,env(safe-area-inset-bottom));
+ --deck:clamp(80px,calc(var(--h)*.233),128px);
+ --hud:calc(var(--head) + var(--safe-t));overflow:hidden;position:fixed;inset:0;min-height:0;
+ background:#0b0b0b
+}
+body.ft-turned{
+ --safe-l:max(9px,env(safe-area-inset-top));--safe-r:max(9px,env(safe-area-inset-bottom));
+ --safe-t:env(safe-area-inset-right,0px);--safe-b:max(8px,env(safe-area-inset-left))
+}
+.ft-mobile #ft-screen{position:fixed;top:0;left:0;width:var(--w);height:var(--h);overflow:hidden;isolation:isolate;transform:translateZ(0)}
+.ft-turned #ft-screen{transform-origin:0 0;transform:translateX(var(--h)) rotate(90deg)}
+.ft-turned #sheet{
+ position:fixed;inset:50% auto auto 50%;margin:0;transform:translate(-50%,-50%) rotate(90deg);
+ max-height:calc(var(--h) - 25px);max-width:calc(var(--w) - 28px);width:min(440px,calc(var(--w) - 28px))
+}
+.ft-mobile #duel-chat,.ft-mobile #duel-chat-preview{right:var(--safe-r);width:min(332px,calc(var(--w)*.56));max-width:calc(var(--w) - 24px)}
+.ft-turned #duel-chat{top:var(--hud);max-height:calc(var(--h) - var(--hud) - 6px);gap:7px;padding:9px}
+.ft-mobile #arc-head{
+ position:absolute;inset:var(--safe-t) var(--safe-r) auto var(--safe-l);
+ z-index:5;height:var(--head);border:0;padding:0;pointer-events:none
+}
+.ft-mobile #arc-head button{pointer-events:auto;font-size:13px;color:#f9f4e7;text-shadow:0 1px 5px #000;height:var(--head)}
+.ft-mobile #arc-head .options{gap:0}
+.ft-mobile #arc-head .options button{width:clamp(32px,calc(var(--w)*.046),44px);font-size:15px}
+.ft-mobile #arc-head #full:not([hidden]){display:inline-flex}
+.ft-mobile #game-title,.ft-mobile #feedback,.ft-mobile #duel-chat-trigger span{display:none}
+.ft-mobile #table{
+ position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;overflow:hidden;overscroll-behavior:none
+}
+.ft-mobile #surface,.ft-mobile .ft-stage{position:absolute;inset:0;width:100%;height:100%;margin:0;touch-action:none}
+.ft-mobile .ft-stage{border-radius:0;box-shadow:none;aspect-ratio:auto}
+.ft-mobile .ft-stage:after{
+ background:linear-gradient(#06080bed 0%,#08090ba6 12%,transparent 35% 78%,#08080766),
+ linear-gradient(90deg,#09090855,transparent 23% 77%,#08090955)
+}
+.ft-mobile .ft-stage>canvas{width:calc(var(--h)*1.97531);height:100%;left:50%;transform:translateX(-50%);max-width:none}
+.ft-mobile .match-bar,.ft-mobile .table-tools{
+ position:absolute;top:var(--safe-t);left:50%;bottom:auto;z-index:5;transform:translateX(-50%);
+ margin:0;padding:0;border:0;height:var(--head);min-height:0;width:auto
+}
+.ft-mobile .match-bar{left:32%;display:flex;align-items:center}
+.ft-mobile #room-id{font-size:12px}
+.ft-mobile .table-buttons button{padding:3px 11px;border:0;background:#100f1159;font-size:12px;min-height:26px}
+.ft-mobile .ft-portrait{
+ width:clamp(34px,calc(var(--h)*.123),62px);top:calc(var(--hud) + 2px);left:var(--safe-l)
+}
+.ft-mobile .ft-p1 .ft-portrait{right:var(--safe-r);left:auto}
+.ft-mobile .ft-info{
+ top:var(--hud);left:calc(var(--safe-l) + clamp(40px,calc(var(--h)*.123 + 8px),71px));
+ width:calc(44cqw - var(--safe-l) - clamp(40px,calc(var(--h)*.123 + 8px),71px))
+}
+.ft-mobile .ft-p1 .ft-info{
+ left:auto;right:calc(var(--safe-r) + clamp(40px,calc(var(--h)*.123 + 8px),71px));
+ width:calc(44cqw - var(--safe-r) - clamp(40px,calc(var(--h)*.123 + 8px),71px))
+}
+.ft-mobile .ft-label strong{font-size:clamp(12px,1.9cqw,20px)}
+.ft-mobile .ft-label small{font-size:clamp(9px,1.35cqw,15px)}
+.ft-mobile .ft-label{line-height:1.26;margin:0 0 3px}
+.ft-mobile .ft-life{height:clamp(13px,calc(var(--h)*.042),22px)}
+.ft-mobile .ft-time{top:var(--hud);font-size:min(4.5cqw,calc(var(--h)*.083))}
+.ft-mobile .ft-time span{font-size:clamp(10px,1.28cqw,15px)}
+.ft-mobile .ft-power{
+ bottom:auto;top:calc(var(--hud) + clamp(15px,2.4cqw,25px) + clamp(13px,calc(var(--h)*.042),22px) + 5px);
+ left:calc(var(--safe-l) + clamp(40px,calc(var(--h)*.123 + 8px),71px));gap:5px;flex-direction:column-reverse;align-items:flex-start
+}
+.ft-mobile .ft-p1 .ft-power{left:auto;right:calc(var(--safe-r) + clamp(40px,calc(var(--h)*.123 + 8px),71px));align-items:flex-end}
+.ft-mobile .ft-power i,.ft-mobile .ft-power.transformed i{width:14cqw;height:clamp(4px,.75cqw,8px)}
+.ft-mobile .ft-power b{font-size:clamp(10px,1.45cqw,15px);line-height:1}
+.ft-mobile .ft-status{margin-top:calc(1cqw + 3px);gap:2px;flex-wrap:wrap}
+.ft-mobile .ft-status span{font-size:clamp(9px,1.32cqw,14px)}
+.ft-mobile .ft-person .ft-combo,.ft-mobile .ft-person:has(.ft-status span:not([hidden])) .ft-combo{
+ top:calc(var(--hud) + clamp(66px,8cqw,100px));font-size:clamp(18px,3cqw,34px)
+}
+.ft-mobile .ft-keys{
+ position:absolute;bottom:var(--safe-b);padding:0;left:calc(var(--safe-l) + 5px);right:calc(var(--safe-r) + 5px);
+ pointer-events:none;transition:opacity .15s
+}
+.ft-mobile .ft-keys .ft-pad{display:flex;padding:0;position:relative;align-items:flex-end;justify-content:space-between}
+.ft-mobile .ft-keys .ft-pad>div:last-child{gap:5px}
+.ft-mobile .ft-keys .ft-pad button,.ft-mobile .ft-stick{pointer-events:auto}
+.ft-mobile .ft-keys .ft-pad button{
+ background:#17151499;border:1px solid #fff3;box-shadow:inset 0 1px #fff1,0 2px 6px #0004;
+ color:#f8eadd;text-shadow:0 1px 3px #151211;font-weight:650
+}
+.ft-mobile .ft-keys .ft-pad>div:last-child button:nth-child(-n+3){
+ background:color-mix(in srgb,var(--deep) 56%,#130f0ccb);
+ border-color:color-mix(in srgb,var(--team) 60%,transparent);color:#fff8ee;font-weight:750
+}
+.ft-mobile .ft-keys .ft-pad>div:last-child button.down{text-shadow:none;color:#181411}
+.ft-mobile .ft-keys .ft-pad [data-bit="64"]:disabled{background:#12131499;border-color:#fff2}
+.ft-mobile .ft-keys .ft-pad [data-bit="64"]:disabled .ft-finisher{color:#c3bfb9}
+.ft-mobile .ft-keys .ft-pad [data-bit="64"]:disabled b{visibility:hidden}
+.ft-mobile .ft-keys .ft-pad [data-bit="64"]:disabled small{grid-row:1;margin:0;font-size:inherit}
+.ft-mobile .ft-keys:not(.duo){bottom:max(calc(var(--safe-b) + 7px),calc(var(--h)*.071))}
+.ft-mobile .ft-keys:not(.duo) .ft-pad>b{display:none}
+.ft-mobile .ft-keys:not(.duo) .ft-stick{--size:clamp(87px,min(calc(var(--w)*.177),calc(var(--h)*.36)),181px);margin:0 0 2% 2%}
+.ft-mobile .ft-stick{opacity:.79}
+.ft-mobile .ft-stick.dragging{opacity:1}
+.ft-mobile .ft-keys:not(.duo) .ft-pad>div:last-child{
+ flex:0 0 clamp(146px,min(calc(var(--w)*.237),calc(var(--h)*.54)),280px);
+ height:clamp(125px,calc(var(--h)*.455),244px)
+}
+.ft-mobile .ft-keys:not(.duo) .ft-pad>div:last-child button{min-height:0;border-radius:12px;font-size:clamp(12px,calc(var(--w)*.0185),17px)}
+.ft-mobile .ft-keys:not(.duo) .ft-pad button:nth-child(-n+3){order:2}
+.ft-mobile .ft-keys:not(.duo) .ft-pad button:nth-child(4),.ft-mobile .ft-keys:not(.duo) .ft-pad button:nth-child(5){order:1}
+.ft-mobile .ft-keys.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2%}
+.ft-mobile .ft-keys.duo .ft-pad{gap:2%}
+.ft-mobile .ft-keys.duo .ft-pad>b{position:absolute;left:0;top:-2px;font-size:11px}
+.ft-mobile .ft-keys.duo .ft-stick{--size:min(calc(var(--w)*.139),var(--deck))}
+.ft-mobile .ft-keys.duo .ft-pad>div:last-child{grid-template-columns:repeat(8,minmax(0,1fr));height:var(--deck);gap:4px;flex:1}
+.ft-mobile .ft-keys.duo .ft-pad>div:last-child button{grid-column:span 2;min-height:0;font-size:clamp(10px,calc(var(--w)*.0176),15px)}
+.ft-mobile .ft-keys.duo .ft-pad>div:last-child button:nth-last-child(-n+2){grid-column:span 3}
+
+/* Finisher title and portrait follow game time, not an independent CSS
+   animation, so pausing or reconnecting preserves the exact reveal. */
+.ft-cut{
+ --toward:90deg;position:absolute;inset:0;display:grid;align-items:center;overflow:hidden;
+ background:linear-gradient(var(--toward),#07080900 20%,#08090c33 41%,#090a0dce 68%,#0b0d10ee);
+ border-block:2.4cqw solid #0a0a0c;z-index:3;isolation:isolate
+}
+.ft-cut.mirror{--toward:270deg}
+.ft-cut-card{
+ position:absolute;right:2.6%;width:52%;display:flex;align-items:center;gap:2.25cqw;
+ padding:2.7cqw 0;isolation:isolate;transform:translateX(var(--offset));
+ filter:drop-shadow(0 3px 6px #0006)
+}
+.ft-cut-card:before,.ft-cut-card:after{
+ content:'';position:absolute;z-index:-1;inset:0 -16% 0 -7%;transform:skewX(-19deg)
+}
+.ft-cut-card:before{
+ background:linear-gradient(108deg,transparent 4%,#090a0ebd 24%,#0b0b0bd9 73%,transparent),
+ linear-gradient(90deg,transparent,color-mix(in srgb,var(--ink) 44%,transparent) 72%,transparent)
+}
+.ft-cut-card:after{
+ background:linear-gradient(90deg,transparent 0%,var(--ink) 46%,transparent 100%) top/100% .19cqw no-repeat,
+ linear-gradient(90deg,transparent 6%,var(--ink) 26%,transparent 85%) bottom/100% .21cqw no-repeat,
+ linear-gradient(105deg,transparent 0%,#fff5 49%,transparent 54%) var(--sweep) 0/24% 100% no-repeat
+}
+.ft-cut-face{
+ position:relative;flex:0 0 11.5cqw;aspect-ratio:1;border-radius:50%;padding:.4cqw;
+ background:#141519;border:.27cqw solid var(--ink);box-shadow:0 0 2.5cqw color-mix(in srgb,var(--ink) 29%,transparent)
+}
+.ft-cut-face .q-face{font:800 4.7cqw Barlow,SC,sans-serif;background:#383334;color:var(--ink)}
+.ft-cut-type{transform:skewX(-8deg);min-width:0}
+.ft-cut-type span{display:flex;align-items:center;gap:1.12cqw;max-width:29cqw}
+.ft-cut-type i{font:850 1.65cqw/1.6 SC,sans-serif;letter-spacing:.2cqw;padding:0 .8cqw 0 1cqw;color:#0f0d0b;background:var(--ink);flex:none}
+.ft-cut-type b{font:750 2.45cqw/1.18 Barlow,SC,sans-serif;letter-spacing:.13cqw;color:var(--ink);text-transform:uppercase;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ft-cut-type strong{
+ display:block;color:#fffbf3;white-space:nowrap;margin-top:.38cqw;
+ font:900 7.55cqw/1.16 SC,sans-serif;letter-spacing:.15cqw;text-shadow:.1cqw .22cqw 0 #0009
+}
+.ft-cut.mirror .ft-cut-card{left:5%;right:auto;transform:translateX(calc(-1 * var(--offset)))}
+.ft-cut.mirror .ft-cut-card:before,.ft-cut.mirror .ft-cut-card:after{inset:0 -3% 0 -15%}
+.ft-cut.dual{background:linear-gradient(90deg,#090a0ebb,#11111399,#090a0ebb)}
+.ft-cut.dual .ft-cut-card{transform:scale(.84) translateX(var(--offset));right:0}
+.ft-cut.dual .ft-cut-card:first-child{left:1%;transform:scale(.84) translateX(calc(-1 * var(--offset)))}
+.ft-banner{z-index:4}
+.ft-stage.cutting :is(.ft-person,.ft-time){opacity:0}
+.ft-stage.cutting .ft-banner{background:#121313b3;font-size:2cqw;top:7%;padding:.5cqw 1cqw}
+.ft-mobile .ft-stage.cutting+.ft-keys{opacity:.08}
+.ft-mobile .ft-cut{border-block-width:calc(var(--h)*.069)}
+.ft-mobile .ft-cut-card{right:1%}
+@media(prefers-reduced-motion:reduce){
+ .ft-mobile .ft-keys{transition:none}
 }

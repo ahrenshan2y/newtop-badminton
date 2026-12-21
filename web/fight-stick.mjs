@@ -2,11 +2,15 @@
 // independently, even when the first finger has slid well outside the pad.
 export function bindStick(el,listen,blocked,set){
  const side=Number(el.dataset.side);
- let finger=null,cx,cy,radius,mask=0;
+ let finger=null,cx,cy,radius,turned,mask=0;
  function track(e){
   if(e.pointerId!==finger)return;
   if(blocked()){reset();return}
-  const x=e.clientX-cx,y=e.clientY-cy,r=Math.hypot(x,y);
+  // Pointer coordinates and the captured centre are in viewport pixels.
+  // Undo the screen's clockwise quarter-turn before moving the local knob
+  // or choosing directions. A layout change releases captured fingers.
+  const dx=e.clientX-cx,dy=e.clientY-cy;
+  const x=turned?dy:dx,y=turned?-dx:dy,r=Math.hypot(x,y);
   const k=Math.min(1,radius*.57/(r||1));
   el.style.setProperty('--dx',x*k+'px');
   el.style.setProperty('--dy',y*k+'px');
@@ -36,7 +40,8 @@ export function bindStick(el,listen,blocked,set){
   e.preventDefault();
   const box=el.getBoundingClientRect();
   if(!box.width||!box.height)return;
-  cx=box.left+box.width/2;cy=box.top+box.height/2;radius=box.width/2;
+  turned=el.ownerDocument?.body.classList.contains('ft-turned');
+  cx=box.left+box.width/2;cy=box.top+box.height/2;radius=Math.min(box.width,box.height)/2;
   el.setPointerCapture(e.pointerId);
   finger=e.pointerId;el.classList.add('dragging');
   track(e);

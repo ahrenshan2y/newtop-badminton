@@ -338,23 +338,45 @@ export function followPair(players,previous,dt){
  const target=previous?previous.x+(aim-previous.x)*blend:aim;
  return {x:clamp(target,mid-margin,mid+margin),base:lifted,scale:actual};
 }
-function frameStage(c,s,time){
+// Landscape phones use the full screen for scenery. Keep feet and faces
+// between the two thumbs, including on narrow, portrait-locked webviews.
+export function composeView(pair,players,moment,screen){
+ let {x,base,scale}=pair;
+ if(screen){
+  const [a,b]=players;
+  const w=Math.min(960,486*screen.ratio);
+  const d=Math.abs(a.x-b.x);
+  const span=screen.duo?w*.91:clamp((screen.gap??w*.68)+54,w*.55,w);
+  base=screen.duo?clamp(screen.base??356,302,372):base;
+  scale=Math.min(scale,(base-112)/(190+Math.max(a.y,b.y)),span/(d+158));
+  x=(a.x+b.x)/2+(screen.duo?0:clamp(screen.shift||0,-48,48)/scale);
+ }
+ if(!moment?.zoom)return {x,base,scale};
+ const hero=players[moment.side],mix=moment.zoom;
+ const focus=moment.both?Math.min(1.7,960/(Math.abs(players[0].x-players[1].x)+235)):2.58;
+ const goal=moment.both?(players[0].x+players[1].x)/2:
+   hero.x+hero.dir*Math.min(212,486*(screen?.ratio||2)*.225)/focus;
+ const anchor=moment.both?418:243+(hero.y+116)*focus;
+ return {x:x+(goal-x)*mix,base:base+(anchor-base)*mix,scale:scale+(focus-scale)*mix};
+}
+function frameStage(c,s,time,moment,screen){
  const last=cameras.get(c);
  const prev=last&&time>=last.time&&last.round===s.round?last:null;
- const camera=followPair(s.players,prev,prev?time-prev.time:0);
- camera.time=time;camera.round=s.round;cameras.set(c,camera);
+ const pair=followPair(s.players,prev,prev?time-prev.time:0);
+ pair.time=time;pair.round=s.round;cameras.set(c,pair);
+ const camera=composeView(pair,s.players,moment,screen);
  const roof=c.canvas?.parentElement;
  if(roof){
   // Far skyline travels more slowly than the fighters. The full roof
   // photograph is wider than the viewport, with extra overscan on zoom.
-  const z=1.012+.175*ramp(.68,1.38,camera.scale);
+  const z=1.012+.175*ramp(.68,1.38,camera.scale)+.22*(moment?.zoom||0);
   // The background is 112.5% wide before scaling, so each side has
   // 5.55% of a layer to spare, even at the widest zoom.
   const panLimit=(z-1)*50+5;
   const x=clamp((480-camera.x)*.03,-panLimit,panLimit);
   const view='translate3d('+x.toFixed(2)+'%,0,0) scale('+z.toFixed(4)+')';
   if(view!==prev?.view)roof.style.setProperty('--roof-view',view);
-  camera.view=view;
+  pair.view=view;
  }
  c.translate(480,camera.base);
  c.scale(camera.scale,camera.scale);
@@ -419,53 +441,63 @@ function sprite(c,p,t,side,face,label,preview=false,opponent){
  if(!preview)accent(c,p,t,side,true);
 }
 
-export function drawFighters(c,s,faces=[],labels=[],subtick=0){
+export function drawFighters(c,s,faces=[],labels=[],subtick=0,moment=null,screen=null){
  c.save();c.lineCap='round';c.lineJoin='round';
  const held=s.hitstop>0;
  if(held)subtick=0;
  const stopAge=held?Math.max(0,...s.effects.filter(e=>e.stop>e.age).map(e=>e.age)):0;
- const time=s.tick+subtick-stopAge;
- const camera=frameStage(c,s,s.tick+subtick);
+ const time=s.tick-(s.pausedTicks||0)+(moment?0:subtick)-stopAge;
+ const camera=frameStage(c,s,s.tick+subtick,moment,screen);
  // The photograph includes a wide, lunging stance. Adjust its foot pivot
  // near the opponent, without changing collision or projectile positions.
  const [a,b]=s.players;
  const d=Math.abs(a.x-b.x);
  const space=in3D()||a.action==='phase'||b.action==='phase'?0:(1-ramp(60,130,d))*(1-ramp(25,92,Math.abs(a.y-b.y)))*19;
+ const focus=moment&&!moment.both?moment.side:-1;
+ const fade=focus<0?1:1-moment.zoom;
  const players=s.players.map((p,i)=>{
   const sign=(i?b.x-a.x:a.x-b.x)>0?1:-1;
-  return {...p,x:clamp(p.x+sign*space,arenaLeft-7,arenaRight+7),age:p.age+subtick};
+  return {...p,x:clamp(p.x+sign*space,arenaLeft-7,arenaRight+7),age:p.age+(moment?0:subtick)};
  });
  for(const p of players){
   shadow(c,p.x,floor,p.y,p.action==='ko');
   if(!actors.has(p.style))loadActor(p.style);
  }
  const effects=front=>{
-  for(const p of players){
+  for(const [side,p] of players.entries()){
+   const dim=side!==focus&&fade<1;
+   if(dim&&fade<.01)continue;
+   if(dim){c.save();c.globalAlpha*=fade}
    drawAura(c,p,p.x,floor-p.y,s.tick+subtick,front);
    if(p.finisherTicks>0){
     c.save();c.translate(p.x,floor-p.y);afterImpact(c,p,s.tick+subtick,front);c.restore();
    }
+   if(dim)c.restore();
   }
  };
  effects(false);
- const lead=['punch','kick','special'].includes(s.players[0].action);
- if(in3D()&&stage.play(c,s,faces,subtick,actors,time,camera)){
-  for(const [side,p] of s.players.entries())accent(c,p,s.tick,side);
+ const lead=moment?moment.side===0:['punch','kick','special'].includes(s.players[0].action);
+ if(in3D()&&stage.play(c,s,faces,moment?0:subtick,actors,time,camera,focus,fade)){
+  for(const [side,p] of s.players.entries())if(focus<0||side===focus||fade>.55)accent(c,p,time,side);
  }else{
   for(const side of lead?[1,0]:[0,1]){
    const shown=players[side];
    const draw=()=>sprite(c,shown,time,side,faces[side],labels[side],false,players[1-side]);
+   c.save();
+   if(focus!==side)c.globalAlpha*=fade;
    if(shown.action==='phase')phasePass(c,shown,draw);
    else draw();
+   c.restore();
   }
  }
  effects(true);
+ c.save();c.globalAlpha*=fade;
  for(const ball of s.shots)energy(c,ball);
  for(const e of s.effects){
   const shift=players[1-e.side].x-s.players[1-e.side].x;
   impact(c,shift&&e.stop?{...e,x:e.x+shift}:e);
  }
- c.restore();
+ c.restore();c.restore();
 }
 
 export function drawPreview(c,style,face,label,t=0,side=0,active=false,spin=0){

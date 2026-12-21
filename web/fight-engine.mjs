@@ -11,6 +11,10 @@ export const formTicks=10*60;
 export const formNames=['雷神剑体','风隼化身','熔钢铁躯','潮汐真身','烈焰真身','极寒真身','夜影化身','磐岩战甲','星辉圣体'];
 const burnDuration=120,burnInterval=30;
 export const finisherDuration=168;
+export const cutinTicks=54;
+// tick counts network frames. Timed input windows and AI decisions use
+// the combat frame so a cinematic neither expires nor extends a combo.
+const combatTick=s=>s.tick-(s.pausedTicks||0);
 // Stable roster IDs keep equipment bound through team and name changes.
 const playerIds=['p-3','p-2','p-1','p-0','p-13','p-4','p-5','p-7','p-14'];
 export function fighterIndex(playerId){return playerIds.indexOf(playerId)}
@@ -144,10 +148,10 @@ function fighter(x,dir,style){
 function stage(ids){
  const index=i=>Number.isInteger(ids?.[i])&&styles[ids[i]]?ids[i]:i;
  return {phase:'intro',wait:120,clock:roundSeconds*60,players:[fighter(285,1,index(0)),fighter(675,-1,index(1))],
-  roundWinner:null,hitstop:0,shots:[],effects:[]};
+  roundWinner:null,hitstop:0,cutin:null,shots:[],effects:[]};
 }
 export function initial(ids=[0,1]){
- return {tick:0,round:1,wins:[0,0],winner:null,...stage(ids)};
+ return {tick:0,pausedTicks:0,round:1,wins:[0,0],winner:null,...stage(ids)};
 }
 function pose(p,action){
  if(p.action!==action){p.action=action;p.age=0}
@@ -195,13 +199,15 @@ function press(s,p,keys){
  let edge=keys&~p.keys;
  p.keys=keys;
  if(edge&attackMask(p)){
-  if(s.tick-p.lastPress<6)edge&=~STRIKES;
-  p.lastPress=s.tick;
+  const now=combatTick(s);
+  if(now-p.lastPress<6)edge&=~STRIKES;
+  p.lastPress=now;
  }
  return edge;
 }
 function control(s,side,keys){
  const p=s.players[side];
+ const now=combatTick(s);
  const buffered=p.buffered;
  const pressed=press(s,p,keys)|buffered;
  keys|=buffered;
@@ -219,9 +225,9 @@ function control(s,side,keys){
   const recovery=move?move.length-p.age:p.stun;
   const attackBuffer=buffered&STRIKES?11:5;
   const controlBuffer=buffered&p.queued?Math.max(9,recovery):9;
-  p.until=s.tick+(p.queued&STRIKES?attackBuffer:controlBuffer);
+  p.until=now+(p.queued&STRIKES?attackBuffer:controlBuffer);
  }
- if(s.tick>p.until)p.queued=0;
+ if(now>p.until)p.queued=0;
  if(p.stun>0){
   p.stun--;
   if(p.stun>0)return;
@@ -281,8 +287,11 @@ function control(s,side,keys){
   if(skill){
    p.skill=index;
    p.guard=action==='block';
-   if(index===2)p.ultimateReady=false;
-   else p.cool[index]=skill.cool;
+   if(index===2){
+    p.ultimateReady=false;
+    s.cutin??={left:cutinTicks,sides:[]};
+    s.cutin.sides.push(side);
+   }else p.cool[index]=skill.cool;
    motion(p,skill);
    effect(s,side,'burst',p.x,p.y+84);
   }else if(p.variant)commandMotion(p,moveFor(p),dx);
@@ -293,11 +302,11 @@ function control(s,side,keys){
  p.guard=!airborne&&dx===-p.dir;
  if(p.action==='dash'&&p.age<9&&!airborne){p.vx=p.dash*13;return}
  if(!airborne&&dx&&(pressed&(LEFT|RIGHT))){
-  if(dx===p.tap&&s.tick<=p.tapUntil){
+  if(dx===p.tap&&now<=p.tapUntil){
    p.tap=0;p.dash=dx;p.vx=dx*13;
    pose(p,'dash');effect(s,side,'dash',p.x,4);return;
   }
-  p.tap=dx;p.tapUntil=s.tick+13;
+  p.tap=dx;p.tapUntil=now+13;
  }
  // Carry sub-pixel movement between ticks so even a 2% speed change
  // translates to real distance without introducing floating-point drift.
@@ -445,7 +454,16 @@ function hit(s,{side,dir,y,move,skill=-1}){
   else if(target.y)target.vy=Math.min(3,target.vy);
  }
  attacker.combo++;
- attacker.lastHit=s.tick;
+ attacker.lastHit=combatTick(s);
+}
+function resolveContacts(s){
+ // Always collect both sides before delivering damage. This also resolves
+ // strikes already due on the activation frame after a cut-in resumes.
+ const hits=[];
+ strike(s,0,hits);strike(s,1,hits);
+ projectiles(s,hits);
+ for(const event of hits)hit(s,event);
+ for(const p of s.players)if(p.action==='hurt')p.combo=0;
 }
 function finishRound(s){
  const [a,b]=s.players;
@@ -455,7 +473,7 @@ function finishRound(s){
  s.roundWinner=w;
  if(w!==-1)s.wins[w]++;
  s.phase='break';s.wait=126;
- s.shots=[];s.hitstop=0;
+ s.shots=[];s.hitstop=0;s.cutin=null;
  s.players.forEach((p,i)=>{
   p.vx=p.push=p.stun=p.freeze=p.burn=p.form=0;p.skill=-1;
   p.finisherTicks=0;p.finisherBy=-1;
@@ -468,6 +486,20 @@ function finishRound(s){
 export function step(s,masks=[0,0]){
  if(s.phase==='over')return s;
  s.tick++;
+ s.pausedTicks??=0;
+ s.cutin??=null;
+ if(s.cutin){
+  s.pausedTicks++;
+  // Sample releases and holds, but never queue attacks during the close-up.
+  // A held button must be released before its next rising edge.
+  s.players.forEach((p,i)=>{p.keys=masks[i]|0});
+  if(--s.cutin.left===0){
+   s.cutin=null;
+   resolveContacts(s);
+   if(s.players.some(p=>!p.hp))finishRound(s);
+  }
+  return s;
+ }
  s.hitstop??=0;
  s.effects=s.effects.filter(e=>++e.age<18);
  for(const p of s.players){
@@ -483,7 +515,7 @@ export function step(s,masks=[0,0]){
   const rate=p.form>0?2:1;
   if(p.form>0&&--p.form===0)p.ultimateReady=false;
   for(let i=0;i<2;i++)if(p.cool[i]>0)p.cool[i]=Math.max(0,p.cool[i]-rate);
-  if(s.tick-p.lastHit>54)p.combo=0;
+  if(combatTick(s)-p.lastHit>54)p.combo=0;
  }
  if(s.phase==='intro'){
   s.players.forEach((p,i)=>{p.keys=masks[i]|0});
@@ -522,13 +554,9 @@ export function step(s,masks=[0,0]){
   }else{
    control(s,0,masks[0]|0);control(s,1,masks[1]|0);
    movePair(s.players);
-   // Collect contacts for both sides before delivering damage. Simultaneous
-   // hits and double KOs never depend on which player is the host.
-   const hits=[];
-   strike(s,0,hits);strike(s,1,hits);
-   projectiles(s,hits);
-   for(const event of hits)hit(s,event);
-   for(const p of s.players)if(p.action==='hurt')p.combo=0;
+   // Freeze after both inputs have been accepted and before this frame's
+   // contacts. A timeout or lethal burn still resolves immediately.
+   if(!s.cutin||s.clock===1||s.players.some(p=>!p.hp))resolveContacts(s);
   }
   if(--s.clock===0||s.players.some(p=>!p.hp))finishRound(s);
  }
@@ -539,15 +567,17 @@ export function step(s,masks=[0,0]){
 // sometimes waits, misses a guard or steps back to leave a punish window.
 export function bot(s,side=1){
  if(s.phase!=='fight')return 0;
+ if(s.cutin)return s.players[side].keys;
  // Release buttons between decisions. The bot uses the same discrete input
  // edges and recovery windows as a human while movement stays continuous.
  const choice=tactic(s,side);
- return s.tick%12===11?choice&~(STRIKES|SPECIAL|FORM|PHASE):choice;
+ return combatTick(s)%12===11?choice&~(STRIKES|SPECIAL|FORM|PHASE):choice;
 }
 function tactic(s,side){
  const p=s.players[side],q=s.players[1-side],d=Math.abs(q.x-p.x);
  const f=q.x>p.x?RIGHT:LEFT,b=f===RIGHT?LEFT:RIGHT;
- let n=(Math.floor(s.tick/12)+side*211+s.round*31)|0;
+ const tick=combatTick(s);
+ let n=(Math.floor(tick/12)+side*211+s.round*31)|0;
  n=Math.imul(n^(n>>>16),0x45d9f3b);
  n=Math.imul(n^(n>>>16),0x45d9f3b);
  const choice=((n^(n>>>16))>>>0)%100;
@@ -560,7 +590,7 @@ function tactic(s,side){
  if(!p.phaseCd&&choice>=94&&d<=116&&attacks[q.action])return PHASE|f;
  if(q.crouch&&choice<55&&d<=150)return CROUCH|KICK;
  // Briefly reset the distance between exchanges so a beginner can react.
- if(d<225&&(s.tick+side*53)%103<31)return d<152?b:0;
+ if(d<225&&(tick+side*53)%103<31)return d<152?b:0;
  for(const i of [choice%2,1-choice%2]){
   const m=skills[i];
   if(!p.cool[i]&&choice>50&&choice<84&&available(m)&&

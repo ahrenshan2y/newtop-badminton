@@ -1,3 +1,4 @@
+import {introFrame,introHUD} from './fight-cutin.mjs';
 import {bindStick} from './fight-stick.mjs';
 import {watchRotation} from './fight-display.mjs';
 import {initial,step,bot,styles,barCount,roundSeconds,formNames,formTicks,commandNames} from './fight-engine.mjs';
@@ -14,9 +15,9 @@ export const rules=[
  '<strong>方向招式</strong>　配合方向按拳或腿，弓手的拳击键会射箭。<br>'+
   [['前进','forward'],['后退','back'],['空中','air'],['下蹲','low']].map(([label,key])=>label+'　'+commandNames[key].join(' / ')).join('<br>'),
  '双击左或右快速冲刺。在地面按 L 虚化，配合左右键短距离移动，可穿过对手。换边后防守方向随之改变。',
- `命中、受击和格挡积攒怒气。满怒后在地面按 O 变身 ${formTicks/60} 秒，期间按 I 可释放一次必杀。变身结束，未用的必杀失效。变身时 U / H 冷却速度翻倍，不再积攒怒气。`,
+ `命中、受击和格挡积攒怒气。满怒后在地面按 O 变身 ${formTicks/60} 秒，期间按 I 可释放一次必杀。必杀出招前有 0.9 秒特写，期间双方计时暂停。变身结束，未用的必杀失效。变身时 U / H 冷却速度翻倍，不再积攒怒气。`,
  '必杀命中后，对手身上的特效持续 2.8 秒。冰川涌冻结 1.2 秒。星火坠点燃 2.5 秒，普通点燃 2 秒，每半秒扣 1 点体力。',
- '手机横屏，拖动左侧摇杆移动，上推跳跃，下拉蹲下，斜推可跳进或蹲防。右手同时点按招式。联机按 Enter 聊天，对战继续。娱乐对局不计入赛事积分。'
+ '手机横放即可对战。内置浏览器锁定竖屏时，画面会自动转向。拖动左侧摇杆移动，上推跳跃，下拉蹲下，斜推可跳进或蹲防。右手同时点按招式。联机按 Enter 聊天，对战继续。娱乐对局不计入赛事积分。'
 ];
 export function guide(g){
  const info=(g?.styles||[]).map((id,i)=>{
@@ -65,7 +66,7 @@ function gauges(i){
  </div>`;
 }
 const say=(node,text)=>{if(node.textContent!==text)node.textContent=text};
-function gauge(parent,side,g,faces){
+function gauge(parent,side,g,faces,hero){
  const root=parent.querySelector('.ft-person.ft-p'+side);
  const hp=root.querySelector('.ft-life'),power=root.querySelector('.ft-power'),combo=root.querySelector('.ft-combo');
  const bars=[...hp.querySelectorAll('.ft-bar')],total=hp.querySelector('b');
@@ -86,6 +87,7 @@ function gauge(parent,side,g,faces){
  const picture=root.querySelector('.ft-portrait');
  function portrait(role){
   avatar(picture,role,name,g.mode==='solo'&&side===1);
+  avatar(hero,role,name,g.mode==='solo'&&side===1);
   faces[side]=role?.face||null;
   const img=!role?.face&&picture.querySelector('img');
   if(img)img.decode().then(()=>{if(img.isConnected)faces[side]=img}).catch(()=>{});
@@ -288,15 +290,40 @@ export function mount(parent,g,{tone,getAudio,finish,blocked,poke}){
   <div class="ft-banner" role="status" hidden></div>
  </div>
  <div class="ft-keys${local?' duo':''}">${local?deck(0,true,g.styles[0])+deck(1,true,g.styles[1]):deck(g.side,false,g.styles[g.side])}</div>`;
- const faces=[null,null],gaugesUI=[0,1].map(i=>gauge(parent,i,g,faces));
+ const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const cut=introHUD(parent.querySelector('.ft-stage'),g,tone,still);
+ const faces=[null,null],gaugesUI=[0,1].map(i=>gauge(parent,i,g,faces,cut.portraits[i]));
  const canvas=parent.querySelector('.ft-stage>canvas'),c=canvas.getContext('2d');
  c.scale(2,2);
  const time=parent.querySelector('.ft-time'),banner=parent.querySelector('.ft-banner');
- const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
  let frame,prev=performance.now(),carry=0,state,remote=[0,0],remoteEdges=[0,0],serverTick=0;
  let announced='',paused=false,finished=false;
- const pad=controls(parent,g,()=>paused||rotation.upright.matches||blocked(),poke);
+ const pad=controls(parent,g,()=>paused||blocked(),poke);
  const rotation=watchRotation(parent,g.online,pad.release);
+ // Resize the game's safe framing only on actual stage size changes.
+ const display=canvas.parentElement;
+ let framing;
+ function resize(){
+  const {clientWidth:w,clientHeight:h}=display;
+  const body=document.body;
+  if(!body.classList.contains('ft-mobile')||!w||!h){framing=null;return}
+  // Project the actual thumb controls back into the 960 × 486 camera.
+  // This includes safe-area padding and both forms of landscape mode.
+  const turned=body.classList.contains('ft-turned');
+  const box=display.getBoundingClientRect();
+  const keys=parent.querySelector('.ft-keys');
+  const stick=keys.querySelector('.ft-stick').getBoundingClientRect();
+  const attacks=keys.querySelector('.ft-pad>div:last-child').getBoundingClientRect();
+  const left=turned?stick.bottom-box.top:stick.right-box.left;
+  const right=turned?attacks.top-box.top:attacks.left-box.left;
+  framing={ratio:w/h,duo:local,base:(keys.offsetTop-5)*486/h,
+   gap:(right-left)*486/h,shift:(w-right-left)*243/h};
+ }
+ const observer=typeof ResizeObserver==='function'?new ResizeObserver(resize):null;
+ observer?.observe(display);window.addEventListener('resize',resize);resize();
+ const screen=document.getElementById('ft-screen');
+ const overlays=['duel-chat','duel-chat-preview','toast'].map(id=>document.getElementById(id)).filter(Boolean);
+ screen?.append(...overlays);
  const pause=document.querySelector('#fight-pause');
  pause.hidden=g.online;
  function setPause(value){
@@ -332,7 +359,7 @@ export function mount(parent,g,{tone,getAudio,finish,blocked,poke}){
   let weight=0,dir=1;
   for(const e of s.effects){
    const contact=e.kind==='hit'||e.kind==='guard';
-   const id=e.side+'-'+(contact?'contact':e.kind),stamp=s.tick-e.age;
+   const id=e.side+'-'+(contact?'contact':e.kind),stamp=s.tick-(s.pausedTicks||0)-e.age;
    if(e.age>11||stamp<=(played.get(id)??-100)+2)continue;
    played.set(id,stamp);
    if(contact){
@@ -388,13 +415,17 @@ export function mount(parent,g,{tone,getAudio,finish,blocked,poke}){
     c.translate(pulse.dir*amplitude*Math.cos(13*progress),-amplitude*.46*Math.cos(16*progress));
    }
   }
-  drawFighters(c,s,faces,g.names,s.hitstop?0:Math.min(1,carry/fps));
+  const sub=paused||s.hitstop?0:Math.min(1,carry/fps);
+  const moment=introFrame(s,sub,still);
+  cut.update(s,moment);
+  drawFighters(c,s,faces,g.names,sub,moment,framing);
+
   c.restore();
  }
  function loop(t){
   const elapsed=Math.max(0,Math.min(t-prev,100));prev=t;
   if(state&&!document.hidden){
-   const running=!paused&&(g.online||!rotation.upright.matches&&!blocked());
+   const running=!paused&&(g.online||!blocked());
    if(running)carry+=elapsed;else pad.edge.fill(0);
    while(carry>=fps){
     carry-=fps;
@@ -419,7 +450,8 @@ export function mount(parent,g,{tone,getAudio,finish,blocked,poke}){
   },
   packet:pad.packet,dirty:pad.dirty,release:pad.release,
   destroy(){
-   cancelAnimationFrame(frame);finished=true;rotation.destroy();pad.destroy();
+   cancelAnimationFrame(frame);finished=true;observer?.disconnect();window.removeEventListener('resize',resize);
+   document.body.append(...overlays);rotation.destroy();pad.destroy();
    document.removeEventListener('visibilitychange',visibility);
    pause.onclick=null;pause.hidden=true;
   }

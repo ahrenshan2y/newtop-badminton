@@ -169,7 +169,7 @@ function validControls({mask,taps,seq}){
  return duelInt(mask,0,4095)&&(taps===undefined||duelInt(taps,0,4095))&&Number.isSafeInteger(seq)&&seq>=0;
 }
 function clearFightControls(game){
- game.inputs=[0,0];game.taps=[0,0];game.state.hitstop=0;
+ game.inputs=[0,0];game.taps=[0,0];game.state.hitstop=0;game.state.cutin=null;
  for(const p of game.state.players){
   p.form=p.keys=p.queued=p.buffered=0;
   p.guard=p.crouch=false;
@@ -295,7 +295,7 @@ async function duelApi(req,DB,table=false){
   let {picks,timing,...game}=JSON.parse(row.data);
   if((game.kind??null)!==kind)return duelError('请核对游戏类型和房间号。',404);
   if(kind==='fight'){
-   game.state.hitstop??=0;
+   game.state.hitstop??=0;game.state.cutin??=null;
    for(const p of game.state.players){
     p.form??=0;p.hitHeight??=100;p.buffered??=0;
     p.guard??=p.action==='block';p.crouch??=false;

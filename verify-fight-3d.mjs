@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {initial,styles,formTicks,arenaLeft,arenaRight} from './web/fight-engine.mjs';
 import {person} from './web/fight-model.mjs';
-import {poseFrame,in3D,followPair} from './web/fight-art.mjs';
+import {poseFrame,in3D,followPair,composeView} from './web/fight-art.mjs';
+import {introFrame} from './web/fight-cutin.mjs';
 import {skeleton} from './web/fight-motion.mjs';
 
 assert.equal(in3D(),false);
@@ -88,3 +89,28 @@ assert.ok(view.scale<near*.55);
 for(let x=arenaRight;x>arenaLeft+60;x-=9)track(arenaLeft,0,x,0);
 assert.ok(view.x<0);
 console.log("PASS 跟随镜头覆盖双侧边界、远端和跃起的选手");
+
+for(const ratio of [1.4,1.77,2.16,2.67]){
+ for(const duo of [true,false]){
+  const game=initial([4,5]);game.phase='fight';
+  const screen={ratio,duo},pair=followPair(game.players,null,0);
+  assert.equal(introFrame(game),null);
+  const normal=composeView(pair,game.players,null,screen);
+  for(const p of game.players){
+   assert.ok(Math.abs((p.x-normal.x)*normal.scale)+80*normal.scale<243*ratio);
+  }
+  for(const side of [0,1]){
+   game.cutin={left:32,sides:[side]};
+   const moment=introFrame(game);
+   assert.equal(moment.side,side);assert.equal(moment.right,side===1);
+   const detail=composeView(pair,game.players,moment,screen);
+   assert.ok(detail.scale>normal.scale*1.6);
+   const actor=game.players[side];
+   assert.ok((actor.x-detail.x)*actor.dir*detail.scale<-135);
+   assert.ok(detail.base-188*detail.scale>38);
+   assert.deepEqual(normal,composeView(pair,game.players,introFrame(game,0,true),screen));
+  }
+  game.cutin.sides=[0,1];assert.ok(introFrame(game).both);
+ }
+}
+console.log("PASS 特写镜头锁定出招者，转屏、双必杀及减少动态效果均保持构图");

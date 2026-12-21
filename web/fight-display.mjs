@@ -1,66 +1,117 @@
-// Keep the room join and the local countdown behind the rotation prompt.
-// The prompt also works on phones without the fullscreen/orientation APIs.
-const portrait='(orientation:portrait) and (max-width:600px), (orientation:portrait) and (pointer:coarse) and (max-width:780px)';
-export const rotateHint=`<svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(-45 32 32)"><rect x="20" y="10" width="24" height="44" rx="4"/><path d="M29 49h6"/></g><path d="M35 6a26 26 0 0 1 23 23m-6-5 6 6 4-7M29 58A26 26 0 0 1 6 35m6 5-6-6-4 7"/></svg><strong>请横屏对战</strong><small>关闭竖屏锁定，横过手机</small>`;
-let fullscreen=false,locked=false,serial=0;
+// Native fullscreen and landscape lock are optional. A denied or unresolved
+// request must never delay joining the room or starting the local countdown.
+let owned=false,unlock=null,serial=0;
+const touch=()=>window.matchMedia?.('(pointer:coarse)').matches||window.navigator?.maxTouchPoints>0;
+const compact=(w,h)=>Math.min(w,h)<=(touch()?820:600);
+const full=()=>document.fullscreenElement||document.webkitFullscreenElement||
+ document.webkitCurrentFullScreenElement||(document.webkitIsFullScreen&&document.documentElement);
+function releaseLock(){
+ serial++;
+ try{unlock?.()}catch{}
+ unlock=null;
+}
+async function exit(){
+ const webkit=document.webkitExitFullscreen||document.webkitCancelFullScreen;
+ const quit=document.fullscreenElement?document.exitFullscreen||webkit:webkit||document.exitFullscreen;
+ try{await quit?.call(document)}catch{}
+}
 async function expand(){
- if(!(matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints))return;
- const token=++serial;
- if(!document.fullscreenElement&&document.fullscreenEnabled){
+ const token=++serial,root=document.documentElement;
+ const standard=document.fullscreenEnabled!==false&&root.requestFullscreen;
+ const webkit=document.webkitFullscreenEnabled!==false&&(root.webkitRequestFullscreen||root.webkitRequestFullScreen);
+ if(!full()&&(standard||webkit)){
   try{
-   await document.documentElement.requestFullscreen();
-   if(token!==serial){if(document.fullscreenElement)await document.exitFullscreen();return}
-   fullscreen=true;
+   // Start the request in the original click handler, before any await.
+   if(standard)await root.requestFullscreen({navigationUI:'hide'});
+   else await webkit.call(root);
+   if(token!==serial){
+    if(!owned&&full()===root)await exit();
+    return;
+   }
+   owned=true;
   }catch{}
  }
- if(token!==serial||!screen.orientation?.lock)return;
+ if(token!==serial||!touch())return;
+ const screen=window.screen,orientation=screen?.orientation;
+ const lock=screen?.lockOrientation||screen?.webkitLockOrientation;
+ const free=screen?.unlockOrientation||screen?.webkitUnlockOrientation;
  try{
-  await screen.orientation.lock('landscape');
-  if(token===serial)locked=true;else screen.orientation.unlock();
+  let release;
+  if(orientation?.lock&&orientation.unlock){
+   await orientation.lock('landscape');
+   release=()=>orientation.unlock();
+  }else if(lock&&free){
+   if(lock.call(screen,'landscape')===false)return;
+   release=()=>free.call(screen);
+  }else return;
+  if(token===serial)unlock=release;
+  else if(!unlock)release();
  }catch{}
 }
-export function leaveWide(){
- serial++;
- if(locked){try{screen.orientation.unlock()}catch{}locked=false}
- if(fullscreen&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});
- fullscreen=false;
-}
 export async function beginWide(){
- const mobile=matchMedia('(max-width:600px), (max-height:590px), (pointer:coarse) and (max-height:780px), (pointer:coarse) and (max-width:780px)');
- if(!mobile.matches)return true;
- const upright=matchMedia(portrait);
- void expand();
- if(!upright.matches)return true;
- const prompt=document.createElement('dialog');
- prompt.className='ft-rotate';
- prompt.setAttribute('aria-label','横屏对战');
- prompt.innerHTML=rotateHint+'<button type="button" class="secondary">返回选人</button>';
- document.body.append(prompt);
- return new Promise(resolve=>{
-  function finish(ok){
-   upright.removeEventListener('change',rotated);
-   prompt.close();prompt.remove();
-   if(!ok)leaveWide();
-   resolve(ok);
-  }
-  function rotated(){if(!upright.matches)finish(true)}
-  prompt.querySelector('button').onclick=()=>finish(false);
-  prompt.oncancel=e=>{e.preventDefault();finish(false)};
-  upright.addEventListener('change',rotated);
-  prompt.showModal();rotated();
- });
+ if(touch()&&compact(window.innerWidth,window.innerHeight))void expand();
+ return true;
 }
+export function leaveWide(){
+ releaseLock();
+ if(owned&&full()===document.documentElement)void exit();
+ owned=false;
+}
+export async function toggleWide(){
+ // An explicit exit may also close fullscreen entered by the user. Leaving
+ // the match automatically only closes fullscreen requested by this game.
+ releaseLock();
+ owned=false;
+ if(full())await exit();
+ else await expand();
+}
+
 export function watchRotation(parent,online,release){
- const upright=matchMedia(portrait);
- const cue=document.createElement('div');
- cue.className='ft-rotate';
- cue.innerHTML=rotateHint+(online?'<small>联机对战仍在继续</small>':'');
- parent.append(cue);
- function update(){
-  release();
-  cue.hidden=!upright.matches;
-  if(upright.matches)window.scrollTo(0,0);
+ const {body}=document,viewport=window.visualViewport;
+ const dispose=[];
+ let previous='';
+ function listen(target,name,fn){
+  if(!target?.addEventListener)return;
+  target.addEventListener(name,fn);
+  dispose.push(()=>target.removeEventListener(name,fn));
  }
- update();upright.addEventListener('change',update);
- return {upright,destroy:()=>{upright.removeEventListener('change',update);cue.remove()}};
+ function clear(){
+  body.classList.remove('ft-mobile','ft-turned');
+  body.style.removeProperty('--ft-width');
+  body.style.removeProperty('--ft-height');
+ }
+ function fit(){
+  // The chat panel fits its keyboard independently. Do not swivel the
+  // arena when a keyboard temporarily reduces only the visual viewport.
+  if(online&&document.activeElement?.matches?.('input,textarea,[contenteditable=true]'))return;
+  const view=viewport?.scale>1?null:viewport;
+  const width=Math.floor(view?.width||window.innerWidth);
+  const height=Math.floor(view?.height||window.innerHeight);
+  if(!(width>0&&height>0))return;
+  const mobile=compact(width,height),turned=mobile&&width<height;
+  const layout=mobile?width+'x'+height:'desktop';
+  if(layout===previous)return;
+  previous=layout;
+  release();
+  if(!mobile){clear();return}
+  // Logical viewport before #ft-screen rotates clockwise around (0,0).
+  // A logical (x,y) then appears at physical (width-y,x), in CSS pixels.
+  body.style.setProperty('--ft-width',(turned?height:width)+'px');
+  body.style.setProperty('--ft-height',(turned?width:height)+'px');
+  body.classList.add('ft-mobile');
+  body.classList.toggle('ft-turned',turned);
+ }
+ function fullscreenChanged(){
+  if(!full()){owned=false;releaseLock()}
+  fit();
+ }
+ listen(window,'resize',fit);
+ listen(window,'orientationchange',fit);
+ listen(window.screen?.orientation,'change',fit);
+ listen(viewport,'resize',fit);
+ if(online)listen(document,'focusout',fit);
+ listen(document,'fullscreenchange',fullscreenChanged);
+ listen(document,'webkitfullscreenchange',fullscreenChanged);
+ fit();
+ return {destroy(){for(const remove of dispose)remove();clear()}};
 }

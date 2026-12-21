@@ -60,12 +60,22 @@ export function studio(){
   draw(c,-125,-220,250,234);
   return true;
  }
- function play(c,s,faces,subtick,actors,time,view){
+ function play(c,s,faces,subtick,actors,time,view,focus=-1,fade=1){
   if(!prepare(c,false,view))return false;
   const width=960/view.scale,start=view.x-width/2;
   for(const [side,source] of s.players.entries()){
    const p={...source,age:source.age+subtick};
    position(cast(p.style),p,time,faces[side],false,actors.get(p.style)?.sheet);
+  }
+  if(focus>=0&&fade<1){
+   const hero=cast(s.players[focus].style),other=cast(s.players[1-focus].style);
+   if(fade>.01){
+    hero.root.visible=false;
+    c.save();c.globalAlpha*=fade;draw(c,start,0,width,432);c.restore();
+   }
+   hero.root.visible=true;other.root.visible=false;
+   draw(c,start,0,width,432);
+   return true;
   }
   const phasing=s.players.filter(p=>p.action==='phase');
   for(const p of phasing)cast(p.style).root.visible=false;
