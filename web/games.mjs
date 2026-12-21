@@ -1,5 +1,7 @@
 import {API_BASE} from './config.mjs';
 import {createChat} from './duel-chat.mjs';
+import {localRoles,onlineRole,refreshFaces} from './chess-players.mjs';
+import {dockChess,localChat} from './chess-room.mjs';
 import {roster} from './duel-roles.mjs';
 import * as pool from './pool.mjs';
 import * as chess from './chess.mjs';
@@ -91,7 +93,7 @@ function path(kind,code){
 function showHall(){
  const g=current;
  current=null;
- if(g){clearTimeout(g.ai);clearTimeout(g.poll);g.view?.destroy();chat.stop()}
+ if(g){g.gone=true;clearTimeout(g.response);clearTimeout(g.ai);clearTimeout(g.poll);g.view?.destroy();chat.stop()}
  closeSheet();surface.replaceChildren();
  $('#hall').hidden=$('#bracket').hidden=$('.brand-home').hidden=false;
  $('#table').hidden=$('#leave-game').hidden=$('.options').hidden=$('#game-title').hidden=true;
@@ -100,6 +102,7 @@ function showHall(){
  history.replaceState(null,'',path());
 }
 function select(kind){
+ if(kind==='chess')roster();
  document.body.dataset.game=kind;
  history.replaceState(null,'',path(kind));
  box('choose',titles[kind],`<div class="choice-grid">
@@ -108,16 +111,24 @@ function select(kind){
   ${button('create',icon('online')+'创建房间','choice')}
   ${button('join',icon('join')+'加入房间','choice')}
  </div>${button('how',icon('help')+'玩法说明','minor')}`);
- $('#solo').onclick=()=>startLocal(kind,'solo');
- $('#local').onclick=()=>startLocal(kind,'local');
+ const local=mode=>kind==='chess'?chooseSeats(mode):startLocal(kind,mode);
+ $('#solo').onclick=()=>local('solo');
+ $('#local').onclick=()=>local('local');
  $('#create').onclick=()=>roomForm(kind,'create');
  $('#join').onclick=()=>roomForm(kind,'join');
  $('#how').onclick=()=>rules(kind,true);
 }
 for(const btn of document.querySelectorAll('.poster[data-game]'))btn.onclick=()=>select(btn.dataset.game);
+function chooseSeats(mode){
+ box('chess-roles',mode==='solo'?'选择选手与陪练':'选择双方选手',
+  '<div class="q-choice"><div class="q-slots"></div><div class="q-grid">正在读取选手…</div>'+
+  button('start-chess','开始对局')+button('back-modes','其他模式','minor')+'</div>');
+ $('#back-modes').onclick=()=>select('chess');
+ localRoles(content.querySelector('.q-choice'),mode,roles=>startLocal('chess',mode,roles));
+}
 function gameState(kind,mode){
  return {kind,mode,game:games[kind],online:mode==='online',side:0,rev:-1,
-  history:[],animating:false,writing:false,view:null,state:null,phase:'',chatStarted:false};
+  restartBy:null,speaker:0,history:[],animating:false,writing:false,view:null,state:null,phase:'',chatStarted:false};
 }
 function active(g){
  return g.state?.winner===null&&(g.mode==='local'||g.state.turn===g.side);
@@ -135,14 +146,16 @@ function mount(g){
  window.scrollTo(0,0);
  $('#play-mode').hidden=g.online;$('#room-id').hidden=!g.online;
  $('#play-mode').textContent=g.mode==='solo'?'单人练习':'同屏双人';
- if(g.online){
-  $('#room-id').innerHTML=g.code+icon('copy');
-  chat.start(g.names,g.side);g.chatStarted=true;
-  if(g.kind==='chess')document.querySelector('.dc-quick button').textContent='好棋！';
-  else document.querySelector('.dc-quick button').textContent='好球！';
- }
+ if(g.online)$('#room-id').innerHTML=g.code+icon('copy');
  $('#undo span').textContent=g.kind==='pool'?'撤回一杆':'悔棋';
  g.view=g.game.mount(surface,action=>submitMove(g,action));
+ if(g.kind==='chess'){
+  refreshFaces(g);
+  chat.start(g.names,g.side);g.chatStarted=true;
+  dockChess(g,chat);
+ }else if(g.online){
+  chat.start(g.names,g.side);g.chatStarted=true;
+ }
 }
 function refresh(g){
  const s=g.state,finished=s.winner!==null,poolGame=g.kind==='pool',locked=g.animating||g.writing;
@@ -150,14 +163,18 @@ function refresh(g){
  document.querySelectorAll('.seat').forEach((el,i)=>{
   const mine=g.online&&i===g.side;
   el.classList.toggle('acting',finished?s.winner===i:s.turn===i);
-  say(el.querySelector('i'),poolGame?['A','B'][i]:['帅','将'][i]);
+  if(poolGame)say(el.querySelector('i'),['A','B'][i]);
   say(el.querySelector('b'),g.names[i]);
-  say(el.querySelector('small'),g.mode==='local'&&!poolGame?'':(mine?'你 · ':'')+tags[i]);
+  const label=mine?'你':!poolGame&&g.mode==='solo'&&g.roles?.[i]?(i?'电脑':'你'):'';
+  say(el.querySelector('small'),!poolGame&&tags[i]===g.names[i]?'':(label?label+' · ':'')+tags[i]);
  });
  const who=g.mode==='local'?(poolGame?(s.turn?'乙方':'甲方'):tags[s.turn]):s.turn===g.side?'你':g.online?'对方':'电脑';
  say($('#turn'),g.offline?'正在重连':locked?(g.animating?(poolGame?'击球中':'落子中'):'同步中'):finished?'对局结束':who+(poolGame?'出杆':'走棋'));
  say($('#feedback'),g.animating?'':s.message||(poolGame?'拖动瞄准，调整力度后出杆':'红方先行'));
- $('#undo').hidden=$('#reset-game').hidden=g.online||finished;
+ $('#undo').hidden=g.online||finished;
+ const reset=$('#reset-game');
+ reset.hidden=finished||(poolGame?g.online:g.mode==='solo');
+ say(reset,poolGame?'重新开始':g.restartBy==null?'申请重开':g.restartBy===g.side?'撤回申请':'回应重开');
  $('#resign').hidden=finished;
  $('#final').hidden=!finished;
  $('#undo').disabled=locked||!g.history.length;
@@ -169,6 +186,9 @@ async function present(g,state,action=null){
  if(!g.view)mount(g);
  if(animating)refresh(g);
  g.state=state;
+ if(g.mode==='local'&&g.kind==='chess'){
+  g.speaker=state.turn;g.refreshSpeaker?.();
+ }
  if(animating&&g.kind==='chess'){
   tone(725,240,.085,.12);tone(362,127,.13,.11,.015);
  }
@@ -199,24 +219,65 @@ async function submitMove(g,action,ai=false){
  if(!ai){g.history.push(g.state);if(g.history.length>100)g.history.shift()}
  await present(g,next,action);
 }
-function startLocal(kind,mode){
+function startLocal(kind,mode,roles){
  const g=current=gameState(kind,mode);
  g.names=mode==='solo'?['你','电脑']:kind==='pool'?['甲方','乙方']:['红方','黑方'];
+ if(roles)Object.assign(g,roles);
  g.phase='playing';present(g,g.game.initial());
 }
-function restart(g){
- clearTimeout(g.ai);closeSheet();
- g.history=[];g.view.destroy();g.view=null;g.state=null;
+function restart(g,approved=false){
+ if(g!==current||g.online||g.animating)return;
+ if(g.kind==='chess'&&(g.mode==='local'?!approved:g.state.winner===null))return;
+ clearTimeout(g.ai);clearTimeout(g.response);closeSheet();
+ g.history=[];
+ if(g.kind==='pool'){g.view.destroy();g.view=null;g.state=null}
  present(g,g.game.initial());
+}
+// On one device, explicitly hand over to the opposite colour for confirmation.
+function sharedConsent(g,action,done){
+ const from=g.state.turn,sides=['红方','黑方'];
+ const opener=sides[from],peer=sides[1-from];
+ confirmAction(opener+'申请'+action+'？','需要'+peer+'确认。','发起申请',()=>{
+  if(current!==g)return;
+  box('handoff','请'+peer+'确认','<p></p>'+button('keep-game','拒绝','secondary')+button('agree-game','同意'+action));
+  content.querySelector('p').textContent=opener+'申请'+action+'，请交给'+peer+'选手操作。';
+  $('#keep-game').onclick=closeSheet;
+  $('#agree-game').onclick=()=>{closeSheet();if(current===g)done()};
+ });
+}
+function decideRestart(g,rev,decision){
+ if(g!==current||g.rev!==rev||g.phase!=='playing'||g.kind!=='chess'||!g.online)return;
+ closeSheet();
+ writeRoom(g,'restart',{decision});
+}
+function respond(g){
+ const rev=g.rev;
+ box('restart-answer','对方申请重开','<p></p>'+button('decline','拒绝重开','secondary')+button('accept','同意重开'));
+ content.querySelector('p').textContent=g.names[1-g.side]+' 想重新开局。同意后清空棋谱，保留聊天。';
+ $('#decline').onclick=()=>decideRestart(g,rev,'decline');
+ $('#accept').onclick=()=>decideRestart(g,rev,'accept');
 }
 $('#reset-game').onclick=()=>{
  const g=current;
- confirmAction('重新开始？','本局进度将清除。','重新开始',()=>restart(g));
+ if(!g||g.animating||g.writing||g.state.winner!==null)return;
+ if(g.kind==='pool'){
+  if(!g.online)confirmAction('重新开始？','本局进度将清除。','重新开始',()=>restart(g));
+  return;
+ }
+ if(g.mode==='local')return sharedConsent(g,'重开',()=>restart(g,true));
+ if(!g.online)return;
+ if(g.restartBy===g.side)return decideRestart(g,g.rev,'cancel');
+ if(g.restartBy!=null)return respond(g);
+ const rev=g.rev;
+ confirmAction('申请重开？','对方同意后才会清盘。继续走棋将取消申请。','发起申请',()=>decideRestart(g,rev,'offer'));
+ modal='restart-request';
 };
 $('#undo').onclick=()=>{
  const g=current;
- if(g.online||g.animating||!g.history.length)return;
- clearTimeout(g.ai);present(g,g.history.pop());
+ if(g.online||g.animating||!g.history.length||g.state.winner!==null)return;
+ const undo=()=>{clearTimeout(g.ai);present(g,g.history.pop())};
+ if(g.mode==='local'&&g.kind==='chess')sharedConsent(g,'悔棋',undo);
+ else undo();
 };
 $('#resign').onclick=()=>{
  const g=current,side=g.mode==='local'?g.state.turn:g.side;
@@ -233,7 +294,7 @@ function result(g){
  content.querySelector('.result').textContent=s.winner==='draw'?'和棋':g.names[s.winner]+' 获胜';
  content.querySelector('.muted').textContent=s.message;
  $('#again-game').disabled=!!g.again?.[g.side];
- $('#again-game').onclick=()=>g.online?writeRoom(g,'again'):restart(g);
+ $('#again-game').onclick=()=>g.online?writeRoom(g,'again'):g.kind==='chess'&&g.mode==='local'?sharedConsent(g,'再战',()=>restart(g,true)):restart(g);
  $('#review').onclick=closeSheet;
  $('#home').onclick=leave;
 }
@@ -278,14 +339,15 @@ function roomForm(kind,op,invite=''){
  box('room-form',titles[kind]+' · '+label,`<form>
   ${joining?'<label>房间号<input name="code" maxlength="6" minlength="6" placeholder="6 位房间号" autocapitalize="characters" autocomplete="off" required></label>':''}
   <label>昵称<input name="nickname" list="players" placeholder="输入昵称或选择选手" maxlength="20" required autocomplete="off"></label>
-  <datalist id="players"></datalist>
+  ${kind==='chess'?'<div class="q-room-pick"><span>选手头像</span><div class="q-grid">正在读取选手…</div></div>':'<datalist id="players"></datalist>'}
   <button class="primary" type="submit">${label}</button>${button('other-mode','其他模式','minor')}
  </form>`);
  const form=content.querySelector('form'),submit=form.querySelector('button[type=submit]');
  if(joining)form.elements.code.value=invite;
  try{form.elements.nickname.value=localStorage.getItem('table-name')||''}catch{}
  $('#other-mode').onclick=()=>select(kind);
- roster().then(players=>{
+ const selected=kind==='chess'?onlineRole(form):null;
+ if(!selected)roster().then(players=>{
   if(form.isConnected)for(const p of players)if(p.id)form.querySelector('datalist').append(new Option(p.name,p.name));
  });
  form.onsubmit=async e=>{
@@ -296,7 +358,7 @@ function roomForm(kind,op,invite=''){
   if(joining)g.code=form.elements.code.value.trim().toUpperCase();
   submit.disabled=true;submit.textContent='连接中…';alertText('');
   try{
-   const data=await request(g,op,{name});
+   const data=await request(g,op,{name,playerId:selected?.()});
    g.code=data.code;
    if(!form.isConnected){request(g,'leave').catch(()=>{});return}
    try{localStorage.setItem('table-name',name)}catch{}
@@ -350,16 +412,42 @@ async function receive(g,data){
  if(g.chatStarted)chat.sync(data.chat);
  if(g.rev===data.rev||g.animating||g.writing)return;
  const previous=g.phase,sequential=g.rev+1===data.rev;
+ const oldBy=g.restartBy;
+ const xq=g.kind==='chess';
+ if(xq){
+  if(modal==='restart-answer'||modal==='restart-request')closeSheet();
+  g.restartBy=data.restartBy??null;
+  g.playerIds=data.playerIds;
+ }
  Object.assign(g,{side:data.side,rev:data.rev,names:data.names,phase:data.phase,again:data.again});
  if(g.phase==='waiting'){waiting(g);return}
  if(previous==='over'&&g.phase==='over'){
   if(modal==='result')result(g);
   return;
  }
- if(previous==='over'){closeSheet();g.state=null;g.view?.destroy();g.view=null}
+ if(previous==='over'){
+  closeSheet();g.state=null;
+  if(!xq){g.view?.destroy();g.view=null}
+ }
+ // Negotiating a restart changes the room revision, not the board. Keep the
+ // selected piece, current drag, chat draft and move-list scroll position.
+ const samePosition=xq&&g.state&&g.state.ply===data.state.ply&&g.state.board===data.state.board&&g.state.turn===data.state.turn;
+ if(xq&&previous==='playing'&&g.phase==='playing'){
+  if(g.restartBy!==null&&g.restartBy!==oldBy){
+   if(g.restartBy===g.side)toast('已申请重开，等待对方确认');
+   else if(!sheet.open)respond(g);
+   else toast('对方申请重开');
+  }else if(oldBy!==null&&g.restartBy===null&&samePosition){
+   toast('重开申请已结束，继续对局');
+  }else if(data.state.ply===0&&g.state.ply>0)toast('双方已同意，重新开局');
+  if(samePosition){refresh(g);return}
+ }
  const animation=sequential&&previous==='playing'?data.action:null;
  await present(g,data.state,animation);
- if(g===current)chat.sync(data.chat);
+ if(g===current){
+  chat.sync(data.chat);
+  if(xq&&previous!=='playing'&&g.phase==='playing'&&g.restartBy===1-g.side)respond(g);
+ }
 }
 function poll(g){
  if(current!==g)return;
@@ -381,6 +469,8 @@ function poll(g){
 async function writeRoom(g,op,details={}){
  if(current!==g||g.writing||g.animating)return;
  g.writing=true;
+ const submitted=g.state;
+ if(op==='restart')g.view.setBusy(true);
  refresh(g);
  if(op==='again'&&$('#again-game'))$('#again-game').disabled=true;
  try{
@@ -393,18 +483,21 @@ async function writeRoom(g,op,details={}){
   const rev=g.rev;
   try{await receive(g,await request(g,'sync'))}
   catch(syncError){if(terminal(g,syncError))return;g.offline=true}
-  if(current===g&&g.rev===rev){
+  if(current===g&&op==='play'&&submitted===g.state){
    await g.view.update(g.state,opts(g),null);
+  }
+  if(current===g&&g.rev===rev){
    if(op==='again')result(g);
    alertText(err.message);
   }
  }finally{
   g.writing=false;
-  if(current===g){refresh(g);poll(g)}
+  if(current===g){if(op==='restart')g.view.setBusy(false);refresh(g);poll(g)}
  }
 }
 async function sendChat(text,id){
  const g=current;
+ if(g&&!g.online&&g.kind==='chess')return localChat(g,chat,text,id);
  if(!g?.online)throw Error('当前没有联机房间');
  const data=await request(g,'chat',{text,id});
  await receive(g,data);

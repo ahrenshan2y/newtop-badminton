@@ -37,11 +37,13 @@ async function duelPayload(req){
 
 // The three games share room codes and seat authentication, never match state.
 const tableEngine=kind=>kind==='chess'?chessEngine:poolEngine;
-const tableState=(kind,names)=>({
- kind,names,phase:names[1]?'playing':'waiting',state:tableEngine(kind).initial(),action:null,again:[false,false]
+const tableState=(kind,names,playerIds)=>({
+ kind,names,phase:names[1]?'playing':'waiting',state:tableEngine(kind).initial(),action:null,again:[false,false],
+ ...(kind==='chess'?{playerIds,restartBy:null}:{})
 });
 async function createDuel(DB,name,host,playerId,kind){
- const game=kind?tableState(kind,[name,'']):duelState([name,''],[playerId??null,null]),now=Date.now();
+ const names=[name,''],playerIds=[playerId??null,null];
+ const game=kind?tableState(kind,names,playerIds):duelState(names,playerIds),now=Date.now();
  for(let attempt=0;attempt<5;attempt++){
   const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const code=Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>alphabet[n&31]).join('');
@@ -148,6 +150,7 @@ function playTable(game,side,op,action){
   catch{return duelError(game.kind==='chess'?'这一步不能走，请重新选子。':'出杆无效，请重新瞄准。');}
   game.action=action;
  }
+ if(game.kind==='chess')game.restartBy=null;
  if(game.state.winner!==null)game.phase='over';
 }
 
@@ -158,10 +161,14 @@ async function duelApi(req,DB,table=false){
  }
  const input=await duelPayload(req);
  if(input instanceof Response)return input;
- const {op,token,rev,event,pos,playerId,action}=input;
+ const {op,token,rev,event,pos,playerId,action,decision}=input;
  const kind=table?input.kind:null;
  if(table&&!['chess','pool'].includes(kind))return duelError('请选择中式八球或中国象棋。');
- if(!['create','join','sync','play','leave','again','chat'].includes(op)&&!(table&&op==='resign'))return duelError('未知对战操作。');
+ if(op==='restart'){
+  if(kind!=='chess'||!['offer','accept','cancel','decline'].includes(decision)||!Number.isSafeInteger(rev)||rev<0){
+   return duelError('象棋重开请求无效，请刷新对局。');
+  }
+ }else if(!['create','join','sync','play','leave','again','chat'].includes(op)&&!(table&&op==='resign'))return duelError('未知对战操作。');
  if(!duelUUID(token))return duelError('对战身份无效。');
  const code=typeof input.code==='string'?input.code.trim().toUpperCase():'';
  if(op!=='create'&&!/^[A-Z0-9]{6}$/.test(code))return duelError('请输入 6 位房间号。');
@@ -198,7 +205,8 @@ async function duelApi(req,DB,table=false){
   // Keep the first rematch selection private until both players have voted.
   let {picks,...game}=JSON.parse(row.data);
   if((game.kind??null)!==kind)return duelError('请核对游戏类型和房间号。',404);
-  if(!table)game.playerIds??=[null,null];
+  if(kind!=='pool')game.playerIds??=[null,null];
+  if(kind==='chess')game.restartBy??=null;
   let guest=row.guest_hash,side=key===row.host_hash?0:key===guest?1:-1;
   const snapshot=({revision,chat,positions})=>reply({code,side,rev:revision,...game,chat:JSON.parse(chat),
    ...(table?{}:{positions:JSON.parse(positions)})});
@@ -208,7 +216,7 @@ async function duelApi(req,DB,table=false){
    guest=key;
    side=1;
    game.names[1]=name;
-   if(!table)game.playerIds[1]=playerId??null;
+   if(kind!=='pool')game.playerIds[1]=playerId??null;
    game.phase=table?'playing':'serve';
   }else{
    if(side===-1)return duelError('你不是该房间的选手。',403);
@@ -217,13 +225,25 @@ async function duelApi(req,DB,table=false){
    if(op==='leave'){
     game.phase='closed';
     if(table)game.action=null;
+    if(kind==='chess')game.restartBy=null;
     picks=undefined;
+   }else if(op==='restart'){
+    // The offer belongs to this exact revision. An intervening move, withdrawal
+    // or a new offer invalidates old decisions, including delayed retries.
+    if(game.phase!=='playing'||rev!==row.revision)return duelConflict();
+    const required=decision==='offer'?null:decision==='cancel'?side:1-side;
+    if(game.restartBy!==required)return duelConflict();
+    if(decision==='accept')game=tableState(kind,game.names,game.playerIds);
+    else{
+     game.restartBy=decision==='offer'?side:null;
+     game.action=null;
+    }
    }else if(table&&op==='again'){
     if(game.phase!=='over')return duelConflict();
     if(game.again[side])return snapshot(row);
     game.again[side]=true;
     game.action=null;
-    if(game.again[1-side])game=tableState(kind,game.names);
+    if(game.again[1-side])game=tableState(kind,game.names,game.playerIds);
    }else if(op==='again'){
     if(game.phase!=='over')return duelConflict();
     if(game.again[side])return snapshot(row);
@@ -245,7 +265,7 @@ async function duelApi(req,DB,table=false){
   const saved=await DB.prepare('UPDATE duel_rooms SET revision = revision + 1, data = ?, guest_hash = ?, expires_at = ? WHERE code = ? AND revision = ? AND host_hash = ? AND expires_at > ? RETURNING revision, chat, positions')
    .bind(JSON.stringify({...game,picks}),guest,now+DUEL_TTL,code,row.revision,row.host_hash,now).first();
   if(saved)return snapshot(saved);
-  if(op==='play'||op==='resign')return duelConflict();
+  if(op==='play'||op==='resign'||op==='restart')return duelConflict();
  }
  return duelConflict();
 }

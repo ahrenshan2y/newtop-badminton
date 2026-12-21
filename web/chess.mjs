@@ -112,7 +112,7 @@ export function mount(root,send){
    <canvas aria-hidden="true"></canvas><canvas aria-hidden="true"></canvas>
    <div class="xq-cells" role="group" aria-label="中国象棋棋盘"></div>
   </div>
-  <div class="xq-rail"><div class="xq-panel">
+  <div class="xq-rail"><div class="xq-stack"><div class="xq-panel">
    <div class="xq-caption"><strong>${bookIcon} 棋谱</strong><span class="xq-length"></span></div>
    <div class="xq-log" tabindex="0" role="region" aria-label="对局棋谱"></div>
    <p class="xq-note" role="status"></p>
@@ -120,7 +120,7 @@ export function mount(root,send){
     <button class="xq-toggle" type="button" aria-expanded="false">${bookIcon} <span>棋谱</span></button>
     <button class="xq-flip" type="button">${flipIcon} 翻转棋盘</button>
    </div>
-  </div></div>
+  </div></div></div>
  </div></div>`;
  const pick=selector=>root.querySelector(selector);
  const field=pick('.xq-field'),cells=pick('.xq-cells'),note=pick('.xq-note');
@@ -351,5 +351,9 @@ export function mount(root,send){
   });
  }
  function destroy(){disposed=true;cancelMotion?.();root.replaceChildren()}
- return {update,destroy};
+ function setBusy(value){
+  locked=value;
+  if(!value&&state&&!cancelMotion){updateKeys();draw()}
+ }
+ return {update,destroy,setBusy};
 }

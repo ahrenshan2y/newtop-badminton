@@ -74,7 +74,7 @@ button:disabled{opacity:.42;cursor:default}
 #surface{max-width:100%;min-width:0;position:relative}
 @media(min-width:711px) and (min-height:551px){
  [data-game=pool] .table-tools{width:min(100%,max(620px,calc((var(--play-height) - 78px)*1.83)))}
- [data-game=chess] .table-tools{width:min(100%,calc(clamp(346px,var(--play-height),810px)*.9 + clamp(214px,22vw,267px) + clamp(16px,2.3vw,28px)))}
+ [data-game=chess] .table-tools{width:min(100%,calc(clamp(346px,var(--play-height),810px)*.9 + clamp(260px,26.88vw,325px) + clamp(16px,2.3vw,28px)))}
 }
 .table-tools{margin-inline:auto;justify-content:space-between;gap:12px;padding:12px 0 0;min-height:54px}
 #feedback{font-size:15px;font-weight:550;color:#d2dfeb;overflow-wrap:anywhere}

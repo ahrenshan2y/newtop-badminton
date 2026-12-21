@@ -1,10 +1,10 @@
 .xq-wrap{
  --xq-height:min(810px,max(346px,var(--play-height,calc(100dvh - 232px))));
  --xq-edge:#bad5e82b;--xq-accent:#f3c781;
- container-type:inline-size;width:100%;margin:auto;color:#f5f8fc;line-height:1.45
+ container:chess / inline-size;width:100%;margin:auto;color:#f5f8fc;line-height:1.45
 }
 .xq-layout{
- display:grid;grid-template-columns:minmax(0,calc(var(--xq-height)*.9)) clamp(214px,23cqw,272px);
+ display:grid;grid-template-columns:minmax(0,calc(var(--xq-height)*.9)) clamp(260px,28cqw,326px);
  justify-content:center;align-items:stretch;gap:clamp(16px,2.4cqw,36px)
 }
 .xq-field{
@@ -23,16 +23,20 @@
 .xq-cells button[aria-disabled=true]{cursor:default}
 .xq-cells button[aria-disabled=false]{cursor:pointer}
 .xq-cells button:focus-visible{outline:3px solid #006152;box-shadow:0 0 0 2px #ffe7ca}
-.xq-rail{position:relative}
+.xq-rail{position:relative;min-width:0}
+.xq-stack{
+ position:absolute;inset:0;display:grid;grid-template-rows:minmax(0,1fr) clamp(192px,54%,365px);
+ gap:12px;container-type:size
+}
 .xq-panel{
- position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;
+ position:relative;min-height:0;min-width:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;
  background:linear-gradient(145deg,#172e41ef,#0b1c2af7);
  border:1px solid var(--xq-edge);border-radius:18px;overflow:hidden;
  box-shadow:0 10px 24px #01081733
 }
 .xq-caption,.xq-caption strong,.xq-tools,.xq-tools button,.xq-note{display:flex;align-items:center}
 .xq-caption{
- padding:16px;justify-content:space-between;gap:12px;border-bottom:1px solid var(--xq-edge)
+ padding:12px 15px;justify-content:space-between;gap:12px;border-bottom:1px solid var(--xq-edge)
 }
 .xq-caption strong{gap:7px;font-size:17px}
 .xq-caption svg{color:var(--xq-accent)}
@@ -71,17 +75,19 @@
  border:4px double #e7be8270;background:#fecd8114;
  font:700 29px/1 "Songti SC","SimSun",serif
 }
-@container (min-width:1020px){
+@container chess (min-width:1020px){
  .xq-row{font-size:16px}
 }
-@container (max-width:650px){
+@container chess (max-width:650px){
  .xq-layout{grid-template-columns:minmax(0,min(100%,calc(var(--xq-height)*.9)));gap:10px}
+ .xq-stack{position:relative;container-type:normal;grid-template-rows:auto clamp(176px,calc(31svh - 75px),238px);gap:10px}
  .xq-panel{position:relative;grid-template-rows:auto;overflow:visible;background:none;border:0;box-shadow:none}
  .xq-caption{display:none}
  .xq-log{display:none;order:3;max-height:168px;background:#071528aa;border-radius:12px;margin-top:8px}
  .xq-expanded .xq-log{display:block}
  .xq-empty{min-height:90px}
  .xq-note{border:0;padding:4px 6px 8px;border-radius:6px}
+ .xq-note:not(.xq-alert){display:none}
  .xq-tools{padding:0}
  .xq-tools button,.xq-tools .xq-toggle{display:flex;min-height:40px;font-size:14px}
 }
@@ -94,3 +100,138 @@
  .xq-empty{gap:6px}
  .xq-empty i{width:40px;font-size:21px}
 }
+
+/* Player identities stay visible on the narrowest board. */
+.q-face{
+ position:relative;display:grid;place-items:center;overflow:hidden;border-radius:50%;
+ color:#ffe4ce;background:linear-gradient(155deg,#b55548,#682d37);
+ height:100%;width:100%;font-weight:750;font-size:17px;font-style:normal
+}
+.q-face img,.q-face canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.q-face svg{width:63%;height:63%;stroke-width:1.75}
+[data-side="1"] .q-face,.q-slots button:last-child .q-face,.seat:last-child .q-face{
+ color:#d5ecff;background:linear-gradient(145deg,#4f6c89,#172634)
+}
+[data-game=chess] .seat i{
+ display:grid;width:clamp(44px,6.6vh,60px);padding:2px;background:#111b26;
+ border:1.5px solid var(--team)
+}
+[data-game=chess] .seat.acting i{box-shadow:0 0 0 3px color-mix(in srgb,var(--team) 20%,transparent),0 0 20px #f4bc6b24}
+[data-game=chess] .seat small{color:var(--team);font-size:13px}
+[data-game=chess] .seat b{font-size:16px}
+.q-choice,.q-slots,.q-grid,.q-room-pick{display:grid;gap:11px;min-width:0}
+.q-slots{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.q-slots button{padding:10px;border:1px solid var(--line);background:#8aaaca0d;justify-content:flex-start;gap:10px;overflow:hidden;text-align:left}
+.q-slots button:first-child{--side:#ff9684}
+.q-slots button:last-child{--side:#bddefa}
+.q-slots button[aria-pressed=true]{border-color:var(--side);background:color-mix(in srgb,var(--side) 9%,transparent)}
+.q-slots i,.q-option i{width:44px;aspect-ratio:1;flex:none}
+.q-slots button>span{display:grid;min-width:0;gap:3px}
+.q-slots small{color:var(--side);font-size:12px}
+.q-choice b,.q-room-pick b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.q-slots b{font-size:15px}
+.q-grid{
+ grid-template-columns:repeat(4,minmax(0,1fr));padding:3px 1px;gap:6px;max-height:min(37dvh,286px);
+ overflow:auto;scrollbar-width:thin;color:#bdcfe0;font-size:14px
+}
+.q-grid:not(:has(button)){grid-template-columns:1fr}
+#sheet-body .q-option{flex-direction:column;gap:6px;padding:8px 3px 6px;position:relative;min-width:0;border:1px solid transparent}
+.q-option b{font-weight:550;font-size:12px;max-width:100%}
+.q-option:hover{background:#ffffff08}
+.q-option[aria-pressed=true]{border-color:var(--accent)!important;background:#ffd1950e;color:var(--accent)}
+.q-choice .q-option[aria-pressed=true]{color:#ffb1a3;border-color:currentColor!important}
+.q-choice .q-option[data-side="1"]{color:#bddefa}
+.q-option[aria-pressed=true]:after{content:'✓';position:absolute;right:9%;top:6px;background:var(--accent);border-radius:50%;font-weight:900;color:#111927;font-size:12px;line-height:18px;width:18px}
+.q-room-pick{gap:4px;color:#b4cbe0;font-size:14px}
+.q-room-pick .q-grid{max-height:min(29dvh,194px)}
+@media(max-width:480px){
+ [data-game=chess] .seat i{width:36px}
+ [data-game=chess] .seat b{font-size:14px}
+ [data-game=chess] .seat small{font-size:12px}
+ .q-slots button{padding:7px;gap:6px}
+ .q-slots i{width:33px}
+ .q-slots b{font-size:13px}
+ .q-slots small{font-size:11px}
+}
+@media(max-width:364px){.q-slots i{width:27px}.q-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-height:540px) and (orientation:landscape){
+ [data-game=chess] .seat i{width:35px}
+}
+
+/* Two independent scroll regions keep the latest messages beside the moves. */
+@container chess (min-width:651px){
+ .xq-caption{padding-right:104px}
+ .xq-tools{position:absolute;top:7px;right:10px;padding:0}
+ .xq-tools button{min-height:32px;font-size:12px;gap:5px;border-radius:8px}
+ .xq-tools svg{width:15px}
+ .xq-note{padding:7px;font-size:13px}
+}
+.xq-stack #duel-chat{
+ position:relative;inset:auto;z-index:auto;display:flex;gap:9px;min-width:0;
+ width:100%;height:100%;max-height:none;min-height:0;padding:13px;border-radius:18px;
+ border:1px solid var(--xq-edge);background:linear-gradient(145deg,#162c40f7,#0b1c2af7);
+ box-shadow:0 10px 24px #01081733;--peer:var(--xq-accent);overflow:hidden
+}
+.xq-stack .dc-heading{padding:0;gap:8px}
+.xq-stack .dc-heading:before{
+ content:"";width:16px;height:12px;border:1.75px solid var(--xq-accent);border-radius:5px;
+ background:radial-gradient(circle at center, var(--xq-accent) 1px,transparent 1.35px) center/5px 100% repeat-x
+}
+.xq-stack .dc-heading strong{font-size:16px}
+.xq-stack .dc-opponent{margin-left:auto;color:#acbdcf;font-size:12px}
+.xq-stack .dc-heading .q-speaker{margin:0 0 0 auto;width:auto;height:24px;padding:1px 9px;border-radius:7px;font-size:12px;color:#ffaf9f}
+.xq-stack .dc-heading .q-speaker[data-side="1"]{color:#cee1f8}
+.xq-stack .dc-log{background:#050e184a;box-shadow:none;padding:9px;border-radius:10px}
+.xq-stack .dc-log:empty:after{color:#acbdcf}
+.xq-stack .dc-message{gap:7px;align-items:flex-start}
+.xq-stack .dc-mine{flex-direction:row-reverse;justify-content:flex-start}
+.xq-stack .dc-message>span{max-width:calc(100% - 37px);background:#294358;padding:6px 10px}
+.xq-stack .dc-mine>span{background:#ffdbab;color:#30251a}
+.q-message-pic{display:block;flex:none;width:29px;height:29px}
+.q-message-pic .q-face{font-size:13px;border-radius:50%;max-width:100%;padding:0}
+.xq-stack .dc-quick button{background:#90adc40a;border:1px solid #90adc430;border-radius:8px;color:#c5d6e5;padding:4px 1px;font-size:12px}
+.xq-stack .dc-quick button:hover{color:var(--xq-accent);border-color:#f6c28577}
+.xq-stack #duel-chat form{gap:7px}
+.xq-stack #duel-chat form input{
+ height:38px;border:1px solid var(--xq-edge);background:#06121dbb;
+ padding:6px 10px;border-radius:10px;font-size:14px;color:#fff
+}
+.xq-stack #duel-chat form input:focus{border-color:var(--xq-accent);box-shadow:none}
+.xq-stack #duel-chat form button{width:39px;height:38px;border-radius:10px;color:#19130c;background:var(--xq-accent)}
+.xq-stack #duel-chat form button:disabled{background:#42596b;color:#d3dfed;opacity:.85}
+@container chess (max-width:650px){
+ .xq-stack #duel-chat{gap:7px;padding:10px}
+ .xq-stack #duel-chat form input{font-size:16px}
+}
+@container (max-height:490px){
+ .xq-stack #duel-chat{padding:9px 11px;gap:6px}
+ .xq-empty i{display:none}
+ .xq-note{padding-block:3px}
+}
+@container (max-height:415px){
+ .xq-stack .xq-caption{padding-block:10px}
+ .xq-stack .dc-quick{display:none}
+ .xq-note:not(.xq-alert){display:none}
+}
+@media (max-height:575px) and (orientation:landscape) and (min-width:681px){
+ .xq-stack{grid-template-rows:minmax(0,1fr) max(139px,53%);gap:7px}
+ .xq-stack .dc-quick,.xq-empty i{display:none}
+ .xq-stack .dc-heading strong{font-size:14px}
+ .xq-stack .dc-log{padding:5px}
+ .xq-stack #duel-chat{gap:5px;padding:7px 10px}
+ .xq-tools{top:4px}
+}
+
+@media (max-width:680px) and (orientation:portrait){
+ [data-game=chess] #table{--play-height:calc(100svh - clamp(382px,calc(30svh + 162px),455px));padding-bottom:5px}
+ [data-game=chess] .match-bar{min-height:66px}
+ [data-game=chess] .table-tools{flex-direction:row;align-items:center;justify-content:space-between;gap:6px;padding:7px 0;min-height:48px}
+ [data-game=chess] .table-buttons{gap:5px}
+ [data-game=chess] .table-buttons button{padding:7px 10px;font-size:13px;gap:4px}
+ [data-game=chess] #feedback{text-align:left;font-size:12px}
+ .xq-stack .dc-log{padding:6px}
+ .xq-stack .dc-quick button{padding:2px 0}
+ .xq-stack #duel-chat{padding:8px 10px;gap:6px}
+}
+@media (max-height:820px) and (orientation:portrait) and (max-width:680px){.xq-stack .dc-quick{display:none}}
+@media (max-width:361px){[data-game=chess] .table-buttons svg{display:none}}

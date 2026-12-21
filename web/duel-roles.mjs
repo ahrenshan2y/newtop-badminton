@@ -42,7 +42,7 @@ async function faceFrom(url,poster){
 async function makeRole({id,name,portrait,avatar}){
  const face=await faceFrom(portrait,true).catch(()=>null)||
   await faceFrom(avatar,false).catch(()=>null);
- return {id,name,face};
+ return {id,name,face,avatar:/^data:image\/(?:jpeg|png|webp);base64,/i.test(avatar)?avatar:''};
 }
 export function roster(force=false){
  if(loading)return loading;

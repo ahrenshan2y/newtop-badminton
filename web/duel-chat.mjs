@@ -40,7 +40,7 @@ export function createChat({send,release}){
  const el=selector=>panel.querySelector(selector);
  const log=el('.dc-log'),input=el('input'),submit=el('form button'),error=el('.dc-error');
  const replies=panel.querySelectorAll('.dc-quick button');
- let player=null,first=true,room=0,edit=0,busy=false,retry=null,timer;
+ let docked=null,player=null,first=true,room=0,edit=0,busy=false,retry=null,timer;
  let composing=false,endedAt=-Infinity;
  const seen=new Set();
 
@@ -64,6 +64,7 @@ export function createChat({send,release}){
   panel.toggleAttribute('data-compact',viewport.height<324);
  }
  function close(){
+  if(docked){if(panel.contains(document.activeElement))document.activeElement.blur();return}
   if(panel.hidden)return;
   edit++;
   viewport?.removeEventListener('resize',fit);
@@ -74,6 +75,7 @@ export function createChat({send,release}){
   trigger.setAttribute('aria-expanded','false');
  }
  function toggle(){
+  if(docked){input.focus();return}
   if(!panel.hidden){close();return}
   if(player===null)return;
   read();
@@ -86,8 +88,26 @@ export function createChat({send,release}){
   input.focus({preventScroll:true});
   if(document.activeElement!==input)release();
  }
+ function dock(container,config){
+  docked=config;
+  container.append(panel);
+  panel.hidden=false;
+  trigger.hidden=true;
+  options.classList.remove('dc-enabled');
+  el('.dc-heading button').hidden=true;
+  el('.dc-opponent').textContent=config.label;
+  for(const [index,button] of [...replies].entries())button.textContent=config.quick[index];
+  log.scrollTop=log.scrollHeight;
+ }
  function stop(){
   room++;
+  if(docked){
+   docked=null;
+   el('.q-speaker')?.remove();
+   document.body.append(panel);
+   el('.dc-heading button').hidden=false;
+   for(const [index,button] of [...replies].entries())button.textContent=['好球！','稍等一下','再来一局'][index];
+  }
   close();
   read();
   trigger.hidden=true;
@@ -96,6 +116,7 @@ export function createChat({send,release}){
   first=true;
   retry=null;
   busy=false;
+  composing=false;
   endedAt=-Infinity;
   input.value='';
   error.hidden=true;
@@ -125,6 +146,7 @@ export function createChat({send,release}){
   bubble.textContent=text;
   if(Number.isFinite(ts))bubble.title=new Date(ts).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
   row.append(bubble);
+  docked?.decorate(row,side);
   log.append(row);
   if(log.childElementCount>20)log.firstElementChild.remove();
  }
@@ -167,7 +189,8 @@ export function createChat({send,release}){
    if(key!==room)return;
    retry=null;
    if(typed&&input.value.trim()===text)input.value='';
-   if(version===edit)close();
+   if(docked)log.scrollTop=log.scrollHeight;
+   if(version===edit&&!docked)close();
   }catch(e){
    if(key!==room)return;
    retry={text,id};
@@ -201,9 +224,9 @@ export function createChat({send,release}){
   if(!ime())post(input.value.trim(),true);
  };
  function outside(e){
-  if(!panel.hidden&&!panel.contains(e.target)&&!trigger.contains(e.target))close();
+  if(!docked&&!panel.hidden&&!panel.contains(e.target)&&!trigger.contains(e.target))close();
  }
  document.addEventListener('pointerdown',outside,true);
  document.addEventListener('focusin',outside);
- return {start,sync,stop,toggle,close,isOpen:()=>!panel.hidden};
+ return {start,sync,stop,toggle,close,dock,isOpen:()=>!panel.hidden&&(!docked||panel.contains(document.activeElement))};
 }
