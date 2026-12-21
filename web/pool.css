@@ -91,3 +91,99 @@
  .pool-bar .pool-fire{height:42px}
  .pool-board{min-width:0}
 }
+
+/* Cue contact is shown from the player's viewpoint at both control sizes. */
+.pool-spin{
+ flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+ height:46px;padding:0 12px 0 7px;font-size:14px;color:#e7f4f3;
+ box-shadow:inset 0 0 0 1px #b4e7e04d;background:#233e4680;border-radius:12px
+}
+.pool-spin.has-spin{box-shadow:inset 0 0 0 1px #9df9c785;color:#abfcd3;background:#13534075}
+.pool-spin b{font-weight:650}
+.spin-ball{
+ display:block;position:relative;flex:none;width:32px;aspect-ratio:1;border-radius:50%;
+ background:radial-gradient(ellipse at 32% 21%,white 4%,#fdfdfa 27%,#e0e8e7 56%,#acbac4 74%,#f1ffff 94%);
+ box-shadow:inset -.08em -.14em .28em #27374d64,0 3px 4px #0005
+}
+.spin-ball i{
+ position:absolute;z-index:2;display:block;left:var(--hit-x,50%);top:var(--hit-y,50%);
+ width:21%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);
+ background:#ef392e;box-shadow:0 0 0 1px #fff,0 1px 3px #4a101083
+}
+.spin-panel{
+ --edge:#9ad5d338;
+ width:min(366px,calc(100vw - 24px));max-height:calc(100dvh - 16px);margin:auto;
+ padding:20px;border-radius:22px;border:1px solid var(--edge);
+ color:#f6faf8;background:radial-gradient(circle at 50% 35%,#124c49,#0b232c 59%,#0b1924);
+ box-shadow:0 30px 90px #000a;overflow:auto;overscroll-behavior:contain
+}
+.spin-panel::backdrop{background:#010a12a3;backdrop-filter:blur(4px)}
+.spin-top,.spin-buttons{display:flex;align-items:center;justify-content:space-between}
+.spin-top h2{margin:0;font-size:21px}
+.spin-top .spin-close{width:34px;height:34px;background:#d6fbff0e;border-radius:50%;color:#e2ebef}
+.spin-zone{
+ display:grid;place-items:center;grid-template-columns:1fr minmax(0,57%) 1fr;
+ grid-template-areas:". high ." "left ball right" ". low .";margin:4px 0 6px
+}
+.spin-zone button{font-size:14px;color:#c6e7e4;font-weight:650;min-width:44px;min-height:40px;border-radius:10px}
+.spin-zone button:hover,.spin-close:hover,.spin-zero:hover{background:#7fdcc31b}
+.spin-high{grid-area:high}.spin-low{grid-area:low}.spin-left{grid-area:left}.spin-right{grid-area:right}
+.spin-pad{
+ grid-area:ball;width:100%;touch-action:none;user-select:none;cursor:crosshair;
+ -webkit-touch-callout:none;box-shadow:inset -4px -6px 15px #28364d6b,0 9px 18px #01131491;
+ outline-offset:6px
+}
+.spin-pad:focus-visible{outline:2px solid #7dffe7c2}
+.spin-cross{position:absolute;inset:12%;border:1px dashed #2e596255;border-radius:50%}
+.spin-cross:before,.spin-cross:after{content:"";position:absolute;inset:50% -6% auto;height:1px;background:#21454966}
+.spin-cross:after{transform:rotate(90deg)}
+.spin-pad i{width:9%;background:#f53c31;box-shadow:0 0 0 2px white,0 1px 5px 2px #5c0b0152}
+.spin-pad>*{pointer-events:none}
+.spin-info{display:grid;text-align:center;gap:7px}
+.spin-info output{font-size:18px;font-weight:750;color:#adfddd;font-variant-numeric:tabular-nums}
+.spin-info p{margin:0;color:#b1c6d1;font-size:13px}
+.spin-buttons{gap:10px;margin-top:12px}
+.spin-buttons button{font-size:16px;min-height:44px;font-weight:700;border-radius:12px}
+.spin-zero{flex:1;border:1px solid var(--edge)}
+.spin-apply{flex:1.55;color:#122411;background:var(--accent)}
+@container(max-width:900px){
+ .pool-actions{gap:10px}
+ .pool-power{gap:6px}
+ .pool-spin{gap:5px;font-size:13px;padding:0 8px;height:44px}
+ .pool-spin .spin-ball{width:28px}
+}
+@container(max-width:760px){
+ .pool-bar{flex-direction:column;gap:0}
+ .pool-status,.pool-actions{justify-content:space-between;width:100%}
+ .pool-status{justify-content:flex-start}.pool-place{margin-left:auto}
+}
+@container(max-width:460px){
+ .pool-actions{gap:9px}
+ .pool-power{gap:6px;font-size:13px}
+ .pool-power output{min-width:2.8em}
+ .pool-spin{padding:0 7px;font-size:13px}
+ .pool-bar .pool-fire{min-width:82px;padding-inline:9px;font-size:16px;gap:4px}
+}
+@container(max-width:352px){
+ .pool-spin{padding:0 6px;flex-direction:column;font-size:11px;gap:3px;min-width:49px}
+ .pool-spin .spin-ball{width:22px}
+ .pool-bar .pool-fire{min-width:68px}
+ .pool-fire svg{display:none}
+}
+@media(orientation:landscape) and (max-height:550px){
+ .pool-bar{flex-direction:column;gap:6px}
+ .pool-actions{flex-direction:column;gap:5px}
+ .pool-spin{height:35px}
+ .pool-spin .spin-ball{width:25px}
+ .pool-status{width:100%;align-items:stretch}
+ .pool-actions{align-items:stretch}
+ .pool-status:has(.pool-place:not([hidden])){display:grid;grid-template-columns:auto 1fr;align-items:center}
+ .pool-status:has(.pool-place:not([hidden])) .pool-stars{grid-row:2;grid-column:1/-1}
+ .pool-status:has(.pool-place:not([hidden])) .pool-hint{display:none}
+ .pool-bar .pool-place{padding-block:7px}
+ .spin-panel{width:min(545px,calc(100vw - 24px));padding:14px 18px;gap:12px;align-items:center;grid-template-columns:1.25fr 1fr}
+ .spin-panel[open]{display:grid}
+ .spin-top{grid-column:1/-1}
+ .spin-zone{margin:0}
+ .spin-info p{max-width:180px;justify-self:center}
+}

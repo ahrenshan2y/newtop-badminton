@@ -97,4 +97,71 @@ test('电脑对局可完成一整盘，动作足够紧凑且不修改当前状�
  }
  assert.notEqual(s.winner,null);
 });
+
+const spinShot=(spinX,spinY,power=39,angle=0)=>({angle,power,spinX,spinY});
+test('中杆与旧击球完全一致，击点必须成对、有限且在单位圆内',()=>{
+ const s=initial(),oldFrames=[],newFrames=[];
+ const old=simulate(s,opening,oldFrames);
+ const center=simulate(s,spinShot(0,0,94),newFrames);
+ assert.deepEqual(center,old);
+ assert.deepEqual(newFrames,oldFrames);
+ assert.deepEqual(center.balls[0],[580.629,248.617]);
+ assert.deepEqual(center.sunk,[11]);
+ assert.deepEqual(play(s,opening),play(s,spinShot(0,0,94)));
+ for(const fields of [{spinX:0},{spinY:0},{spinX:null,spinY:0},{spinX:0,spinY:'1'},
+  {spinX:0,spinY:NaN},{spinX:Infinity,spinY:0},{spinX:1,spinY:.0001},
+  {spinX:-.8,spinY:.8},{spinX:0,spinY:-1.001}])
+  assert.throws(()=>play(s,{...opening,...fields}),/击点/);
+});
+test('直球高杆跟进、低杆回拉，远距离旋转衰减且击点不保留到下一杆',()=>{
+ const s=setup({0:[200,224],1:[408,224]});
+ const hit=(pos,y)=>simulate(pos,spinShot(0,y)).balls;
+ const middle=hit(s,0),follow=hit(s,1),draw=hit(s,-1);
+ assert.ok(follow[0][0]>middle[0][0]+60&&draw[0][0]<middle[0][0]-50);
+ assert.equal(follow[0][1],224);assert.equal(draw[0][1],224);
+ assert.deepEqual(follow[1],middle[1]);assert.deepEqual(draw[1],middle[1]);
+ assert.ok(hit(s,.5)[0][0]<follow[0][0]&&hit(s,.5)[0][0]>middle[0][0]);
+ const far=setup({0:[48,224],1:[408,224]});
+ assert.ok(hit(far,1)[0][0]<follow[0][0]&&hit(far,-1)[0][0]>draw[0][0]);
+ const after=play(s,spinShot(0,-1));
+ assert.equal('spinY' in after,false);
+ assert.deepEqual(play(after,opening),play(after,spinShot(0,0,94)));
+});
+test('左右塞按出杆方向改变反弹，碰库前白球轨迹相同，反弹耗能',()=>{
+ const s=setup({0:[210,245]});
+ for(const sign of [-1,1]){
+  const shot=x=>spinShot(x,0,31,sign*Math.PI/2);
+  const a=[],b=[];
+  const left=simulate(s,shot(-1),a).balls[0];
+  const right=simulate(s,shot(1),b).balls[0];
+  assert.ok((left[0]-210)*sign>80&&(right[0]-210)*sign< -80);
+  assert.ok(Math.abs((left[0]+right[0])/2-210)<.002);
+  assert.deepEqual(a.slice(0,12),b.slice(0,12));
+  assert.equal(a[10][0][0],210);
+  const speed=i=>Math.hypot(a[i][0][0]-a[i-1][0][0],a[i][0][1]-a[i-1][0][1]);
+  assert.ok(speed(27)<speed(15));
+ }
+});
+test('斜切时左右塞产生微小反向偏移，未改动原始球局',()=>{
+ const s=setup({0:[200,230],1:[408,218]});
+ const at=x=>{const frames=[];simulate(s,spinShot(x,0),frames);return frames[32]};
+ const left=at(-1),middle=at(0),right=at(1);
+ assert.ok(left[1][1]>middle[1][1]&&right[1][1]<middle[1][1]);
+ assert.ok(left[0][1]<middle[0][1]&&right[0][1]>middle[0][1]);
+ assert.ok(left[1][1]-right[1][1]<18);
+ assert.deepEqual(s.balls.slice(0,2),[[200,230],[408,218]]);
+});
+test('自由球可组合高低杆和左右塞，客户端与服务端重放结果相同',()=>{
+ const s={...initial(),free:true},action={...spinShot(.6,-.8,88),x:248,y:238};
+ const clone=x=>JSON.parse(JSON.stringify(x));
+ const before=clone(s),input=clone(action),frames=[],replay=[];
+ const result=simulate(s,action,frames);
+ assert.deepEqual(result,simulate(clone(s),clone(action),replay));
+ assert.deepEqual(frames,replay);
+ assert.deepEqual(frames[0][0],[248,238]);
+ assert.deepEqual(play(s,action),play(clone(s),clone(action)));
+ assert.deepEqual(s,before);assert.deepEqual(action,input);
+ assert.throws(()=>play(initial(),action),/空位/);
+ assert.throws(()=>play(s,{...action,x:678,y:240}),/空位/);
+});
 console.log('Verified '+n+' Chinese eight-ball groups.');

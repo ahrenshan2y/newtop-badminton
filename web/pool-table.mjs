@@ -123,27 +123,42 @@ function ball(c,id){
  c.fillStyle='#fff6';c.beginPath();c.ellipse(6,-8,2.7,.9,.45,0,tau);c.fill();
  c.restore();
 }
-function aim(c,state,origin,angle,power,impact){
+// Only the visual guide is range-limited. Collision and AI queries still use
+// the full table, so shortening this line cannot change the path of a shot.
+export function shortGuide(balls,origin,angle){
+ const d=guide(balls,origin,angle);
+ const distance=Math.min(d.distance,9*R);
+ const id=distance===d.distance?d.id:null;
+ const end=[origin[0]+Math.cos(angle)*distance,origin[1]+Math.sin(angle)*distance];
+ let exit=null;
+ if(id!==null){
+  const o=balls[id],a=Math.atan2(o[1]-d.y,o[0]-d.x);
+  const reach=Math.min(guide(balls,o,a,id).distance,4.5*R);
+  exit=[o[0]+Math.cos(a)*reach,o[1]+Math.sin(a)*reach];
+ }
+ return {id,end,exit};
+}
+function aim(c,state,origin,{angle,power,impact,spinX=0,spinY=0}){
  const [x,y]=origin;
- const d=guide(state.balls,origin,angle);
- const ok=d.id===null||targets(state).includes(d.id);
- const color=ok?'#fffdf3e6':'#ff967a';
  c.save();c.lineCap='round';
  if(!impact){
-  path(c,[[x,y],[d.x,d.y]],'#001a2144',4);
-  path(c,[[x,y],[d.x,d.y]],color,1.8);
-  c.beginPath();c.arc(d.x,d.y,R,0,tau);
-  c.fillStyle='#ffffff1c';c.fill();c.strokeStyle=color;c.lineWidth=1.6;c.stroke();
-  if(d.id!==null){
-   const o=state.balls[d.id],a=Math.atan2(o[1]-d.y,o[0]-d.x);
-   const target=guide(state.balls,o,a,d.id);
-   const dist=Math.min(target.distance,220);
-   c.setLineDash([6,6]);
-   path(c,[o,[o[0]+Math.cos(a)*dist,o[1]+Math.sin(a)*dist]],ok?'#f4fc93':color,2.6);
+  const {id,end,exit}=shortGuide(state.balls,origin,angle);
+  const ok=id===null||targets(state).includes(id);
+  const color=ok?'#fffdf3e6':'#ff967a';
+  path(c,[origin,end],'#001a2144',4);
+  path(c,[origin,end],color,2);
+  if(id!==null){
+   c.beginPath();c.arc(...end,R,0,tau);
+   c.fillStyle='#ffffff1c';c.fill();c.strokeStyle=color;c.lineWidth=1.6;c.stroke();
+   c.setLineDash([6,5]);
+   path(c,[state.balls[id],exit],ok?'#f4fc93':color,2.5);
+   c.setLineDash([]);
   }
  }
  c.translate(x,y);c.rotate(angle);
- c.translate(-R-6-(impact?impact:power*.7),0);
+ const offset=spinX*R*.65;
+ const contact=Math.sqrt(R*R-offset*offset-(spinY*R*.65)**2);
+ c.translate(-contact-6-(impact?impact:power*.7),offset);
  c.shadowColor='#0007';c.shadowBlur=8;c.shadowOffsetY=7;
  path(c,[[-600,-10],[-1,-3.9],[-1,3.9],[-600,10]],linear(c,0,-7,0,7,'#905435','#fff0bc','#d49c57','#884f25'));
  c.shadowColor='transparent';
@@ -172,7 +187,7 @@ export function makeTable(canvas){
   c.save();c.scale(ratio,ratio);
   if(portrait){c.translate(0,TW);c.rotate(-Math.PI/2)}
   c.translate(border,border);
-  if(options.aim)aim(c,state,balls[0],options.angle,options.power,options.impact);
+  if(options.aim)aim(c,state,balls[0],options);
   for(const p of balls)if(p){
    c.save();c.translate(...p);
    if(portrait)c.rotate(Math.PI/2);
@@ -190,6 +205,12 @@ export function makeTable(canvas){
    c.drawImage(cache.get(id),-16.5,-16.5,33,33);
    c.restore();
   });
+  if(options.aim&&(options.spinX||options.spinY)){
+   c.save();c.translate(...balls[0]);c.rotate(options.angle);
+   const x=options.spinY*R*.65,y=options.spinX*R*.65;
+   disk(c,x,y,4.6,'#fff');disk(c,x,y,3.3,'#e13624');
+   c.restore();
+  }
   if(options.place){
    const [x,y]=balls[0];
    c.beginPath();c.arc(x,y,R+8,0,tau);

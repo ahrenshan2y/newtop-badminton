@@ -109,13 +109,13 @@ function select(kind){
   ${button('solo',icon('bot')+'单人练习','choice')}
   ${button('local',icon('pair')+'同屏双人','choice')}
   ${button('create',icon('online')+'创建房间','choice')}
-  ${button('join',icon('join')+'加入房间','choice')}
+  ${button('room-join',icon('join')+'加入房间','choice')}
  </div>${button('how',icon('help')+'玩法说明','minor')}`);
  const local=mode=>kind==='chess'?chooseSeats(mode):startLocal(kind,mode);
  $('#solo').onclick=()=>local('solo');
  $('#local').onclick=()=>local('local');
  $('#create').onclick=()=>roomForm(kind,'create');
- $('#join').onclick=()=>roomForm(kind,'join');
+ content.querySelector('#room-join').onclick=()=>roomForm(kind,'join');
  $('#how').onclick=()=>rules(kind,true);
 }
 for(const btn of document.querySelectorAll('.poster[data-game]'))btn.onclick=()=>select(btn.dataset.game);
@@ -137,7 +137,7 @@ function opts(g){
  return {mode:g.mode,names:g.names,side:g.side,active:active(g)};
 }
 function mount(g){
- closeSheet();
+ closeSheet();clearTimeout(timer);$('#toast').hidden=true;
  document.body.dataset.game=g.kind;
  $('#hall').hidden=$('#bracket').hidden=$('.brand-home').hidden=true;
  $('#table').hidden=$('#leave-game').hidden=$('.options').hidden=$('#game-title').hidden=false;
@@ -343,7 +343,17 @@ function roomForm(kind,op,invite=''){
   <button class="primary" type="submit">${label}</button>${button('other-mode','其他模式','minor')}
  </form>`);
  const form=content.querySelector('form'),submit=form.querySelector('button[type=submit]');
- if(joining)form.elements.code.value=invite;
+ if(joining){
+  const code=form.elements.code;
+  code.value=invite;
+  code.oninput=()=>{code.value=code.value.toUpperCase();alertText('')};
+  code.onpaste=e=>{
+   const text=e.clipboardData?.getData('text')?.trim()||'';
+   const raw=text.match(/[?&]room=([a-z0-9]{6})(?:[&#]|$)/i)?.[1]||text;
+   if(/^[a-z0-9]{6}$/i.test(raw)){e.preventDefault();code.value=raw.toUpperCase();alertText('')}
+  };
+  if(!invite)code.focus();
+ }
  try{form.elements.nickname.value=localStorage.getItem('table-name')||''}catch{}
  $('#other-mode').onclick=()=>select(kind);
  const selected=kind==='chess'?onlineRole(form):null;
@@ -355,7 +365,10 @@ function roomForm(kind,op,invite=''){
   const name=form.elements.nickname.value.trim();
   if(!name){alertText('请先填写昵称');return}
   const g=gameState(kind,'online');g.token=crypto.randomUUID();
-  if(joining)g.code=form.elements.code.value.trim().toUpperCase();
+  if(joining){
+   g.code=form.elements.code.value.trim().toUpperCase();
+   if(!/^[A-Z0-9]{6}$/.test(g.code)){alertText('请输入 6 位字母或数字房间号');return}
+  }
   submit.disabled=true;submit.textContent='连接中…';alertText('');
   try{
    const data=await request(g,op,{name,playerId:selected?.()});

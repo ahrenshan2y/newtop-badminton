@@ -1,9 +1,11 @@
 import {initial,play,computer,simulate,targets,lineUp,legalSpot,W,H,R} from './pool-engine.mjs';
+import {spinControl} from './pool-spin.mjs';
 import {makeTable,ballColor} from './pool-table.mjs';
 export {initial,play,computer};
 export const rules=[
- '点击或拖动台面瞄准。白色虚球表示接触位置，黄线表示目标球方向，红线表示先碰错球。',
+ '点击或拖动台面瞄准。近距离显示接触点和目标球短线，红色表示先碰错球。',
  '调节力度，再按「出杆」。也可从白球向后拉，同时调整方向与力度。键盘左右微调，上下调力度，空格出杆。',
+ '点「加塞」，拖动白球上的红点，或用方向键微调。上方高杆跟进，下方低杆回拉，左右塞改变碰库反弹。可组合使用，每杆后自动回中。',
  '休闲规则。首个合法进球决定全色或花色，开球也可分色。打进本方球可连杆，未进本方球则换手。',
  '白球落袋、未撞球、先碰错球或碰球后既未进球又未碰库，均判对方自由球。点击空位摆球，也可保留原位。',
  '清完本方球后，另起一杆打进黑八获胜。提前进黑八或进黑八时犯规判负，无需指定球袋。'
@@ -23,6 +25,9 @@ export function mount(root,send){
     <button class="pool-place" type="button" hidden>摆白球</button>
    </div>
    <div class="pool-actions">
+    <button class="pool-spin" type="button" aria-label="加塞" aria-haspopup="dialog">
+     <span class="spin-ball" aria-hidden="true"><i></i></span><b>加塞</b>
+    </button>
     <label class="pool-power">力度
      <input type="range" min="1" max="100" step="1" value="94" aria-label="出杆力度">
      <output>94%</output>
@@ -40,13 +45,14 @@ export function mount(root,send){
  const mq=matchMedia('(max-width:620px) and (orientation:portrait)');
  let state=null,active=false,destroyed=false,drag=null,placing=false,invalid=false;
  let angle=0,power=94,origin,animation=null,drawn=null;
+ const spin=spinControl(app,draw);
  const sound=detail=>root.dispatchEvent(new CustomEvent('game-sound',{detail}));
 
  function draw(){
   if(!state||destroyed)return;
   if(drawn){table.draw(state,drawn);return}
   const balls=[origin,...state.balls.slice(1)];
-  table.draw(state,balls,{aim:active&&!placing,angle,power,place:placing,invalid});
+  table.draw(state,balls,{aim:active&&!placing,angle,power,place:placing,invalid,...spin.shot()});
  }
  function size(){
   table.resize(mq.matches);
@@ -58,6 +64,7 @@ export function mount(root,send){
  }
  function status(){
   fire.disabled=slider.disabled=!active;
+  spin.enable(active);
   placeBtn.hidden=!active||!state.free;
   placeBtn.textContent=placing?'原位击球':'摆白球';
   fire.querySelector('span').textContent=placing?'确认球位':'出杆';
@@ -80,7 +87,7 @@ export function mount(root,send){
  function shoot(){
   if(!active||destroyed||animation)return;
   if(placing){finishPlacement();return}
-  const shot={angle,power};
+  const shot={angle,power,...spin.shot()};
   if(state.free){shot.x=origin[0];shot.y=origin[1]}
   drag=null;active=false;status();
   send(shot);
@@ -174,6 +181,7 @@ export function mount(root,send){
   cancel();active=false;drag=null;invalid=false;placing=false;
   const changed=state?.stroke!==next.stroke||state?.turn!==next.turn;
   if(action&&state&&next.stroke===state.stroke+1){
+   spin.show(action);
    await replay(action);
    if(destroyed||n!==serial)return;
   }
@@ -182,6 +190,7 @@ export function mount(root,send){
   if(changed||!origin){
    origin=state.balls[0]?.slice()||null;
    angle=origin?lineUp(state,origin):0;
+   spin.show();
    setPower(state.stroke?52:94);
   }
   placing=active&&state.free;
@@ -189,6 +198,6 @@ export function mount(root,send){
  }
  mq.addEventListener('change',size);size();
  return {update,destroy(){
-  destroyed=true;serial++;cancel();mq.removeEventListener('change',size);app.remove();
+  destroyed=true;serial++;cancel();spin.destroy();mq.removeEventListener('change',size);app.remove();
  }};
 }

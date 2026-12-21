@@ -132,9 +132,14 @@ function playDuel(game,side,event){
 function validTableAction(kind,action){
  if(!action||typeof action!=='object'||Array.isArray(action))return false;
  if(kind==='chess')return Object.keys(action).length===2&&duelInt(action.from,0,89)&&duelInt(action.to,0,89);
+ // Older shots omit the contact point. New shots must specify both coordinates
+ // on the unit disc, independently of any ball-in-hand table coordinates.
+ const {spinX,spinY}=action;
  return Number.isFinite(action.angle)&&Number.isFinite(action.power)&&
   (action.x===undefined)===(action.y===undefined)&&
-  Object.keys(action).every(k=>['angle','power','x','y'].includes(k)&&Number.isFinite(action[k]));
+  (spinX===undefined)===(spinY===undefined)&&
+  Object.keys(action).every(k=>['angle','power','x','y','spinX','spinY'].includes(k)&&Number.isFinite(action[k]))&&
+  (spinX===undefined||spinX*spinX+spinY*spinY<=1);
 }
 
 function playTable(game,side,op,action){

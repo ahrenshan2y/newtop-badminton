@@ -44,28 +44,45 @@ function replaceCue(balls){
 function validate(state,action){
  if(state.winner!==null)throw Error('本局已结束');
  if(!action||Array.isArray(action)||typeof action!=='object'||
-   Object.keys(action).some(k=>!['angle','power','x','y'].includes(k))||
+   Object.keys(action).some(k=>!['angle','power','x','y','spinX','spinY'].includes(k))||
    !Number.isFinite(action.angle)||Math.abs(action.angle)>Math.PI*2||
    !Number.isFinite(action.power)||action.power<1||action.power>100)
   throw Error('请确认方向和力度');
+ if(('spinX' in action||'spinY' in action)&&
+   (!Number.isFinite(action.spinX)||!Number.isFinite(action.spinY)||sq(action.spinX,action.spinY)>1))
+  throw Error('请在白球内选择击点');
  if('x' in action||'y' in action){
   if(!state.free||!legalSpot(state.balls,action.x,action.y))throw Error('请将白球放在空位');
  }else if(state.free&&!legalSpot(state.balls,...state.balls[0]))throw Error('请移动白球');
 }
-// A centre can fall into any of the six mouths. Between pockets a cushion
-// reverses only the normal component, dissipating some energy on contact.
+// A centre can fall into any of the six mouths.
 function mouth(p){
  const dy=Math.min(p.y,H-p.y),dx=Math.min(p.x,W-p.x);
  if(dy>POCKET)return false;
  const d=Math.min(dx,Math.abs(p.x-W/2));
  return d*d+dy*dy<=POCKET*POCKET;
 }
-function cushion(p){
+function cushion(p,spin){
+ const u=p.u,v=p.v;
  let rail=false;
  if(p.x<R&&p.u<0){p.x=D-p.x;p.u*=-.805;rail=true}
  if(p.x>W-R&&p.u>0){p.x=2*W-D-p.x;p.u*=-.805;rail=true}
  if(p.y<R&&p.v<0){p.y=D-p.y;p.v*=-.805;rail=true}
  if(p.y>H-R&&p.v>0){p.y=2*H-D-p.y;p.v*=-.805;rail=true}
+ if(rail&&spin){
+  // The tangent (-ny,nx) points to the shooter's right for a square hit.
+  // Limit running English by the energy lost in the normal rebound. At a
+  // grazing angle, a tiny impact cannot create a large sideways kick.
+  const nx=p.u!==u?Math.sign(u):0,ny=p.v!==v?Math.sign(v):0;
+  const normal=u*nx+v*ny,tangent=v*nx-u*ny;
+  const limit=Math.sqrt(tangent*tangent+.24*normal*normal);
+  const kick=clamp(tangent+.31*spin.side*normal,-limit,limit)-tangent;
+  p.u-=ny*kick;p.v+=nx*kick;
+  spin.side*=.55;
+  // A bank changes the direction of travel under the existing roll.
+  spin.roll*=.48*(u*p.u+v*p.v)/(length(u,v)*length(p.u,p.v));
+  spin.drive=0;
+ }
  return rail;
 }
 function frame(bodies){
@@ -77,6 +94,8 @@ export function simulate(state,action,samples){
  validate(state,action);
  const bodies=state.balls.map(p=>p&&{x:p[0],y:p[1],u:0,v:0});
  const cue=bodies[0],speed=100+action.power*24;
+ // Spin belongs to this stroke, not the next player's stationary cue ball.
+ let spin=(action.spinX||action.spinY)?{side:action.spinX,roll:action.spinY,drive:0}:null;
  if('x' in action){cue.x=action.x;cue.y=action.y}
  cue.u=round(Math.cos(action.angle)*speed);
  cue.v=round(Math.sin(action.angle)*speed);
@@ -93,7 +112,7 @@ export function simulate(state,action,samples){
     if(samples)samples.sounds.push([tick/4,'pocket']);
     sunk.push(i);bodies[i]=null;continue;
    }
-   if(cushion(p)){
+   if(cushion(p,i===0?spin:null)){
     if(samples&&(!samples.sounds.length||tick/4-samples.sounds.at(-1)[0]>5))
      samples.sounds.push([tick/4,'rail']);
     if(first)rail=true;
@@ -129,15 +148,44 @@ export function simulate(state,action,samples){
      first=j;
     }
     const impulse=.986*vn;
-    a.u-=impulse*nx;a.v-=impulse*ny;
-    b.u+=impulse*nx;b.v+=impulse*ny;
-    a.x-=impulse*nx*back;a.y-=impulse*ny*back;
-    b.x+=impulse*nx*back;b.y+=impulse*ny*back;
+    let ix=impulse*nx,iy=impulse*ny;
+    if(i===0&&spin){
+     // A small equal and opposite tangential impulse throws the object
+     // away from the spin side. Cap the relative speed on steep cuts.
+     const tangent=dv*nx-du*ny,side=spin.side*vn;
+     const limit=Math.sqrt(tangent*tangent+.048*vn*vn+.16*side*side);
+     const throwSpeed=(clamp(tangent+.064*side,-limit,limit)-tangent)/2;
+     ix+=ny*throwSpeed;iy-=nx*throwSpeed;
+     spin.side*=.82;
+     if(spin.roll){
+      // A solid sphere converts 2/7 of its rim speed to translation
+      // when sliding ends. Release the blocked normal component on the
+      // cloth over the following steps instead of reversing instantly.
+      spin.drive=spin.roll*vn*(2/7);
+      spin.nx=nx;spin.ny=ny;spin.roll=0;
+     }else spin.drive*=.5;
+    }
+    a.u-=ix;a.v-=iy;
+    b.u+=ix;b.v+=iy;
+    a.x-=ix*back;a.y-=iy*back;
+    b.x+=ix*back;b.y+=iy*back;
    }
   }
   for(let i=0;i<16;i++){
    const p=bodies[i];if(!p)continue;
+   if(i===0&&spin?.drive){
+    const kick=clamp(spin.drive,-2400*DT,2400*DT);
+    p.u+=spin.nx*kick;p.v+=spin.ny*kick;
+    spin.drive-=kick;
+    if(spin.drive)moving=true;
+   }
    const v=length(p.u,p.v);
+   if(i===0&&spin){
+    // Time and distance both dissipate tip spin. Draw wears off faster.
+    spin.side*=1-DT*(.32+.00031*v);
+    spin.roll*=1-DT*((spin.roll<0?1.04:.55)+.00045*v);
+    if(v<=STOP&&!spin.drive)spin=null;
+   }
    if(v<=STOP){p.u=0;p.v=0;continue}
    const factor=DRAG-ROLL/v;
    p.u*=factor;p.v*=factor;

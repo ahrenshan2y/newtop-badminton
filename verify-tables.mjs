@@ -198,6 +198,49 @@ await test('服务端执子与出杆，双方看到同一局面、最后操作�
  }
 });
 
+await test('八球拒绝缺项、非数字和越出白球表面的击点，不改变台面或版本',async()=>{
+ const ready=await open('pool'),{code,rev}=ready;
+ const shot={angle:0,power:90};
+ for(const point of [
+  {spinX:0},{spinY:0},{spinX:null,spinY:0},{spinX:0,spinY:'0'},
+  {spinX:true,spinY:0},{spinX:0,spinY:[]},{spinX:{},spinY:0},
+  {spinX:1.001,spinY:0},{spinX:0,spinY:-1.001},{spinX:.8,spinY:.601},
+  {spinX:-.9,spinY:-.9},{spinX:0,spinY:0,spinZ:0}
+ ])await call('pool','play',0,code,{rev,action:{...shot,...point}},400);
+ // Large JSON exponents can decode as infinities even though JSON.stringify
+ // would turn a non-finite numeric input into null.
+ const raw=JSON.stringify({kind:'pool',op:'play',token:tokens[0],code,rev,action:{...shot,spinX:0,spinY:'huge'}});
+ const response=await worker.fetch(new Request('https://newtop.example/api/table',{
+  method:'POST',headers:{'Content-Type':'application/json'},body:raw.replace('"huge"','1e999')
+ }),env);
+ assert.equal(response.status,400);
+ assert.deepEqual(await sync(ready,1),ready);
+});
+
+await test('八球带旋转出杆后双方与重连台面完全一致，旧版无击点出杆仍按中心球处理',async()=>{
+ const shot={angle:0,power:90};
+ for(const point of [{},{spinX:0,spinY:0},{spinX:-.6,spinY:.8},{spinX:1,spinY:0},{spinX:.23,spinY:-.67}]){
+  const ready=await open('pool'),action={...shot,...point};
+  const result=await turn(ready,action);
+  const guest=await sync(ready,1);
+  assert.deepEqual(guest,{...result,side:1});
+  assert.deepEqual(guest.action,action);
+  assert.deepEqual(guest.state,pool.play(ready.state,guest.action));
+  if(!point.spinX&&!point.spinY)assert.deepEqual(guest.state,pool.play(ready.state,shot));
+  await call('pool','play',0,ready.code,{rev:ready.rev,action},409);
+  assert.deepEqual(await sync(ready),result);
+ }
+});
+
+await test('八球自由球摆位与击点分别传送和校验',async()=>{
+ const ready=await turn(await open('pool'),{angle:0,power:1});
+ assert.equal(ready.state.free,true);
+ const action={angle:0,power:80,x:190,y:240,spinX:-.4,spinY:-.4};
+ const result=await turn(ready,action);
+ assert.deepEqual(result.state,pool.play(ready.state,action));
+ assert.deepEqual((await sync(ready)).action,action);
+});
+
 await test('并发加入和重复提交只生效一次，认输与再战由房间统一确认',async()=>{
  const {code}=await host('pool');
  const enter=side=>call('pool','join',side,code,{name:'客人'},null);
