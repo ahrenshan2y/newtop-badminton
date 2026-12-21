@@ -1,6 +1,6 @@
 import {roster} from './duel-roles.mjs';
 
-const sides=['红方','黑方'];
+
 const guestIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></svg>';
 const botIcon='<svg aria-hidden="true"><use href="#bot"/></svg>';
 export const available=async()=> (await roster()).filter(p=>p.id);
@@ -25,7 +25,7 @@ export function avatar(parent,role,name,bot=false){
    const c=document.createElement('canvas');
    c.width=c.height=108;c.getContext('2d').drawImage(role.face,0,0,108,108);
    el.replaceChildren(c);
-  }else if(bot||!role&&['你','红方','黑方','访客'].includes(name)){
+  }else if(bot||!role&&['你','红方','黑方','蓝方','访客'].includes(name)){
    el.innerHTML=bot?botIcon:guestIcon;
   }else el.textContent=Array.from(name)[0]||'?';
  }
@@ -46,7 +46,9 @@ function choice(p,action){
  tile.onclick=action;
  return tile;
 }
-export function localRoles(root,mode,onStart){
+export function localRoles(root,mode,onStart,kind='chess',onRoles){
+ const sides=kind==='fight'?['红方','蓝方']:['红方','黑方'];
+ const storage=kind==='chess'?mode:kind+'-'+mode;
  const solo=mode==='solo',labels=solo?['你','电脑']:sides;
  const slots=root.querySelector('.q-slots'),grid=root.querySelector('.q-grid');
  let selected=[null,null],active=0,first=true;
@@ -59,6 +61,7 @@ export function localRoles(root,mode,onStart){
  });
  const items=[];
  function paint(){
+  onRoles?.(selected,items.map(([,p])=>p));
   slotButtons.forEach((b,i)=>{
    const p=selected[i],name=p?.name||labels[i];
    avatar(b.firstElementChild,p,name,solo&&i===1);
@@ -72,7 +75,7 @@ export function localRoles(root,mode,onStart){
   }
  }
  paint();
- const start=root.querySelector('#start-chess');
+ const start=root.querySelector('[data-start]');
  start.disabled=true;
  const slow=setTimeout(()=>{
   if(!root.isConnected)return;
@@ -80,16 +83,16 @@ export function localRoles(root,mode,onStart){
  },3800);
  start.onclick=()=>{
   const ids=selected.map(p=>p?.id||null);
-  if(items.length)remember(mode,ids);
+  if(items.length)remember(storage,ids);
   onStart({names:selected.map((p,i)=>p?.name||labels[i]),playerIds:ids,roles:selected});
  };
  available().then(players=>{
   clearTimeout(slow);
   if(!root.isConnected)return;
-  start.textContent='开始对局';start.disabled=false;
+  start.textContent=kind==='fight'?'开始格斗':'开始对局';start.disabled=false;
   grid.replaceChildren();
   if(!players.length){grid.hidden=true;return}
-  const keys=recalled(mode);
+  const keys=recalled(storage);
   selected[0]=players.find(p=>p.id===keys[0])||players[0];
   const rest=players.filter(p=>p!==selected[0]);
   selected[1]=rest.find(p=>p.id===keys[1])||rest[0]||null;
@@ -106,16 +109,18 @@ export function localRoles(root,mode,onStart){
  });
 }
 
-export function onlineRole(form){
+export function onlineRole(form,kind='chess',onRoles){
+ const storage=kind==='chess'?'online':kind+'-online';
  const input=form.elements.nickname,grid=form.querySelector('.q-grid'),tiles=[];
  let selected=null,pinned=false;
- const [last,alias]=recalled('online');
+ const [last,alias]=recalled(storage);
  function sync(){
   const name=input.value.trim();
   if(!pinned&&name!==selected?.name){
    const matches=tiles.filter(([,p])=>p.name===name);
    selected=matches.length===1?matches[0][1]:null;
   }
+  onRoles?.([selected],tiles.map(([,p])=>p));
   for(const [button,p] of tiles)button.setAttribute('aria-pressed',String(selected===p));
  }
  input.addEventListener('input',sync);
@@ -128,6 +133,7 @@ export function onlineRole(form){
     pinned=selected!==p;
     selected=pinned?p:null;
     if(pinned)input.value=p.name.slice(0,20);
+    onRoles?.([selected],players);
     for(const [b,item] of tiles)b.setAttribute('aria-pressed',String(item===selected));
    });
    tiles.push([tile,p]);grid.append(tile);
@@ -138,7 +144,7 @@ export function onlineRole(form){
  });
  return ()=>{
   const id=selected?.id;
-  remember('online',[id,input.value.trim()]);
+  remember(storage,[id,input.value.trim()]);
   return id;
  };
 }

@@ -29,10 +29,12 @@ button:disabled{opacity:.42;cursor:default}
 .modes{gap:clamp(16px,2.4vw,36px);color:#c1d3e6;font-size:15px}
 .modes span{gap:8px}
 .modes svg{width:20px;height:20px;color:#90b1ce}
-.posters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,1.8vw,28px)}
-.poster{display:block;width:100%;height:clamp(365px,min(47vw,64svh),630px);isolation:isolate;position:relative;overflow:hidden;border-radius:22px;text-align:left;background:#05162c;box-shadow:0 12px 40px #01081755;transform:translateZ(0);transition:transform .35s,box-shadow .35s}
+.posters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(14px,1.8vw,28px)}
+.poster{display:block;width:100%;height:clamp(310px,min(34vw,63svh),510px);isolation:isolate;position:relative;overflow:hidden;border-radius:22px;text-align:left;background:#05162c;box-shadow:0 12px 40px #01081755;transform:translateZ(0);transition:transform .35s,box-shadow .35s}
 .poster.pool{--tint:#76ffdb;--shade:#001715}
 .poster.duel{container-type:inline-size;--tint:#8bd5ff;--shade:#011539}
+.poster.fight{--tint:#ffb097;--shade:#2b0509;background:#370504}
+.fight-art{width:100%;height:100%;object-fit:cover;position:absolute;inset:0;object-position:center top;z-index:-2;transition:transform .65s cubic-bezier(.22,.7,.25,1)}
 .poster.chess{--tint:#ffcf88;--shade:#260e0b}
 .poster:after,.poster:before{content:'';position:absolute;inset:0;pointer-events:none}
 .poster:after{border-radius:inherit;border:1px solid #fff3;box-shadow:inset 0 1px 5px #ffffff18;transition:border-color .25s}
@@ -42,15 +44,15 @@ button:disabled{opacity:.42;cursor:default}
 .duel-art:before{content:'';position:absolute;inset:clamp(0%,calc(41% - 35cqw),25%) 0 0;background:url(duel-cover.jpg) 99% top/190% auto no-repeat;mask-image:linear-gradient(180deg,transparent 0,#000 5cqw,#000 71cqw,transparent 94cqw)}
 .game-name{position:absolute;inset:auto 8% 7%;display:flex;align-items:flex-end;justify-content:space-between;gap:8px}
 .game-name small{display:block;font:650 clamp(14px,1.2vw,20px)/1.3 Barlow,sans-serif;color:var(--tint);letter-spacing:.17em}
-.game-name strong{display:block;font:850 clamp(29px,2.65vw,44px)/1.25 SC,sans-serif;margin-top:8px;letter-spacing:.04em}
-.game-name i{height:clamp(40px,3.6vw,58px);aspect-ratio:1;border:1px solid #fff7;display:grid;place-items:center;border-radius:50%;background:#c9e6ff10;transition:color .25s,background .25s;border-color:#fff7}
+.game-name strong{display:block;font:850 clamp(24px,2.28vw,38px)/1.25 SC,sans-serif;margin-top:8px;letter-spacing:.04em}
+.game-name i{height:clamp(32px,3vw,48px);aspect-ratio:1;border:1px solid #fff7;display:grid;place-items:center;border-radius:50%;background:#c9e6ff10;transition:color .25s,background .25s;border-color:#fff7}
 .game-name svg{width:52%;height:52%}
 .arc-caption{color:#91a7bc;text-align:center;font-size:14px;margin:clamp(22px,4vh,46px) auto 0}
 @media(hover:hover){
  .poster:hover{transform:translateY(-5px);box-shadow:0 22px 44px #01081799}
  .poster:hover:after{border-color:var(--tint)}
  .poster:hover .game-name i{background:var(--tint);color:var(--ink);border-color:var(--tint)}
- .poster:hover canvas,.poster:hover .duel-art{transform:scale(1.055)}
+ .poster:hover .fight-art,.poster:hover canvas,.poster:hover .duel-art{transform:scale(1.055)}
 }
 #table{width:min(1160px,96%);margin:auto;--play-height:calc(100svh - var(--head) - 154px);padding-bottom:10px}
 .match-bar,.table-tools,.table-buttons,.seat,#room-id{display:flex;align-items:center}
@@ -106,7 +108,7 @@ button:disabled{opacity:.42;cursor:default}
 #sheet-body .muted{color:var(--faint);font-size:15px;text-align:center}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:6%;z-index:15;max-width:92vw;background:#142b40ee;border:1px solid #a3d8ff4d;box-shadow:0 5px 16px #0004;color:#fff;padding:11px 22px;border-radius:15px;font-size:15px;text-align:center}
 @media(max-width:900px){
- .game-name{inset:auto 6% 6%}.game-name strong{font-size:26px}.game-name i{height:34px}
+ .game-name{inset:auto 6% 6%}.game-name strong{font-size:clamp(18px,2.55vw,24px)}.game-name i{height:28px}.game-name small{font-size:12px;letter-spacing:.1em}
 }
 @media(max-width:710px) and (orientation:portrait),(max-width:600px){
  :root{--pad:16px;--head:57px}
@@ -118,7 +120,8 @@ button:disabled{opacity:.42;cursor:default}
  .modes{font-size:14px;justify-content:space-between;width:100%;gap:4px}
  .modes span{gap:5px}.modes svg{width:17px}
  .posters{grid-template-columns:1fr;gap:13px}
- .poster{height:clamp(150px,calc((100svh - 244px)/3),255px);border-radius:16px}
+ .poster{height:clamp(128px,calc((100svh - 255px)/4),225px);border-radius:16px}
+ .poster .fight-art{left:auto;width:61%;object-position:center 21%;mask-image:linear-gradient(90deg,transparent 0,black 30%)}
  .poster canvas{width:70%;left:auto;right:0;object-position:50% 40%}
  .poster:before{background:linear-gradient(90deg,var(--shade) 12%,color-mix(in srgb,var(--shade) 96%,transparent) 29%,transparent 72%)}
  .game-name{inset:0 auto 0 6%;flex-direction:column;align-items:flex-start;justify-content:center;gap:14px}
@@ -148,12 +151,12 @@ button:disabled{opacity:.42;cursor:default}
  .table-buttons button{padding:5px 10px}
  #hall{padding-top:14px}.arc-title{margin-bottom:14px}.arc-title h1{font-size:25px}
  .poster{height:clamp(235px,calc(100svh - 145px),365px);border-radius:15px}
- .game-name strong{font-size:23px}
+ .game-name strong{font-size:clamp(16px,2.5vw,23px)}
  .arc-caption{margin-top:9px}
 }
 @media(prefers-reduced-motion:no-preference){
  .poster{animation:deal .52s cubic-bezier(.2,.72,.22,1) backwards}
- .poster.duel{animation-delay:.06s}.poster.chess{animation-delay:.12s}
+ .poster.duel{animation-delay:.06s}.poster.chess{animation-delay:.12s}.poster.fight{animation-delay:.18s}
  @keyframes deal{from{opacity:0;transform:translateY(16px)}}
  #sheet[open]{animation:show-sheet .2s ease-out}
  @keyframes show-sheet{from{opacity:0;transform:translateY(8px)}}

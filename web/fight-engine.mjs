@@ -1,0 +1,326 @@
+// One step is one 60 Hz simulation frame, independent of render and network rate.
+// All physics and timers use integers. The entire match fits in a JSON snapshot.
+const LEFT=1,RIGHT=2,JUMP=4,GUARD=8,PUNCH=16,KICK=32,SPECIAL=64;
+const attacks={
+ punch:{start:5,end:8,length:19,reach:112,height:118,damage:6,chip:0,stun:12,push:5,gain:14},
+ kick:{start:9,end:13,length:29,reach:149,height:98,damage:11,chip:1,stun:17,push:8,gain:21},
+ special:{start:15,length:39,damage:24,chip:6,stun:24,push:12,gain:0}
+};
+// The same move definitions drive input timing, collisions, previews and labels.
+const punch=(name,hint,type,damage,extra={})=>({...attacks.punch,name,hint,type,action:'punch',
+ start:5,end:10,length:29,damage,cool:96,chip:2,stun:16,gain:19,...extra});
+const kick=(name,hint,type,damage,extra={})=>({...attacks.kick,name,hint,type,action:'kick',
+ start:9,end:16,length:35,damage,cool:108,chip:2,...extra});
+const shot=(name,hint,type,damage,extra={})=>({...attacks.special,name,hint,type,action:'special',
+ start:15,end:15,height:96,speed:13,cool:120,damage,chip:2,stun:17,push:7,gain:17,...extra});
+const superMove=m=>({...m,gain:0,cool:0});
+export const styles=[
+ {name:'脉冲',moves:[
+  punch('闪进','向前突进直拳','rush',13,{speed:15}),
+  punch('拔弧','上挑击飞，截击跳跃','rise',14,{height:122,launch:10,cool:120}),
+  superMove(shot('极电贯流','远程重击，强力击退','bolt',24,{chip:6,stun:24,push:12}))]},
+ {name:'疾风',moves:[
+  kick('凌风步','腾空前跃飞踢','leap',13,{height:48,speed:10}),
+  punch('剪风','近身三连击','flurry',5,{hits:3,end:22,push:2,stun:10,gain:7,chip:1,length:36,cool:128}),
+  superMove(shot('千羽阵','上中下三路齐射','fan',9,{push:4}))]},
+ {name:'锻钢',moves:[
+  punch('锁肘','近身擒拿，穿透防守','grab',15,{reach:94,height:96,breaks:true,push:10,cool:126}),
+  punch('铆肩','硬扛来袭向前撞击','armor',13,{speed:8,push:9,length:39,cool:150}),
+  superMove(shot('震炉','近身重炮，无视防守','blast',29,{speed:18,range:255,breaks:true,push:14}))]},
+ {name:'回潮',moves:[
+  punch('借浪','架招后反击近身攻击','counter',16,{action:'block',reach:182,length:24,cool:136}),
+  shot('退潮线','贴地慢波封路','wave',12,{height:28,speed:7}),
+  superMove(shot('潮汐叠浪','先后发出两道浪涌','echo',13,{chip:3,end:27,length:48}))]},
+ {name:'星火',moves:[
+  shot('焰星','远程高速火弹','bolt',10,{speed:19,cool:98}),
+  punch('燃芯','突进两连拳','rush',8,{hits:2,end:15,speed:10,push:4,gain:10,length:34,cool:126}),
+  superMove(shot('星火坠','锁定对手位置空袭','meteor',27,{push:9,chip:5}))]},
+ {name:'凝霜',moves:[
+  kick('白刃扫','扫腿封地，延长硬直','sweep',12,{height:35,reach:167,stun:28}),
+  shot('霜晶','冰弹命中后定身','bolt',9,{speed:10,stun:39,push:2,cool:162}),
+  superMove(shot('冰川涌','贴地疾射，长时间定身','wave',23,{height:28,speed:21,chip:5,stun:54,push:1}))]},
+ {name:'夜行',moves:[
+  kick('潜影','滑铲突入，避开高拳','slide',12,{height:35,speed:13}),
+  shot('离影','后退拉开距离再发射','fade',11,{speed:16,cool:130}),
+  superMove(punch('暗夜追袭','长途突进三连击','rush',9,{reach:133,speed:23,hits:3,end:26,length:47,stun:12,push:3}))]},
+ {name:'岩崩',moves:[
+  punch('断层','前顶挑飞，震退对手','rise',13,{height:122,speed:9,launch:7,push:11}),
+  kick('裂台','震击中距离地面','slam',13,{height:24,reach:258,stun:22,cool:143}),
+  superMove(punch('撼山擒','突进擒拿，破防抛飞','grab',30,{speed:17,reach:106,breaks:true,launch:12,push:13,height:96,length:45}))]},
+ {name:'耀光',moves:[
+  punch('折光','前移双击，快速收招','flurry',6,{speed:7,hits:2,end:15,push:3,gain:9,length:23,cool:84}),
+  kick('日轮','起跳两次连踢','leap',8,{speed:5,hits:2,end:19,height:48,push:3,gain:11,cool:130,length:40}),
+  superMove(shot('晨光破幕','高速光束穿透防守','pierce',22,{speed:27,breaks:true,stun:23}))]}
+];
+function activeMove(p){
+ if(p.skill<0)return attacks[p.action];
+ return styles[p.style].moves[p.skill];
+}
+
+const clampX=x=>Math.max(46,Math.min(914,x));
+const recharge=(p,n)=>{p.energy=Math.min(100,p.energy+n)};
+
+function fighter(x,dir,style){
+ return {x,y:0,dir,vx:0,vy:0,hp:100,energy:0,action:'idle',age:0,combo:0,
+  style,skill:-1,cool:[0,0],tap:0,tapUntil:0,dash:0,contacts:0,contactAt:0,
+  lastHit:-100,keys:0,queued:0,until:0,stun:0,push:0,landed:false,chain:0};
+}
+function stage(ids){
+ const index=i=>Number.isInteger(ids?.[i])&&styles[ids[i]]?ids[i]:i;
+ return {phase:'intro',wait:120,clock:60*60,players:[fighter(285,1,index(0)),fighter(675,-1,index(1))],
+  roundWinner:null,shots:[],effects:[]};
+}
+export function initial(ids=[0,1]){
+ return {tick:0,round:1,wins:[0,0],winner:null,...stage(ids)};
+}
+function pose(p,action){
+ if(p.action!==action){p.action=action;p.age=0}
+}
+function effect(s,side,kind,x,y,skill=s.players[side].skill){
+ s.effects.push({side,kind,x,y,age:0,skill,style:s.players[side].style});
+}
+function air(p){
+ p.y+=p.vy;
+ if(p.y<=0){p.y=0;p.vy=0}
+ else p.vy--;
+}
+function motion(p,m){
+ const {type,end,speed}=m;
+ const t=p.age;
+ if(type==='fade'&&t<12)p.vx=-p.dir*8;
+ else if(type==='rise'){
+  if(t===5)p.vy=p.style===0?10:6;
+  if(t<10)p.vx=p.dir*(speed||4);
+ }else if(type==='leap'){
+  if(t===1)p.vy=11;
+  if(t<19)p.vx=p.dir*speed;
+ }else if(m.action!=='special'&&t<=end&&speed&&!p.landed){
+  p.vx=p.dir*speed;
+ }
+}
+function control(s,side,keys){
+ const p=s.players[side];
+ const pressed=keys&~p.keys;
+ p.keys=keys;
+ const dx=Number(!!(keys&RIGHT))-Number(!!(keys&LEFT));
+ p.vx=0;
+ // A short buffer preserves taps during recovery. Holding punch repeats, while
+ // a fresh kick press can take priority and end the two-jab sequence.
+ const moves=PUNCH|KICK|(p.energy===100?SPECIAL:0)|(p.cool[0]?0:128)|(p.cool[1]?0:256);
+ if(pressed&moves){p.queued=pressed&moves;p.until=s.tick+9}
+ if(s.tick>p.until)p.queued=0;
+ if(p.stun>0){
+  p.stun--;
+  if(p.stun>0)return;
+ }
+ const intent=(p.queued||keys)&moves;
+ const move=activeMove(p);
+ const cancel=p.skill===-1&&p.action==='punch'&&p.landed&&p.age>=11&&
+  ((intent&(KICK|128|256|SPECIAL))||(intent&PUNCH&&p.chain<2));
+ if(move&&p.age<move.length&&!cancel){
+  if(p.skill>=0)motion(p,move);
+  else if(p.y)p.vx=dx*4;
+  else if(p.age<move.start&&p.action!=='special')p.vx=p.dir*2+dx*2;
+  else if(p.age>move.end)p.vx=dx*2;
+  return;
+ }
+ p.skill=-1;
+ p.dir=s.players[1-side].x>p.x?1:-1;
+ if(!p.y&&keys&GUARD){pose(p,'block');p.queued=0;return}
+ if(!p.y&&pressed&JUMP){
+  p.vy=17;
+  effect(s,side,'jump',p.x,1);
+ }
+ const airborne=p.y>0||p.vy>0;
+ const index=airborne?-1:intent&SPECIAL?2:intent&128?0:intent&256?1:-1;
+ const skill=styles[p.style].moves[index];
+ const action=skill?skill.action:intent&KICK?'kick':intent&PUNCH?'punch':null;
+ if(action){
+  p.chain=cancel?p.chain+1:1;
+  p.action=action;p.age=0;
+  p.queued=0;p.landed=false;p.contacts=0;p.contactAt=0;
+  if(skill){
+   p.skill=index;
+   if(index===2)p.energy=0;
+   else p.cool[index]=skill.cool;
+   motion(p,skill);
+   effect(s,side,'burst',p.x,p.y+84);
+  }else p.vx=airborne?dx*4:p.dir*2;
+  return;
+ }
+ // A dash can be cancelled by jumping, guarding or attacking.
+ if(p.action==='dash'&&p.age<9&&!airborne){p.vx=p.dash*13;return}
+ if(!airborne&&dx&&(pressed&(LEFT|RIGHT))){
+  if(dx===p.tap&&s.tick<=p.tapUntil){
+   p.tap=0;p.dash=dx;p.vx=dx*13;
+   pose(p,'dash');effect(s,side,'dash',p.x,4);return;
+  }
+  p.tap=dx;p.tapUntil=s.tick+13;
+ }
+ p.vx=dx*(airborne?4:5);
+ pose(p,airborne?'jump':dx?'walk':'idle');
+}
+function movePair([a,b]){
+ for(const p of [a,b]){
+  p.x=clampX(p.x+p.vx+p.push);
+  p.push-=Math.sign(p.push);
+  air(p);
+ }
+ // Only let fighters cross when the jumping fighter clears the other torso.
+ if(Math.abs(a.y-b.y)>108)return;
+ const [left,right]=a.x<=b.x?[a,b]:[b,a];
+ if(right.x-left.x<62){
+  left.x=Math.max(46,Math.min(852,Math.floor((left.x+right.x-62)/2)));
+  right.x=left.x+62;
+ }
+}
+function strike(s,side,hits){
+ const p=s.players[side],target=s.players[1-side],move=activeMove(p);
+ if(!move||p.age<move.start||p.age>move.end||p.action==='block')return;
+ if(p.action==='special'){
+  if(p.age!==move.start&&!(move.type==='echo'&&p.age===27))return;
+  const sky=move.type==='meteor';
+  const x=sky?target.x-p.dir*94:p.x+p.dir*64;
+  const heights=sky?[285]:move.type==='fan'?[35,95,158]:[move.height];
+  for(const y of heights)s.shots.push({x,y,side,dir:p.dir,age:0,type:move.type,skill:p.skill,style:p.style});
+  effect(s,side,'burst',x,heights[0]);
+  return;
+ }
+ // Each additional strike starts seven ticks after the previous hit.
+ if(p.landed||p.contacts&&p.age-p.contactAt<7)return;
+ const gap=(target.x-p.x)*p.dir;
+ const y=p.y+(p.skill<0&&p.y&&p.action==='kick'?41:move.height);
+ if(gap<0||gap>move.reach||y<target.y+6||y>target.y+163)return;
+ if(move.type==='grab'&&target.y>10)return;
+ if(activeMove(target)?.type==='slide'&&target.age<=16&&y>=105)return;
+ hits.push({side,dir:p.dir,y,move,skill:p.skill});
+ if(move.hits>1){
+  p.contactAt=p.age;p.contacts++;
+  p.landed=p.contacts===move.hits;
+ }else p.landed=true;
+}
+function projectiles(s,hits){
+ s.shots=s.shots.filter(shot=>{
+  const target=s.players[1-shot.side];
+  const move=styles[shot.style??0].moves[shot.skill??2];
+  const sky=move.type==='meteor';
+  if(shot.age++){
+   shot.x+=shot.dir*(sky?6:move.speed);
+   if(sky)shot.y-=13;
+  }
+  if(Math.abs(shot.x-target.x)<=45&&target.y<=shot.y+12&&target.y+174>=shot.y){
+   hits.push({...shot,move});
+   return false;
+  }
+  return shot.x>=-30&&shot.x<=990&&shot.y>=0&&(!move.range||shot.age*move.speed<=move.range);
+ });
+}
+function hit(s,{side,dir,y,move,skill=-1}){
+ const attacker=s.players[side],target=s.players[1-side];
+ const defense=activeMove(target);
+ const blocked=target.action==='block'&&target.dir===-dir&&!move.breaks;
+ const armor=defense?.type==='armor'&&target.age<=defense.end&&!move.breaks;
+ const damage=blocked?move.chip:armor?Math.ceil(move.damage/2):move.damage;
+ target.hp=Math.max(0,target.hp-damage);
+ effect(s,side,blocked||armor?'guard':'hit',target.x-dir*(blocked?30:14),y,skill);
+ target.push=armor?0:dir*(blocked?3:move.push);
+ if(blocked){
+  recharge(attacker,move.gain?4:0);recharge(target,7);
+  if(defense?.type==='counter'&&move.action!=='special'&&target.age<17){
+   target.action='punch';target.age=0;target.push=0;
+   effect(s,1-side,'burst',target.x,112);
+  }
+  return;
+ }
+ recharge(attacker,move.gain);recharge(target,damage+2);
+ if(!armor){
+  target.stun=move.stun;
+  target.action='hurt';target.age=0;target.vx=0;target.skill=-1;
+  if(move.launch&&target.y<25)target.vy=move.launch;
+  else if(target.y)target.vy=Math.min(3,target.vy);
+ }
+ attacker.combo++;
+ attacker.lastHit=s.tick;
+}
+function finishRound(s){
+ const [a,b]=s.players;
+ const w=a.hp===b.hp?-1:a.hp>b.hp?0:1;
+ s.roundWinner=w;
+ if(w!==-1)s.wins[w]++;
+ s.phase='break';s.wait=126;
+ s.shots=[];
+ s.players.forEach((p,i)=>{
+  p.vx=p.push=p.stun=0;p.skill=-1;
+  p.vy=Math.min(p.vy,0);
+  pose(p,!p.hp?'ko':w===i?'win':w<0?'idle':'hurt');
+ });
+}
+export function step(s,masks=[0,0]){
+ if(s.phase==='over')return s;
+ s.tick++;
+ s.effects=s.effects.filter(e=>++e.age<18);
+ for(const p of s.players){
+  // Rooms opened before the styles update still use the original inputs.
+  if(!p.cool)Object.assign(p,{style:s.players.indexOf(p),skill:p.action==='special'?2:-1,cool:[0,0]});
+  p.age++;
+  for(let i=0;i<2;i++)if(p.cool[i]>0)p.cool[i]--;
+  if(s.tick-p.lastHit>54)p.combo=0;
+ }
+ if(s.phase==='intro'){
+  if(--s.wait===0)s.phase='fight';
+ }else if(s.phase==='break'){
+  s.players.forEach(air);
+  if(--s.wait===0){
+   const [a,b]=s.wins;
+   if(a===2||b===2||s.round===3){
+    s.winner=a===b?-1:a>b?0:1;
+    s.phase='over';
+   }else{
+    s.round++;
+    Object.assign(s,stage(s.players.map(p=>p.style)));
+   }
+  }
+ }else{
+  control(s,0,masks[0]|0);control(s,1,masks[1]|0);
+  movePair(s.players);
+  // Collect contacts for both sides before delivering damage. Simultaneous
+  // hits and double KOs never depend on which player is the host.
+  const hits=[];
+  strike(s,0,hits);strike(s,1,hits);
+  projectiles(s,hits);
+  for(const event of hits)hit(s,event);
+  for(const p of s.players)if(p.action==='hurt')p.combo=0;
+  if(--s.clock===0||s.players.some(p=>!p.hp))finishRound(s);
+ }
+ return s;
+}
+
+// A deterministic sparring partner chooses a tactic every 12 ticks. It
+// sometimes waits, misses a guard or steps back to leave a punish window.
+export function bot(s,side=1){
+ if(s.phase!=='fight')return 0;
+ const p=s.players[side],q=s.players[1-side],d=Math.abs(q.x-p.x);
+ const f=q.x>p.x?RIGHT:LEFT,b=f===RIGHT?LEFT:RIGHT;
+ let n=(Math.floor(s.tick/12)+side*211+s.round*31)|0;
+ n=Math.imul(n^(n>>>16),0x45d9f3b);
+ n=Math.imul(n^(n>>>16),0x45d9f3b);
+ const choice=((n^(n>>>16))>>>0)%100;
+ if(s.shots.some(a=>a.side!==side&&Math.abs(a.x-p.x)<185)&&choice<73)return GUARD;
+ const available=m=>m.action==='special'?(!m.range||d<m.range):d<(m.reach+(m.speed||0)*m.end);
+ const skills=styles[p.style].moves;
+ if(p.energy===100&&available(skills[2])&&choice<71)return SPECIAL;
+ if(p.y)return f|(d<158?KICK:0);
+ // Briefly reset the distance between exchanges so a beginner can react.
+ if(d<225&&(s.tick+side*53)%103<31)return d<152?b:0;
+ for(const i of [choice%2,1-choice%2]){
+  const m=skills[i];
+  if(!p.cool[i]&&choice>50&&choice<84&&available(m)&&
+   (m.type!=='counter'||attacks[q.action]))return i===0?128:256;
+ }
+ if(d>164)return f|(d<246&&choice<23?JUMP:0);
+ if(q.y&&choice<58||attacks[q.action]&&choice<34)return GUARD;
+ if(choice>=83)return b;
+ if(choice<25)return 0;
+ if(d>133)return f;
+ return d>102||choice<39?KICK:PUNCH;
+}

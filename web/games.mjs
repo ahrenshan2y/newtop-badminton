@@ -3,17 +3,18 @@ import {createChat} from './duel-chat.mjs';
 import {localRoles,onlineRole,refreshFaces} from './chess-players.mjs';
 import {dockChess,localChat} from './chess-room.mjs';
 import {roster} from './duel-roles.mjs';
+import * as fight from './fight.mjs';
 import * as pool from './pool.mjs';
 import * as chess from './chess.mjs';
 import {drawPoolPoster} from './pool-art.mjs';
 import {drawChessPoster} from './chess-art.mjs';
 
-const games={pool,chess},titles={pool:'中式八球',chess:'中国象棋'};
+const games={pool,chess,fight},titles={fight:'巅峰对决',pool:'中式八球',chess:'中国象棋'};
 const $=q=>document.querySelector(q);
 const sheet=$('#sheet'),content=$('#sheet-body'),surface=$('#surface');
 const icon=id=>`<svg aria-hidden="true"><use href="#${id}"/></svg>`;
 const button=(id,label,style='primary')=>`<button type="button" class="${style}" id="${id}">${label}</button>`;
-const chat=createChat({send:sendChat,release:()=>{}});
+const chat=createChat({send:sendChat,release:()=>current?.view?.release?.()});
 let current=null,modal='',timer,audio=null,sound=true;
 const say=(node,text)=>{if(node.textContent!==text)node.textContent=text};
 function toast(text){
@@ -28,6 +29,7 @@ function closeSheet(){
  modal='';sheet.close();content.replaceChildren();
 }
 function box(id,title,html,closable=true){
+ current?.view?.release?.();
  chat.close();modal=id;
  $('#sheet-title').textContent=title;
  content.innerHTML=html;$('#dismiss').hidden=!closable;
@@ -80,7 +82,8 @@ $('#full').onclick=async()=>{
  catch{toast('浏览器暂不支持全屏')}
 };
 function rules(kind,back=false){
- box('rules',titles[kind]+'玩法',games[kind].rules.map(line=>'<p>'+line+'</p>').join('')+button('ok','知道了'));
+ const lines=kind==='fight'?fight.guide(current):games[kind].rules;
+ box('rules',titles[kind]+'玩法',lines.map(line=>'<p>'+line+'</p>').join('')+button('ok','知道了'));
  $('#ok').onclick=()=>back?select(kind):closeSheet();
 }
 $('#guide').onclick=()=>rules(current.kind);
@@ -102,7 +105,7 @@ function showHall(){
  history.replaceState(null,'',path());
 }
 function select(kind){
- if(kind==='chess')roster();
+ if(kind!=='pool')roster();
  document.body.dataset.game=kind;
  history.replaceState(null,'',path(kind));
  box('choose',titles[kind],`<div class="choice-grid">
@@ -111,7 +114,7 @@ function select(kind){
   ${button('create',icon('online')+'创建房间','choice')}
   ${button('room-join',icon('join')+'加入房间','choice')}
  </div>${button('how',icon('help')+'玩法说明','minor')}`);
- const local=mode=>kind==='chess'?chooseSeats(mode):startLocal(kind,mode);
+ const local=mode=>kind!=='pool'?chooseSeats(mode,kind):startLocal(kind,mode);
  $('#solo').onclick=()=>local('solo');
  $('#local').onclick=()=>local('local');
  $('#create').onclick=()=>roomForm(kind,'create');
@@ -119,12 +122,15 @@ function select(kind){
  $('#how').onclick=()=>rules(kind,true);
 }
 for(const btn of document.querySelectorAll('.poster[data-game]'))btn.onclick=()=>select(btn.dataset.game);
-function chooseSeats(mode){
- box('chess-roles',mode==='solo'?'选择选手与陪练':'选择双方选手',
+function chooseSeats(mode,kind){
+ const combat=kind==='fight',title=mode==='solo'?'选择选手与陪练':'选择双方选手';
+ box('roles',title,
   '<div class="q-choice"><div class="q-slots"></div><div class="q-grid">正在读取选手…</div>'+
-  button('start-chess','开始对局')+button('back-modes','其他模式','minor')+'</div>');
- $('#back-modes').onclick=()=>select('chess');
- localRoles(content.querySelector('.q-choice'),mode,roles=>startLocal('chess',mode,roles));
+  button('start-'+kind,combat?'开始格斗':'开始对局')+button('back-modes','其他模式','minor')+'</div>');
+ $('#start-'+kind).dataset.start='';
+ $('#back-modes').onclick=()=>select(kind);
+ const school=combat?fight.picker($('#start-'+kind),mode):null;
+ localRoles(content.querySelector('.q-choice'),mode,roles=>startLocal(kind,mode,{...roles,styles:school?.get()}),kind,school?.show);
 }
 function gameState(kind,mode){
  return {kind,mode,game:games[kind],online:mode==='online',side:0,rev:-1,
@@ -148,7 +154,15 @@ function mount(g){
  $('#play-mode').textContent=g.mode==='solo'?'单人练习':'同屏双人';
  if(g.online)$('#room-id').innerHTML=g.code+icon('copy');
  $('#undo span').textContent=g.kind==='pool'?'撤回一杆':'悔棋';
- g.view=g.game.mount(surface,action=>submitMove(g,action));
+ if(g.kind==='fight'){
+  g.view=fight.mount(surface,g,{
+   tone,blocked:()=>sheet.open||chat.isOpen(),poke:()=>poll(g,true),
+   finish:state=>{
+    if(current!==g||g.online||g.phase==='over')return;
+    g.state=state;g.phase='over';refresh(g);result(g);
+   }
+  });
+ }else g.view=g.game.mount(surface,action=>submitMove(g,action));
  if(g.kind==='chess'){
   refreshFaces(g);
   chat.start(g.names,g.side);g.chatStarted=true;
@@ -158,6 +172,15 @@ function mount(g){
  }
 }
 function refresh(g){
+ if(g.kind==='fight'){
+  const done=g.phase==='over';
+  $('#fight-pause').hidden=done||g.online;
+  $('#undo').hidden=$('#reset-game').hidden=true;
+  $('#resign').hidden=done||g.mode==='local';$('#resign').disabled=g.writing;
+  $('#final').hidden=!done;
+  say($('#feedback'),g.offline?'正在重连…':done?'对局结束':g.online?(g.side?'你是蓝方 · 2P':'你是红方 · 1P'):g.mode==='local'?'同屏双人':'单人练习');
+  return;
+ }
  const s=g.state,finished=s.winner!==null,poolGame=g.kind==='pool',locked=g.animating||g.writing;
  const tags=poolGame?s.groups.map(group=>group==='solid'?'全色':group==='stripe'?'花色':'未分色'):['红方','黑方'];
  document.querySelectorAll('.seat').forEach((el,i)=>{
@@ -181,6 +204,15 @@ function refresh(g){
  $('#resign').disabled=$('#reset-game').disabled=locked;
 }
 async function present(g,state,action=null){
+ if(g.kind==='fight'){
+  g.state=state;
+  if(!g.view){g.styles=state.players.map(p=>p.style);mount(g)}
+  if(state.winner!==null)g.phase='over';
+  g.view.update(state,action);
+  refresh(g);
+  if(g.phase==='over')result(g);
+  return;
+ }
  const animating=!!action&&!!g.state;
  g.animating=animating;
  if(!g.view)mount(g);
@@ -223,15 +255,15 @@ function startLocal(kind,mode,roles){
  const g=current=gameState(kind,mode);
  g.names=mode==='solo'?['你','电脑']:kind==='pool'?['甲方','乙方']:['红方','黑方'];
  if(roles)Object.assign(g,roles);
- g.phase='playing';present(g,g.game.initial());
+ g.phase='playing';present(g,g.game.initial(g.styles));
 }
 function restart(g,approved=false){
  if(g!==current||g.online||g.animating)return;
  if(g.kind==='chess'&&(g.mode==='local'?!approved:g.state.winner===null))return;
  clearTimeout(g.ai);clearTimeout(g.response);closeSheet();
  g.history=[];
- if(g.kind==='pool'){g.view.destroy();g.view=null;g.state=null}
- present(g,g.game.initial());
+ if(g.kind!=='chess'){g.phase='playing';g.view.destroy();g.view=null;g.state=null}
+ present(g,g.game.initial(g.styles));
 }
 // On one device, explicitly hand over to the opposite colour for confirmation.
 function sharedConsent(g,action,done){
@@ -284,15 +316,25 @@ $('#resign').onclick=()=>{
  confirmAction('确认认输？',g.names[side]+' 认输后本局结束。','认输',()=>{
   if(current!==g||g.state.winner!==null)return;
   if(g.online)writeRoom(g,'resign');
-  else{clearTimeout(g.ai);present(g,{...g.state,message:g.names[side]+' 认输',winner:1-side})}
+  else{
+   clearTimeout(g.ai);
+   const state={...g.state,message:g.names[side]+' 认输',winner:1-side};
+   if(g.kind==='fight')state.phase='over';
+   present(g,state);
+  }
  });
 };
 function result(g){
  const s=g.state;
  const again=!g.online?'再来一局':g.again[g.side]?'等待对方确认':g.again[1-g.side]?'接受再战':'再来一局';
  box('result','对局结束','<p class="result"></p><p class="muted"></p>'+button('again-game',again)+button('home','返回游戏大厅','secondary')+button('review','查看终局','minor'));
- content.querySelector('.result').textContent=s.winner==='draw'?'和棋':g.names[s.winner]+' 获胜';
- content.querySelector('.muted').textContent=s.message;
+ content.querySelector('.result').textContent=s.winner===-1?'平局':s.winner==='draw'?'和棋':g.names[s.winner]+' 获胜';
+ content.querySelector('.muted').textContent=s.message||(g.kind==='fight'?s.wins.join('  :  '):'');
+ if(g.kind==='fight'&&!g.online){
+  const change=document.createElement('button');change.className='secondary';change.textContent='更换选手';
+  $('#home').before(change);
+  change.onclick=()=>{showHall();document.body.dataset.game=g.kind;history.replaceState(null,'',path(g.kind));chooseSeats(g.mode,g.kind)};
+ }
  $('#again-game').disabled=!!g.again?.[g.side];
  $('#again-game').onclick=()=>g.online?writeRoom(g,'again'):g.kind==='chess'&&g.mode==='local'?sharedConsent(g,'再战',()=>restart(g,true)):restart(g);
  $('#review').onclick=closeSheet;
@@ -304,7 +346,7 @@ $('#leave-game').onclick=()=>{
  confirmAction('退出对局？',current.online?'退出后房间将关闭。':'本局进度不会保存。','退出对局',leave);
 };
 
-// Rooms are isolated from the tournament. Only the shot or move is submitted.
+// Rooms are isolated from the tournament. Clients submit shots, moves or held controls.
 // The Worker returns the adjudicated state and the action to animate.
 const roomKey=(kind,code)=>'table-'+kind+'-'+code;
 async function request(g,op,extra={}){
@@ -339,7 +381,7 @@ function roomForm(kind,op,invite=''){
  box('room-form',titles[kind]+' · '+label,`<form>
   ${joining?'<label>房间号<input name="code" maxlength="6" minlength="6" placeholder="6 位房间号" autocapitalize="characters" autocomplete="off" required></label>':''}
   <label>昵称<input name="nickname" list="players" placeholder="输入昵称或选择选手" maxlength="20" required autocomplete="off"></label>
-  ${kind==='chess'?'<div class="q-room-pick"><span>选手头像</span><div class="q-grid">正在读取选手…</div></div>':'<datalist id="players"></datalist>'}
+  ${kind!=='pool'?'<div class="q-room-pick"><span>选手头像</span><div class="q-grid">正在读取选手…</div></div>':'<datalist id="players"></datalist>'}
   <button class="primary" type="submit">${label}</button>${button('other-mode','其他模式','minor')}
  </form>`);
  const form=content.querySelector('form'),submit=form.querySelector('button[type=submit]');
@@ -356,7 +398,8 @@ function roomForm(kind,op,invite=''){
  }
  try{form.elements.nickname.value=localStorage.getItem('table-name')||''}catch{}
  $('#other-mode').onclick=()=>select(kind);
- const selected=kind==='chess'?onlineRole(form):null;
+ const school=kind==='fight'?fight.picker(submit,'online',joining?1:0):null;
+ const selected=kind!=='pool'?onlineRole(form,kind,school?.show):null;
  if(!selected)roster().then(players=>{
   if(form.isConnected)for(const p of players)if(p.id)form.querySelector('datalist').append(new Option(p.name,p.name));
  });
@@ -371,7 +414,7 @@ function roomForm(kind,op,invite=''){
   }
   submit.disabled=true;submit.textContent='连接中…';alertText('');
   try{
-   const data=await request(g,op,{name,playerId:selected?.()});
+   const data=await request(g,op,{name,playerId:selected?.(),style:school?.get()[0]});
    g.code=data.code;
    if(!form.isConnected){request(g,'leave').catch(()=>{});return}
    try{localStorage.setItem('table-name',name)}catch{}
@@ -427,6 +470,7 @@ async function receive(g,data){
  const previous=g.phase,sequential=g.rev+1===data.rev;
  const oldBy=g.restartBy;
  const xq=g.kind==='chess';
+ if(g.kind==='fight')g.playerIds=data.playerIds;
  if(xq){
   if(modal==='restart-answer'||modal==='restart-request')closeSheet();
   g.restartBy=data.restartBy??null;
@@ -455,15 +499,36 @@ async function receive(g,data){
   }else if(data.state.ply===0&&g.state.ply>0)toast('双方已同意，重新开局');
   if(samePosition){refresh(g);return}
  }
- const animation=sequential&&previous==='playing'?data.action:null;
+ const animation=g.kind==='fight'?data:sequential&&previous==='playing'?data.action:null;
  await present(g,data.state,animation);
  if(g===current){
   chat.sync(data.chat);
   if(xq&&previous!=='playing'&&g.phase==='playing'&&g.restartBy===1-g.side)respond(g);
  }
 }
-function poll(g){
+function poll(g,immediate=false){
  if(current!==g)return;
+ if(g.kind==='fight'&&g.phase==='playing'){
+  if(g.reading||g.writing)return;
+  clearTimeout(g.poll);
+  const gap=document.hidden?1800:g.offline?1200:(immediate||g.view.dirty())?48:155;
+  const wait=Math.max(16,gap-(performance.now()-(g.lastSync||0)));
+  g.poll=setTimeout(async()=>{
+   if(current!==g||g.writing||g.reading)return;
+   g.reading=true;g.lastSync=performance.now();
+   try{
+    const data=await request(g,'sync',g.view.packet());
+    data.latency=(performance.now()-g.lastSync)*.5;
+    await receive(g,data);
+   }catch(err){
+    if(terminal(g,err))return;
+    g.offline=true;refresh(g);
+   }finally{
+    g.reading=false;poll(g);
+   }
+  },wait);
+  return;
+ }
  clearTimeout(g.poll);
  const wait=document.hidden?2600:g.offline?1800:g.phase==='waiting'||g.phase==='over'?1050:chat.isOpen()?540:active(g)?1150:520;
  g.poll=setTimeout(async()=>{

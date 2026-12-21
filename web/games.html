@@ -11,6 +11,7 @@
  <link rel="stylesheet" href="duel-chat.css">
  <link rel="stylesheet" href="chess.css">
  <link rel="stylesheet" href="pool.css">
+ <link rel="stylesheet" href="fight.css">
 </head>
 <body>
 <svg aria-hidden="true" width="0" height="0" style="position:absolute">
@@ -59,6 +60,10 @@
    <canvas width="840" height="1120" aria-hidden="true"></canvas>
    <span class="game-name"><span><small>XIANGQI</small><strong>中国象棋</strong></span><i><svg><use href="#play"/></svg></i></span>
   </button>
+  <button class="poster fight" data-game="fight" aria-label="巅峰对决">
+   <img class="fight-art" src="fight-cover.jpg" alt="" draggable="false">
+   <span class="game-name"><span><small>ROOFTOP FIGHT</small><strong>巅峰对决</strong></span><i><svg><use href="#play"/></svg></i></span>
+  </button>
  </nav>
  <p class="arc-caption">娱乐对局，不计入赛事积分</p>
 </main>
@@ -72,6 +77,7 @@
  <div class="table-tools">
   <span id="feedback" aria-live="polite"></span>
   <div class="table-buttons">
+   <button id="fight-pause" hidden>暂停</button>
    <button id="undo"><svg><use href="#again"/></svg><span></span></button>
    <button id="reset-game">重新开始</button>
    <button id="resign"><svg><use href="#flag"/></svg>认输</button>

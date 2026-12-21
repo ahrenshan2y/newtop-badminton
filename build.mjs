@@ -7,8 +7,8 @@ for(const name of files){const bytes=fs.readFileSync(path.join('web',name)),ext=
 // the same pure rules, with no DOM code on the server.
 const readEngine=name=>fs.readFileSync('web/'+name+'.mjs','utf8').replace(/^export /gm,'');
 const worker=fs.readFileSync('server/worker.mjs','utf8').replace(/^import .*?;\r?\n/gm,'');
-const engines=['chess','pool'].map(name=>
- 'const '+name+'Engine=(()=>{\n'+readEngine(name+'-engine')+'\nreturn {initial,play};})();'
+const engines=['chess','pool','fight'].map(name=>
+ 'const '+name+'Engine=(()=>{\n'+readEngine(name+'-engine')+'\nreturn {initial,'+(name==='fight'?'step':'play')+'};})();'
 );
 fs.writeFileSync('dist/server/index.js',[
  'const EMBEDDED_ASSETS='+JSON.stringify(assets)+';',readEngine('engine'),...engines,worker
