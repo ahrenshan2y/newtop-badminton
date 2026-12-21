@@ -1,8 +1,25 @@
 import {styles} from './fight-engine.mjs';
 import {frames} from './fight-frames.mjs';
-import {accent,energy,impact} from './fight-effects.mjs';
+import {accent,energy,impact,drawAura} from './fight-effects.mjs';
 
 const floor=376;
+let stage,loading,classic=false;
+try{classic=localStorage.getItem('fight-view')==='classic'}catch{}
+export function prepare3D(){
+ if(!loading){
+  const url=new URL('./fight-scene.mjs',import.meta.url);
+  url.search=new URL(import.meta.url).search;
+  loading=import(url.href).then(m=>stage=m.studio()).catch(error=>{
+   console.warn('3D render unavailable',error);return null;
+  });
+ }
+ return loading;
+}
+export function in3D(){return !!stage&&!classic}
+export function switchGraphics(){
+ classic=!classic;
+ try{localStorage.setItem('fight-view',classic?'classic':'3d')}catch{}
+}
 const actors=new Map();
 const height=[186,183,191,185,186,189,181,187,190];
 const ready=[0,5,1,0,1,0,1,0,0];
@@ -121,6 +138,28 @@ function fallback(c,face,label,failed){
  c.fillText(failed?'角色加载失败':label||'…',0,55,176);c.restore();
 }
 
+// Keep the low-power path readable too. Tint only the sprite pixels so
+// the aura never paints a rectangle over the arena or the other player.
+const colors=['#786bff','#39dfac','#98acbe','#298eff','#ff4b03','#36beff','#843fca','#c86b2f','#ffb115'];
+let buffer;
+function transformedSprite(c,sheet,id,x,y,w,h,t){
+ if(!buffer){
+  const temp=document.createElement('canvas');
+  temp.width=temp.height=512;
+  buffer=temp.getContext('2d');
+ }
+ const b=buffer;
+ b.clearRect(0,0,w,h);b.save();
+ b.drawImage(sheet,x,y,w,h,0,0,w,h);
+ b.globalCompositeOperation='source-atop';
+ const g=b.createLinearGradient(0,0,w*.35,h);
+ g.addColorStop(0,colors[id]);
+ g.addColorStop(.42+.28*Math.sin(t*.12),id===4?'#ffe046':'#f1ffff');
+ g.addColorStop(1,colors[id]);
+ b.globalAlpha=.5;b.fillStyle=g;b.fillRect(0,0,w,h);
+ b.globalAlpha=.42;b.fillStyle=colors[id];b.fillRect(0,0,w,h);b.restore();
+ c.drawImage(b.canvas,0,0,w,h,x,y,w,h);
+}
 function sprite(c,p,t,side,face,label,preview=false){
  const id=p.style,entry=actors.get(id);
  c.save();c.translate(p.x,floor-p.y);
@@ -155,27 +194,41 @@ function sprite(c,p,t,side,face,label,preview=false){
   for(const [a,b] of edge)c.lineTo(a,b);
   c.closePath();c.clip();
  }
- c.drawImage(entry.sheet,x,y,w,h,x,y,w,h);
+ if(p.form>0)transformedSprite(c,entry.sheet,id,x,y,w,h,t);
+ else c.drawImage(entry.sheet,x,y,w,h,x,y,w,h);
  c.restore();
  if(!preview)accent(c,p,t,side);
 }
 
-export function drawFighters(c,s,faces=[],labels=[]){
+export function drawFighters(c,s,faces=[],labels=[],subtick=0){
  c.save();c.lineCap='round';c.lineJoin='round';
  for(const p of s.players)shadow(c,p.x,floor,p.y,p.action==='ko');
+ for(const p of s.players)drawAura(c,p,p.x,floor-p.y,s.tick+subtick);
  const lead=['punch','kick','special'].includes(s.players[0].action);
- for(const side of lead?[1,0]:[0,1])sprite(c,s.players[side],s.tick,side,faces[side],labels[side]);
+ if(in3D()&&stage.play(c,s,faces,subtick)){
+  for(const [side,p] of s.players.entries())accent(c,p,s.tick,side);
+ }else{
+  for(const side of lead?[1,0]:[0,1])sprite(c,s.players[side],s.tick,side,faces[side],labels[side]);
+ }
+ for(const p of s.players)drawAura(c,p,p.x,floor-p.y,s.tick+subtick,true);
  for(const ball of s.shots)energy(c,ball);
  for(const e of s.effects)impact(c,e);
  c.restore();
 }
 
-export function drawPreview(c,style,face,label,t=0,side=0){
- const p={style,skill:-1,action:'idle',age:t,x:0,y:0,dir:side?-1:1};
+export function drawPreview(c,style,face,label,t=0,side=0,active=false,spin=0){
+ const p={style,skill:-1,action:'idle',age:t,x:0,y:0,dir:side?-1:1,form:active?180:0};
  c.save();
- const scale=202/height[style];
- c.scale(scale,scale);c.translate(0,-floor);
- shadow(c,0,floor,0,false);
- sprite(c,p,t,side,face,label,true);
+ const center=style>=7&&in3D()?-11*p.dir:0;
+ shadow(c,center,0,0,false);
+ drawAura(c,p,center,0,t);
+ if(!in3D()||!stage.preview(c,style,face,t,side,p.form,spin)){
+  c.save();
+  const scale=202/height[style];
+  c.scale(scale,scale);c.translate(0,-floor);
+  sprite(c,p,t,side,face,label,true);
+  c.restore();
+ }
+ drawAura(c,p,center,0,t,true);
  c.restore();
 }

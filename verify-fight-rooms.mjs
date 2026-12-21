@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import worker from './server/worker.mjs';
 import {localDB} from './local-db.mjs';
-import {initial,step} from './web/fight-engine.mjs';
+import {initial,step,formTicks} from './web/fight-engine.mjs';
 import {initialState} from './web/engine.mjs';
 
 const DB=localDB(),tokens=[crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID()];
@@ -128,17 +128,87 @@ try{
   const {code}=await open();
   const legacy=JSON.parse(DB.sqlite.prepare('SELECT data FROM duel_rooms WHERE code=?').get(code).data);
   for(const [i,p] of legacy.state.players.entries()){
-   delete p.maxHp;delete p.pace;
+   delete p.maxHp;delete p.pace;delete p.form;
    p.hp=70+i;p.style=8-i;
   }
   DB.sqlite.prepare('UPDATE duel_rooms SET data=? WHERE code=?').run(JSON.stringify(legacy),code);
   now+=125;
   const r=await sync(code,1,{seq:1,mask:2});
   assert.deepEqual(r.state.players.map(p=>[p.hp,p.maxHp,p.style]),[[70,100,8],[71,100,7]]);
+  assert.ok(r.state.players.every(p=>p.form===0));
   await call('resign',0,code);
   await call('again',0,code);
   const next=await call('again',1,code);
   assert.deepEqual(next.state,initial([0,1]));
+ });
+ await check('旧版单条血房间保留当前比分和计时，下一局加载三条血',async()=>{
+  const {code}=await call('create',0,null,entry(4));
+  await call('join',1,code,entry(5));
+  const room=JSON.parse(DB.sqlite.prepare('SELECT data FROM duel_rooms WHERE code=?').get(code).data);
+  room.state.phase='fight';room.state.wait=0;room.state.clock=6;
+  for(const [i,p] of room.state.players.entries()){
+   delete p.freeze;delete p.burn;
+   p.maxHp=i?105:98;p.hp=i?50:48;
+  }
+  DB.sqlite.prepare('UPDATE duel_rooms SET data=? WHERE code=?').run(JSON.stringify(room),code);
+  now+=100;
+  const done=await sync(code);
+  assert.equal(done.state.phase,'break');assert.equal(done.state.roundWinner,0);
+  assert.deepEqual(done.state.players.map(p=>[p.maxHp,p.hp]),[[98,48],[105,50]]);
+  for(let i=0;i<2;i++){now+=1000;await sync(code)}
+  now+=100;
+  const next=await sync(code);
+  assert.equal(next.state.clock,9000);
+  assert.deepEqual(next.state.players.map(p=>[p.maxHp,p.hp]),[[354,354],[378,378]]);
+ });
+ await check('联机冰冻与灼烧跨轮询持续并消退，和本地逐帧判定一致',async()=>{
+  const {code}=await call('create',0,null,entry(4));
+  await call('join',1,code,entry(5));
+  const {state}=await ready(code);
+  assert.equal(state.clock,9000);
+  await Promise.all([sync(code,0,{seq:1,mask:0,taps:128}),sync(code,1,{seq:1,mask:0,taps:256})]);
+  for(const [i,elapsed] of [850,1000,1000].entries()){
+   now+=elapsed;
+   for(let j=0;j<elapsed*60/1000;j++)step(state,i===0&&j===0?[128,256]:[0,0]);
+   const result=await sync(code,i%2);
+   assert.deepEqual(result.state,state);
+   assert.equal(state.players[0].freeze>0,i===0);
+   assert.equal(state.players[1].burn>0,i<2);
+  }
+ });
+ await check('双方独立开必杀，联机冷却、形态、重连、认输与再战一致',async()=>{
+  const {code}=await open();
+  await ready(code);
+  const room=JSON.parse(DB.sqlite.prepare('SELECT data FROM duel_rooms WHERE code=?').get(code).data);
+  const {state}=room;
+  for(const p of state.players)p.energy=100;
+  DB.sqlite.prepare('UPDATE duel_rooms SET data=? WHERE code=?').run(JSON.stringify(room),code);
+  // Both clients use the same public button as before. Only server ticks
+  // may start the form or change the remaining duration.
+  await sync(code,0,{seq:1,mask:0,taps:64});
+  const checkFrame=async(milliseconds,masks)=>{
+   now+=milliseconds;
+   for(let j=0;j<milliseconds*60/1000;j++)step(state,j===0?masks:[0,0]);
+   assert.deepEqual((await sync(code,0)).state,state);
+   assert.deepEqual((await sync(code,1)).state,state);
+  };
+  await checkFrame(1000,[64,0]);await checkFrame(500,[0,0]);
+  assert.deepEqual(state.players.map(p=>p.form),[formTicks-89,0]);
+  await Promise.all([
+   sync(code,0,{seq:2,mask:0,taps:128,form:999}),
+   sync(code,1,{seq:1,mask:0,taps:64})
+  ]);
+  await checkFrame(250,[128,64]);
+  const [a,b]=state.players;
+  assert.equal(a.skill,0);assert.equal(b.skill,2);
+  assert.equal(b.form-a.form,90);
+  const cool=a.cool[0];await checkFrame(250,[0,0]);
+  assert.equal(a.cool[0],cool-30);assert.equal(a.energy+b.energy,0);
+  assert.deepEqual((await enter(code)).state,state);
+  const over=await call('resign',0,code);
+  assert.ok(over.state.players.every(p=>!p.form&&p.skill===-1));
+  await call('again',0,code);
+  assert.deepEqual((await call('again',1,code)).state,initial());
  });
  await check('双方技能短按与长按同步到对应流派，冷却及动作与本地一致',async()=>{
   const {code}=await call('create',0,null,entry(4));

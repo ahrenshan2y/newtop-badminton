@@ -1,23 +1,24 @@
-import {initial,step,bot,styles} from './fight-engine.mjs';
+import {initial,step,bot,styles,barCount,roundSeconds,formNames,formTicks} from './fight-engine.mjs';
 import {palette,movesFor} from './fight-picker.mjs';
-import {drawFighters} from './fight-art.mjs';
+import {drawFighters,prepare3D} from './fight-art.mjs';
 import {available,avatar} from './chess-players.mjs';
 export {initial};
 
 export const rules=[
- '每局 60 秒，三局两胜。击倒对手或时间到时剩余体力比例较高者胜。打满三局胜场相同则为平局。',
+ `每局 ${roundSeconds} 秒，三局两胜。每人 ${barCount} 条体力，全部耗尽即倒地。时间到时剩余体力比例较高者胜，三局胜场相同则平局。`,
  '<strong>1P / 联机</strong>　A D 移动，W 跳跃，S 防守。J 普攻，K 踢击，U / I 技能，L 必杀。',
  '<strong>同屏 2P</strong>　方向键移动，上跳下防。1 普攻，2 踢击，4 / 5 技能，3 必杀。支持小键盘。',
  '双击左或右快速冲刺。地面按技能键出招，每招单独冷却。每位选手的职业、属性和招式固定。',
  '弓手可以跳射，刺客可以近身连斩。按住防守可减少伤害，擒拿能破防。',
- '命中、受击和格挡都会积攒能量，能量满后在地面按必杀释放专属招式。',
+ '冰人技能命中后短暂冻结对手。火人技能点燃对手，持续 2 秒，每半秒扣 1 点体力。再次点燃会刷新时间。',
+ `命中、受击和格挡都会积攒怒气。满怒后在地面按必杀，同时出招并变身 ${formTicks/60} 秒。变身时两招技能的冷却速度翻倍，期间不再积攒怒气。`,
  '手机可同时按方向和招式。联机按 Enter 聊天，对战继续。娱乐对局不计入赛事积分。'
 ];
 export function guide(g){
  const info=(g?.styles||[]).map((id,i)=>{
   const style=styles[id],second=g.mode==='local'&&i;
   const keys=[second?'1':'J',...movesFor(second)];
-  return '<strong>'+(i?'蓝方':'红方')+' · '+style.name+'</strong><br>'+
+  return '<strong>'+(i?'蓝方':'红方')+' · '+style.name+' → '+formNames[id]+'</strong><br>'+
    [style.basic,...style.moves].map((m,j)=>keys[j]+'　'+m.name+' · '+m.hint).join('<br>');
  });
  return [...info,...rules];
@@ -42,16 +43,30 @@ function gauges(i){
   <div class="ft-portrait"></div>
   <div class="ft-info">
    <div class="ft-label"><strong></strong><small></small><span><i></i><i></i></span></div>
-   <div class="ft-life" role="meter" aria-label="${i+1}P 体力" aria-valuemin="0" aria-valuemax="100"><span></span><i></i><b></b></div>
+   <div class="ft-life" role="meter" aria-label="${i+1}P 体力" aria-valuemin="0">
+    ${'<div class="ft-bar"><span></span><i></i></div>'.repeat(barCount)}<b></b>
+   </div>
+   <div class="ft-status"><span class="ft-freeze" hidden></span><span class="ft-burn" hidden></span></div>
   </div>
   <div class="ft-combo"></div>
-  <div class="ft-power" role="meter" aria-label="${i+1}P 能量" aria-valuemin="0" aria-valuemax="100"><b>POWER</b><i></i></div>
+  <div class="ft-power" role="meter" aria-label="${i+1}P 怒气" aria-valuemin="0" aria-valuemax="100"><b>怒气</b><i></i></div>
  </div>`;
 }
 const say=(node,text)=>{if(node.textContent!==text)node.textContent=text};
 function gauge(parent,side,g,faces){
  const root=parent.querySelector('.ft-person.ft-p'+side);
  const hp=root.querySelector('.ft-life'),power=root.querySelector('.ft-power'),combo=root.querySelector('.ft-combo');
+ const bars=[...hp.querySelectorAll('.ft-bar')],total=hp.querySelector('b');
+ const status=[['freeze','冰冻'],['burn','灼烧']].map(([key,title])=>{
+  const badge=root.querySelector('.ft-'+key);
+  let prev=0;
+  return p=>{
+   const tenths=Math.ceil((p[key]||0)/6);
+   if(tenths===prev)return;
+   prev=tenths;badge.hidden=!tenths;
+   badge.textContent=tenths?title+' '+(tenths/10).toFixed(1)+'s':'';
+  };
+ });
  const marks=[...root.querySelectorAll('.ft-label i')];
  const name=g.names[side],tag=g.mode==='local'||g.online&&g.side!==side?side+1+'P':g.mode==='solo'&&side===1?'CPU':'你 · '+(side+1)+'P';
  root.querySelector('strong').textContent=name;
@@ -60,38 +75,60 @@ function gauge(parent,side,g,faces){
  function portrait(role){
   avatar(picture,role,name,g.mode==='solo'&&side===1);
   faces[side]=role?.face||null;
-  const img=picture.querySelector('img');
+  const img=!role?.face&&picture.querySelector('img');
   if(img)img.decode().then(()=>{if(img.isConnected)faces[side]=img}).catch(()=>{});
  }
  portrait(g.roles?.[side]);
  if(g.online&&g.playerIds?.[side]){
   available().then(players=>{if(root.isConnected)portrait(players.find(p=>p.id===g.playerIds[side]))});
  }
- const skills=[128,256].map(bit=>parent.querySelector('.ft-pad.ft-p'+side+' [data-bit="'+bit+'"]'));
- let life,energy,wins,hits;
+ const pad=parent.querySelector('.ft-pad.ft-p'+side);
+ const skills=[128,256].map(bit=>pad?.querySelector('[data-bit="'+bit+'"]'));
+ const formKey=g.mode==='local'&&side?'3':'L';
+ const readyLabel=pad?'满怒 · '+(matchMedia('(pointer:coarse)').matches?styles[g.styles[side]].moves[2].name:formKey+' 变身'):'满怒';
+ let life,capacity,energy,form,wins,hits;
  return s=>{
   const p=s.players[side];
+  const remaining=s.phase==='fight'?(p.form||0):0;
   skills.forEach((button,j)=>{
    if(!button)return;
-   const frames=p.cool[j],text=frames?(frames/60).toFixed(1)+'s':'';
+   // Only the part of a cooldown covered by the transformation is accelerated.
+   const frames=p.cool[j]-Math.min(remaining,Math.floor(p.cool[j]/2));
+   const text=frames?(Math.ceil(frames/6)/10).toFixed(1)+'s':'';
    say(button.lastElementChild,text);
    button.classList.toggle('cooling',frames>0);
   });
-  if(life!==p.hp){
-   life=p.hp;
-   const max=p.maxHp||100;
-   hp.style.setProperty('--value',life/max*100+'%');
-   hp.setAttribute('aria-valuemax',max);
-   hp.querySelector('b').textContent=life+' / '+max;
+  if(life!==p.hp||capacity!==p.maxHp){
+   life=p.hp;capacity=p.maxHp||100;
+   // Old rooms finish their current round with the original single bar.
+   const count=capacity===styles[p.style]?.stats.hp*barCount?barCount:1;
+   bars.forEach((bar,i)=>{
+    bar.hidden=i>=count;
+    const fill=Math.max(0,Math.min(1,life*count/capacity-i));
+    bar.style.setProperty('--value',fill*100+'%');
+   });
+   hp.setAttribute('aria-valuemax',capacity);
+   total.textContent=life+' / '+capacity;
    hp.setAttribute('aria-valuenow',life);
-   hp.classList.toggle('low',life<=max*.2);
+   hp.classList.toggle('low',life<=capacity*.2);
   }
-  if(energy!==p.energy){
-   energy=p.energy;power.style.setProperty('--value',energy+'%');
-   power.setAttribute('aria-valuenow',energy);
-   power.classList.toggle('ready',energy===100);
-   say(power.firstElementChild,energy===100?'MAX':'POWER');
-   parent.querySelector('.ft-pad.ft-p'+side)?.classList.toggle('ready',energy===100);
+  for(const update of status)update(p);
+  const charge=s.phase==='fight'?p.energy:0;
+  const tenths=Math.ceil(remaining/6);
+  if(energy!==charge||form!==tenths){
+   const active=tenths>0,ready=!active&&charge===100;
+   energy=charge;form=tenths;
+   const seconds=(tenths/10).toFixed(1);
+   const title=active?formNames[p.style]+' '+seconds+'s':ready?readyLabel:'怒气';
+   say(power.firstElementChild,title);
+   power.style.setProperty('--value',(active?remaining/formTicks*100:energy)+'%');
+   power.setAttribute('aria-label',(side+1)+'P '+(active?formNames[p.style]+' 剩余秒数':'怒气'));
+   power.setAttribute('aria-valuemax',active?formTicks/60:100);
+   power.setAttribute('aria-valuenow',active?seconds:energy);
+   power.classList.toggle('ready',ready);
+   power.classList.toggle('transformed',active);
+   pad?.classList.toggle('ready',ready);
+   pad?.classList.toggle('transformed',active);
   }
   if(wins!==s.wins[side]){
    wins=s.wins[side];
@@ -162,16 +199,17 @@ function controls(parent,g,blocked,poke){
 }
 
 export function mount(parent,g,{tone,finish,blocked,poke}){
+ prepare3D();
  const local=g.mode==='local';
  parent.innerHTML=`<div class="ft-stage">
   <canvas width="1920" height="864" role="img" aria-label="屋顶格斗擂台"></canvas>
   ${gauges(0)}${gauges(1)}
-  <div class="ft-time"><b>60</b><span>ROUND 1</span></div>
+  <div class="ft-time"><b>${roundSeconds}</b><span>ROUND 1</span></div>
   <div class="ft-banner" role="status" hidden></div>
  </div>
  <div class="ft-keys${local?' duo':''}">${local?deck(0,false,g.styles[0])+deck(1,true,g.styles[1]):deck(g.side,false,g.styles[g.side])}</div>`;
  const faces=[null,null],gaugesUI=[0,1].map(i=>gauge(parent,i,g,faces));
- const canvas=parent.querySelector('canvas'),c=canvas.getContext('2d');
+ const canvas=parent.querySelector('.ft-stage>canvas'),c=canvas.getContext('2d');
  c.scale(2,2);
  const time=parent.querySelector('.ft-time'),banner=parent.querySelector('.ft-banner');
  const pad=controls(parent,g,blocked,poke);
@@ -233,7 +271,7 @@ export function mount(parent,g,{tone,finish,blocked,poke}){
    const hit=s.effects.find(e=>e.kind==='hit'&&e.age<5);
    if(hit)c.translate((5-hit.age)*Math.cos(s.tick*3),1.6*Math.sin(s.tick*2));
   }
-  drawFighters(c,s,faces,g.names);
+  drawFighters(c,s,faces,g.names,Math.min(1,carry/fps));
   c.restore();
   sound(s);
  }

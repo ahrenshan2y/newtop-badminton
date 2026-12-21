@@ -188,7 +188,7 @@ function advanceFight(game,time,side,{op,mask,taps=0,seq}){
  if(op==='resign'&&state.phase!=='over'){
   state.phase='over';state.wait=0;state.winner=state.roundWinner=1-side;
   state.wins[1-side]=2;state.message=game.names[side]+' 认输';
-  state.players.forEach((p,i)=>{p.action=i===side?'ko':'win';p.age=0});
+  state.players.forEach((p,i)=>{p.action=i===side?'ko':'win';p.age=p.freeze=p.burn=p.form=0;p.skill=-1});
  }
  if(state.phase==='over'){
   game.phase='over';game.inputs=[0,0];game.taps=[0,0];
@@ -286,6 +286,7 @@ async function duelApi(req,DB,table=false){
   // Keep the first rematch selection private until both players have voted.
   let {picks,timing,...game}=JSON.parse(row.data);
   if((game.kind??null)!==kind)return duelError('请核对游戏类型和房间号。',404);
+  if(kind==='fight')for(const p of game.state.players)p.form??=0;
   if(kind!=='pool')game.playerIds??=[null,null];
   if(kind==='chess')game.restartBy??=null;
   let guest=row.guest_hash,side=key===row.host_hash?0:key===guest?1:-1;
@@ -325,6 +326,7 @@ async function duelApi(req,DB,table=false){
     game.phase='closed';
     if(table)game.action=null;
     if(kind==='chess')game.restartBy=null;
+    if(kind==='fight')for(const p of game.state.players)p.form=0;
     picks=undefined;
    }else if(op==='restart'){
     // The offer belongs to this exact revision. An intervening move, withdrawal

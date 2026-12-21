@@ -1,0 +1,72 @@
+import * as T from './three.mjs';
+import {person} from './fight-model.mjs';
+
+const floor=376;
+// One shared context for both selects and matches. Reusing the renderer
+// across rematches prevents WebGL context exhaustion on phones.
+export function studio(){
+ const canvas=document.createElement('canvas');
+ const options={alpha:true,antialias:true,powerPreference:'high-performance'};
+ const context=canvas.getContext('webgl2',options);
+ if(!context)return null;
+ const renderer=new T.WebGLRenderer({canvas,context,...options});
+ renderer.setClearColor(0,0);
+ const scene=new T.Scene(),camera=new T.OrthographicCamera(-480,480,216,-216,1,3000);
+ const sun=(tint,intensity,x,y,z)=>{
+  const light=new T.DirectionalLight(tint,intensity);
+  light.position.set(x,y,z);scene.add(light);
+ };
+ scene.add(new T.HemisphereLight('#fff4e8','#ab8593',1.57));
+ sun('#ffedd4',2.03,-.52,1,.76);
+ sun('#ffd196',2.66,.25,.6,-1);
+ sun('#a9c8ff',1.08,1,.3,.85);
+
+ const actors=new Map();
+ function cast(id){
+  if(actors.has(id))return actors.get(id);
+  const a=person(id);actors.set(id,a);scene.add(a.root);return a;
+ }
+ function position(actor,p,time,face,preview){
+  actor.root.visible=true;
+  actor.root.rotation.y=0;
+  actor.root.position.set(p.x,p.y,p.action==='punch'||p.action==='kick'?6:0);
+  actor.root.scale.set(p.dir,1,1);
+  actor.update(p,time,face,preview);
+ }
+ function prepare(c,preview){
+  if(context.isContextLost())return false;
+  const w=preview?c.canvas.width:Math.max(960,Math.min(1920,Math.ceil(c.canvas.clientWidth*(globalThis.devicePixelRatio||1)/20)*20));
+  const h=preview?c.canvas.height:w*9/20;
+  if(w!==canvas.width||h!==canvas.height)renderer.setSize(w,h,false);
+  const mid=preview?0:480,up=preview?94:floor-216;
+  const half=preview?106:216;
+  camera.left=-half*w/h;camera.right=-camera.left;
+  camera.top=half;camera.bottom=-half;camera.updateProjectionMatrix();
+  camera.position.set(mid,up+69,1070);camera.lookAt(mid,up,0);
+  for(const a of actors.values())a.root.visible=false;
+  return true;
+ }
+ function draw(c,x,y,width,height){
+  renderer.render(scene,camera);
+  c.drawImage(canvas,x,y,width,height);
+ }
+ function preview(c,id,face,t,side,form,spin=0){
+  if(!prepare(c,true))return false;
+  const p={style:id,form,x:id>=7?(side?11:-11):0,y:0,dir:side?-1:1,age:t,action:'idle',vx:0,vy:0,skill:-1,chain:0};
+  const actor=cast(id);
+  position(actor,p,t,face,true);
+  actor.root.rotation.y=spin;
+  draw(c,-125,-220,250,234);
+  return true;
+ }
+ function play(c,s,faces,subtick){
+  if(!prepare(c,false))return false;
+  for(const [side,source] of s.players.entries()){
+   const p={...source,age:source.age+subtick};
+   position(cast(p.style),p,s.tick+subtick,faces[side],false);
+  }
+  draw(c,0,0,960,432);
+  return true;
+ }
+ return {preview,play};
+}

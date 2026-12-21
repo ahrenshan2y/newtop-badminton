@@ -1,6 +1,11 @@
 // One step is one 60 Hz simulation frame, independent of render and network rate.
 // All physics and timers use integers. The entire match fits in a JSON snapshot.
 const LEFT=1,RIGHT=2,JUMP=4,GUARD=8,PUNCH=16,KICK=32,SPECIAL=64;
+export const barCount=3;
+export const roundSeconds=150;
+export const formTicks=15*60;
+export const formNames=['雷神剑体','风隼化身','熔钢铁躯','潮汐真身','烈焰真身','极寒真身','夜影化身','磐岩战甲','星辉圣体'];
+const burnDuration=120,burnInterval=30;
 // Stable roster IDs keep equipment bound through team and name changes.
 const playerIds=['p-3','p-2','p-1','p-0','p-13','p-4','p-5','p-7','p-14'];
 export function fighterIndex(playerId){return playerIds.indexOf(playerId)}
@@ -17,7 +22,9 @@ const kick=(name,hint,type,damage,extra={})=>({...attacks.kick,name,hint,type,ac
 const shot=(name,hint,type,damage,extra={})=>({...attacks.special,name,hint,type,action:'special',
  start:15,end:15,height:96,speed:13,cool:120,damage,chip:2,stun:17,push:7,gain:17,...extra});
 const superMove=m=>({...m,gain:0,cool:0});
-const stats=(hp,attack,defense,speed)=>({hp,attack,defense,speed});
+// Round each individual bar before computing total life. Damage carries
+// straight through bar boundaries, including a combo's remaining strikes.
+const stats=(base,attack,defense,speed)=>({hp:Math.round(base*1.2),attack,defense,speed});
 const basic=(name,hint,extra)=>({...attacks.punch,name,hint,action:'punch',...extra});
 export const styles=[
  {name:'雷霆剑客',stats:stats(100,100,100,108),
@@ -45,17 +52,17 @@ export const styles=[
    shot('退潮线','贴地慢波封路','wave',12,{height:28,speed:7}),
    superMove(shot('潮汐叠浪','先后发出两道浪涌','echo',13,{chip:3,end:27,length:48}))]},
  {name:'烈焰火人',stats:stats(98,116,96,100),
-  basic:basic('火拳','格挡也会灼伤',{chip:2}),
+  basic:basic('火拳','格挡仍受少量伤害',{chip:2}),
   moves:[
-   shot('焰星','远程破防火弹','bolt',10,{speed:20,cool:92,breaks:true}),
-   punch('燃芯','突进两连拳','rush',8,{hits:2,end:15,speed:10,push:4,gain:10,length:34,cool:126}),
-   superMove(shot('星火坠','锁定对手位置空袭','meteor',27,{push:9,chip:5}))]},
+   shot('焰星','破防火弹，命中点燃','bolt',10,{speed:20,cool:92,breaks:true,burn:burnDuration}),
+   punch('燃芯','突进两连拳，刷新灼烧','rush',8,{hits:2,end:15,speed:10,push:4,gain:10,length:34,cool:126,burn:burnDuration}),
+   superMove(shot('星火坠','锁定空袭，命中点燃','meteor',27,{push:9,chip:5,burn:burnDuration}))]},
  {name:'极寒冰人',stats:stats(105,92,110,90),
   basic:basic('冰拳','命中延长硬直',{stun:17,push:4,damage:5,length:23}),
   moves:[
-   kick('白刃扫','扫腿封地，延长硬直','sweep',12,{height:35,reach:167,stun:28}),
-   shot('霜晶','冰弹命中后定身','bolt',9,{speed:10,stun:39,push:2,cool:162}),
-   superMove(shot('冰川涌','贴地疾射，长时间定身','wave',23,{height:28,speed:21,chip:5,stun:54,push:1}))]},
+   kick('白刃扫','低位扫腿，短暂冰冻','sweep',12,{height:35,reach:167,stun:28,freeze:true}),
+   shot('霜晶','冰弹命中后冻结','bolt',9,{speed:10,stun:39,push:2,cool:162,freeze:true}),
+   superMove(shot('冰川涌','贴地疾射，长时间冰冻','wave',23,{height:28,speed:21,chip:5,stun:54,push:1,freeze:true}))]},
  {name:'暗影刺客',stats:stats(92,108,90,132),
   basic:basic('双刃','短刀快斩，可连三击',{reach:124,start:4,end:7,length:15,damage:5,push:3,stun:9,gain:10}),
   moves:[
@@ -81,17 +88,17 @@ function activeMove(p){
 }
 
 const clampX=x=>Math.max(46,Math.min(914,x));
-const recharge=(p,n)=>{p.energy=Math.min(100,p.energy+n)};
+const recharge=(p,n)=>{if(!p.form)p.energy=Math.min(100,p.energy+n)};
 
 function fighter(x,dir,style){
- const maxHp=styles[style].stats.hp;
- return {x,y:0,dir,vx:0,vy:0,pace:0,maxHp,hp:maxHp,energy:0,action:'idle',age:0,combo:0,
+ const maxHp=barCount*styles[style].stats.hp;
+ return {x,y:0,dir,vx:0,vy:0,pace:0,maxHp,hp:maxHp,energy:0,form:0,freeze:0,burn:0,action:'idle',age:0,combo:0,
   style,skill:-1,cool:[0,0],tap:0,tapUntil:0,dash:0,contacts:0,contactAt:0,
   lastHit:-100,keys:0,queued:0,until:0,stun:0,push:0,landed:false,chain:0};
 }
 function stage(ids){
  const index=i=>Number.isInteger(ids?.[i])&&styles[ids[i]]?ids[i]:i;
- return {phase:'intro',wait:120,clock:60*60,players:[fighter(285,1,index(0)),fighter(675,-1,index(1))],
+ return {phase:'intro',wait:120,clock:roundSeconds*60,players:[fighter(285,1,index(0)),fighter(675,-1,index(1))],
   roundWinner:null,shots:[],effects:[]};
 }
 export function initial(ids=[0,1]){
@@ -130,7 +137,7 @@ function control(s,side,keys){
  p.vx=0;
  // A short buffer preserves taps during recovery. Holding punch repeats, while
  // a fresh kick press can take priority and end the two-jab sequence.
- const moves=PUNCH|KICK|(p.energy===100?SPECIAL:0)|(p.cool[0]?0:128)|(p.cool[1]?0:256);
+ const moves=PUNCH|KICK|(p.energy===100&&!p.form?SPECIAL:0)|(p.cool[0]?0:128)|(p.cool[1]?0:256);
  if(pressed&moves){p.queued=pressed&moves;p.until=s.tick+9}
  if(s.tick>p.until)p.queued=0;
  if(p.stun>0){
@@ -166,7 +173,7 @@ function control(s,side,keys){
   p.queued=0;p.landed=false;p.contacts=0;p.contactAt=0;
   if(skill){
    p.skill=index;
-   if(index===2)p.energy=0;
+   if(index===2){p.energy=0;p.form=formTicks}
    else p.cool[index]=skill.cool;
    motion(p,skill);
    effect(s,side,'burst',p.x,p.y+84);
@@ -269,7 +276,9 @@ function hit(s,{side,dir,y,move,skill=-1}){
  }
  recharge(attacker,move.gain);recharge(target,damage+2);
  if(!armor){
-  target.stun=move.stun;
+  if(move.burn)target.burn=move.burn;
+  if(move.freeze)target.freeze=Math.max(target.freeze,move.stun);
+  target.stun=Math.max(move.stun,target.freeze);
   target.action='hurt';target.age=0;target.vx=0;target.skill=-1;
   if(move.launch&&target.y<25)target.vy=move.launch;
   else if(target.y)target.vy=Math.min(3,target.vy);
@@ -287,7 +296,7 @@ function finishRound(s){
  s.phase='break';s.wait=126;
  s.shots=[];
  s.players.forEach((p,i)=>{
-  p.vx=p.push=p.stun=0;p.skill=-1;
+  p.vx=p.push=p.stun=p.freeze=p.burn=p.form=0;p.skill=-1;
   p.vy=Math.min(p.vy,0);
   pose(p,!p.hp?'ko':w===i?'win':w<0?'idle':'hurt');
  });
@@ -299,9 +308,12 @@ export function step(s,masks=[0,0]){
  for(const p of s.players){
   // Rooms opened before the styles update still use the original inputs.
   if(!p.cool)Object.assign(p,{style:s.players.indexOf(p),skill:p.action==='special'?2:-1,cool:[0,0]});
-  p.maxHp??=100;p.pace??=0;
+  p.maxHp??=100;p.pace??=0;p.burn??=0;p.freeze??=0;p.form??=0;
   p.age++;
-  for(let i=0;i<2;i++)if(p.cool[i]>0)p.cool[i]--;
+  // Charge elapsed time to the previous tick's form, even in hit stun.
+  const rate=p.form>0?2:1;
+  if(p.form>0)p.form--;
+  for(let i=0;i<2;i++)if(p.cool[i]>0)p.cool[i]=Math.max(0,p.cool[i]-rate);
   if(s.tick-p.lastHit>54)p.combo=0;
  }
  if(s.phase==='intro'){
@@ -319,6 +331,12 @@ export function step(s,masks=[0,0]){
    }
   }
  }else{
+  // Process existing timers before resolving new contacts. Reapplying fire
+  // refreshes one timer, never duplicates it or extends the duration past 2s.
+  for(const p of s.players){
+   if(p.freeze>0)p.freeze--;
+   if(p.burn>0&&--p.burn%burnInterval===0)p.hp=Math.max(0,p.hp-1);
+  }
   control(s,0,masks[0]|0);control(s,1,masks[1]|0);
   movePair(s.players);
   // Collect contacts for both sides before delivering damage. Simultaneous
@@ -346,7 +364,7 @@ export function bot(s,side=1){
  if(s.shots.some(a=>a.side!==side&&Math.abs(a.x-p.x)<185)&&choice<73)return GUARD;
  const available=m=>m.action==='special'?(!m.range||d<m.range):d<(m.reach+(m.speed||0)*m.end);
  const skills=styles[p.style].moves;
- if(p.energy===100&&available(skills[2])&&choice<71)return SPECIAL;
+ if(!p.form&&p.energy===100&&available(skills[2])&&choice<71)return SPECIAL;
  if(p.y)return f|(d<158?KICK:0);
  // Briefly reset the distance between exchanges so a beginner can react.
  if(d<225&&(s.tick+side*53)%103<31)return d<152?b:0;
