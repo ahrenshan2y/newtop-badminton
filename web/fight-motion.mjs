@@ -441,7 +441,7 @@ function guard(q,p,id,a){
  }
  if(!covered)return;
  // A walk back retains the stride beneath a raised forearm guard.
- layer(q,1,{x:(low?-17:-7)-4*brace,h:low?q.h:Math.min(q.h,76+sway)-4*brace,
+ layer(q,1,{x:(low?-17:-7)-4*brace,h:low?q.h:(p.action==='walk'?83+sway:Math.min(q.h,76+sway))-4*brace,
   lean:(low?.79:.19)-.18*brace,twist:1.34+.09*brace,nod:low?-.16:.18,
   rear:[21-5*brace,3,12],front:counter?[48,-5,-11]:[29-7*brace,9,-9],
   blade:1.42,bow:1.24,open:counter?1:0,prayer:counter?1:0});

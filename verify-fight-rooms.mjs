@@ -208,9 +208,11 @@ try{
   assert.deepEqual(state.players.map(p=>p.form),[formTicks-89,0]);
   // Reconnect mid-combo, then wait for the fifth strike and its stun.
   assert.equal(state.players[0].contacts,4);
+  assert.equal(state.players[0].superArmor,true);
   assert.deepEqual((await enter(code)).state,state);
   await checkFrame(1000,[0,0]);
   assert.equal(state.players[0].contacts,5);
+  assert.equal(state.players[0].superArmor,false);
   assert.equal(state.players[1].stun,0);
   await sync(code,1,{seq:1,mask:0,taps:2048});
   await checkFrame(50,[0,2048]);

@@ -173,7 +173,7 @@ function clearFightControls(game){
  for(const p of game.state.players){
   p.form=p.keys=p.queued=p.buffered=0;
   p.guard=p.crouch=false;
-  p.phaseCd=0;p.variant='';p.ultimateReady=false;
+  p.phaseCd=0;p.variant='';p.ultimateReady=false;p.superArmor=false;
  }
 }
 function advanceFight(game,time,side,{op,mask,taps=0,seq}){
@@ -299,7 +299,7 @@ async function duelApi(req,DB,table=false){
    for(const p of game.state.players){
     p.form??=0;p.hitHeight??=100;p.buffered??=0;
     p.guard??=p.action==='block';p.crouch??=false;
-    p.phaseCd??=0;p.variant??='';p.ultimateReady??=false;
+    p.phaseCd??=0;p.variant??='';p.ultimateReady??=false;p.superArmor??=false;
    }
   }
   if(kind!=='pool')game.playerIds??=[null,null];

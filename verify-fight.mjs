@@ -378,7 +378,7 @@ test('双方九种必杀按出手节奏分段判定，末击收招，命中中�
   assert.equal(s.shots.length,0);
  }
 });
-test('剑客五剑可防可闪，能打断后续斩击，旧版在途剑气仍按原伤害结算',()=>{
+test('剑客五剑可防可闪，首剑命中后旧版在途剑气仍扣血但不再打断',()=>{
  const guard=run(cast(0,2,390,8),140,[0,8]);
  assert.equal(guard.players[1].maxHp-guard.players[1].hp,6);
  assert.equal(guard.players[0].combo,0);
@@ -386,13 +386,90 @@ test('剑客五剑可防可闪，能打断后续斩击，旧版在途剑气仍�
  run(phase,10);run(phase,140,[0,1024]);
  assert.equal(phase.players[0].contacts,4);
  assert.equal(phase.players[1].maxHp-phase.players[1].hp,20);
- const interrupted=cast(0,2,390);
- run(interrupted,15);assert.equal(interrupted.players[0].contacts,1);
- const [a,b]=interrupted.players;
- interrupted.shots.push({x:a.x+15,y:90,dir:-1,side:1,age:1,style:0,type:'bolt',skill:2});
- run(interrupted,130);
- assert.equal(a.hp,a.maxHp-24);assert.equal(b.hp,b.maxHp-4);
+ const sword=cast(0,2,390);
+ run(sword,15);assert.equal(sword.players[0].contacts,1);
+ const [a,b]=sword.players;
+ sword.shots.push({x:a.x+15,y:90,dir:-1,side:1,age:1,style:0,type:'bolt',skill:2});
+ run(sword,130);
+ assert.equal(a.hp,a.maxHp-24);assert.equal(b.hp,b.maxHp-24);
+ assert.equal(a.contacts,5);
  assert.equal(a.ultimateReady,false);
+});
+test('各流派多段必杀命中后不受冰冻、击退或抢招影响，末段出手后恢复正常',()=>{
+ for(const [id,style] of styles.entries()){
+  const s=cast(id,2,id===2?150:390),[p,q]=s.players,move=style.moves[2];
+  for(let i=0;i<60&&!q.finisherTicks;i++)step(s);
+  assert.ok(q.finisherTicks);
+  assert.equal(p.superArmor,move.hits>1);
+  const ice=()=>{
+   s.shots.push({side:1,dir:-1,x:p.x+10,y:96,style:5,skill:1,type:'bolt',age:2});
+   run(s,s.hitstop);step(s);
+  };
+  if(move.hits>1){
+   ice();
+   assert.equal(p.skill,2);assert.ok(p.hp<p.maxHp);
+   assert.deepEqual([p.freeze,p.stun,p.push],[0,0,0]);
+   for(let i=0;i<140&&p.superArmor;i++){
+    step(s,[0,i%2?0:16|1024]);
+    assert.equal(q.action,'hurt');
+   }
+   assert.equal(p.age,move.start+(move.hits-1)*move.interval);
+   assert.equal(p.superArmor,false);
+  }
+  // The final projectile still lands when its caster is hit in recovery.
+  ice();
+  assert.equal(p.skill,-1);assert.equal(p.freeze,39);assert.equal(p.action,'hurt');
+  run(s,180);
+  assert.equal(s.shots.length,0);
+  assert.equal(q.maxHp-q.hp,[24,27,30,24,36,21,28,23,23][id]);
+ }
+});
+test('打空、格挡和旧轮次残留的弹体不能保护新一轮必杀',()=>{
+ for(const kind of ['miss','block','old']){
+  const s=cast(kind==='old'?1:0,2,kind==='block'?150:780),[p,q]=s.players;
+  run(s,15,[0,kind==='block'?8:0]);
+  if(kind==='old'){
+   s.shots.push({side:0,dir:1,x:q.x-21,y:95,style:1,skill:2,type:'fan',age:45,released:15});
+   step(s);
+   assert.ok(q.finisherTicks);
+  }
+  assert.equal(p.superArmor,false);
+  s.shots.push({side:1,dir:-1,x:p.x+18,y:96,style:1,skill:-1,type:'arrow',age:2});
+  run(s,s.hitstop);step(s);
+  assert.equal(p.skill,-1);assert.equal(p.action,'hurt');
+ }
+});
+test('必杀首击与普通攻击同帧互中时不受先后手影响，护甲吸收首击无保护',()=>{
+ for(const side of [0,1]){
+  const s=ready(),p=s.players[side],q=s.players[1-side];
+  const mask=key=>side?[0,key]:[key,0];
+  p.energy=100;
+  step(s,mask(2048));step(s,mask(64));run(s,cutinTicks+8);
+  step(s,mask(16).reverse());run(s,6);
+  assert.ok(p.superArmor&&p.hp===p.maxHp-6);
+  assert.equal(q.hp,q.maxHp-4);assert.equal(q.action,'hurt');
+  run(s,140);
+  assert.equal(p.contacts,5);assert.equal(q.hp,q.maxHp-24);
+ }
+ const s=ready(160,[0,2]),[p,q]=s.players;
+ p.energy=100;step(s,[2048,0]);step(s,[64,0]);run(s,cutinTicks+14);
+ step(s,[0,256]);
+ assert.equal(s.effects.at(-1).kind,'guard');assert.ok(q.hp<q.maxHp);
+ assert.equal(p.superArmor,false);
+});
+test('双方同帧命中同时获得保护，任一方体力耗尽立即结束并清除保护',()=>{
+ for(const lethal of [false,true]){
+  const s=ready(80,[0,0]);
+  for(const p of s.players){p.energy=100;if(lethal)p.hp=6}
+  step(s,[2048,2048]);step(s,[64,64]);run(s,cutinTicks+15);
+  assert.ok(s.players.every(p=>p.superArmor&&p.skill===2&&p.stun===0));
+  run(s,lethal?19:76);
+  assert.ok(s.players.every(p=>!p.superArmor&&p.hp===(lethal?0:p.maxHp-24)));
+  if(lethal){
+   assert.equal(s.phase,'break');assert.equal(s.roundWinner,-1);
+   run(s,s.wait);assert.ok(s.players.every(p=>!p.superArmor));
+  }
+ }
 });
 test('必杀特写只走网络帧，冻住双方姿态、时钟、冷却、状态和飞行物',()=>{
  assert.equal(cutinTicks,54);

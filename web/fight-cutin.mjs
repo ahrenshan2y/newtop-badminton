@@ -1,4 +1,4 @@
-import {cutinTicks,styles} from './fight-engine.mjs';
+import {cutinTicks,styles,formTicks,formNames} from './fight-engine.mjs';
 
 // The same simulation frame drives the camera, nameplate and sound on both
 // seats. A snapshot received mid-intro goes directly to the right point.
@@ -15,7 +15,36 @@ export function introFrame(s,sub=0,still=false){
   zoom:still?0:enter*(1-exit),alpha:smooth(age/.115)*(1-smooth((age-.79)/.21))};
 }
 
+// The form reveal runs in parallel with combat. An immediate finisher
+// takes over the screen without replaying the reveal when its cut ends.
+export function formFrame(s,p,sub=0,still=false){
+ if(s.phase!=='fight'||s.cutin||!p.form||!p.ultimateReady)return null;
+ const age=formTicks-p.form+sub;
+ if(age<0||age>=60)return null;
+ const alpha=smooth((age+1)/7)*(1-smooth((age-46)/14));
+ return {age,still,alpha,slide:still?0:(1-smooth(age/12))*9};
+}
+function announcement(stage,id,side){
+ const plate=document.createElement('div');
+ plate.className='ft-awake';
+ plate.setAttribute('role','status');
+ plate.hidden=true;
+ plate.style.setProperty('--ink',tones[id]);
+ plate.innerHTML='<i>必杀状态</i><b></b>';
+ plate.lastElementChild.textContent=formNames[id];
+ stage.querySelector('.ft-p'+side).append(plate);
+ return frame=>{
+  if(!frame){if(!plate.hidden)plate.hidden=true;return}
+  plate.hidden=false;
+  plate.style.opacity=frame.alpha.toFixed(3);
+  plate.style.transform='translateX('+((side?1:-1)*frame.slide).toFixed(2)+'cqw)';
+  plate.style.setProperty('--glint',frame.still?'120%':(frame.age*4-26).toFixed(1)+'%');
+ };
+}
+
 export function introHUD(stage,g,tone,still){
+ const plates=g.styles.map((id,i)=>announcement(stage,id,i));
+ const flashes=[null,null];
  const el=document.createElement('div');
  el.className='ft-cut';el.hidden=true;el.setAttribute('role','status');
  const cards=g.styles.map((id,i)=>{
@@ -29,7 +58,12 @@ export function introHUD(stage,g,tone,still){
  });
  stage.append(el);
  let last='',stamp=-100;
- function update(s,frame){
+ function update(s,frame,sub=0){
+  for(let i=0;i<2;i++){
+   const flash=formFrame(s,s.players[i],sub,still);
+   if(flash||flashes[i])plates[i](flash);
+   flashes[i]=flash;
+  }
   if(!frame){
    if(last){last='';el.hidden=true;stage.classList.remove('cutting')}
    return;
@@ -54,5 +88,5 @@ export function introHUD(stage,g,tone,still){
   el.style.setProperty('--sweep',((still?.7:Math.min(1,age*1.6))*150-45).toFixed(1)+'%');
   el.style.opacity=alpha.toFixed(3);
  }
- return {update,portraits:cards.map(card=>card.firstElementChild)};
+ return {update,flashes,portraits:cards.map(card=>card.firstElementChild)};
 }

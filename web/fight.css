@@ -609,6 +609,36 @@ body.ft-turned{
 .ft-mobile .ft-keys.duo .ft-pad>div:last-child button{grid-column:span 2;min-height:0;font-size:clamp(10px,calc(var(--w)*.0176),15px)}
 .ft-mobile .ft-keys.duo .ft-pad>div:last-child button:nth-last-child(-n+2){grid-column:span 3}
 
+/* An elemental flash runs along the activating player's edge. Keep
+   names outside the central sight line, including simultaneous forms. */
+.ft-awake{
+ position:absolute;top:10.1cqw;left:1.75cqw;display:flex;align-items:center;
+ gap:1.05cqw;white-space:nowrap;isolation:isolate;padding:.58cqw 2.45cqw .65cqw 1.75cqw;
+ color:#fff9ed;filter:drop-shadow(0 .3cqw .52cqw #06070a99)
+}
+.ft-awake[hidden]{display:none}
+.ft-awake:before,.ft-awake:after{
+ content:'';position:absolute;inset:0;transform:skewX(-17deg);z-index:-1
+}
+.ft-awake:before{
+ border-left:.42cqw solid var(--ink);
+ background:linear-gradient(90deg,#090b10f7 15%,#0d1016d9 69%,transparent),
+ linear-gradient(90deg,transparent 23%,color-mix(in srgb,var(--ink) 57%,transparent) 65%,transparent);
+}
+.ft-awake:after{
+ background:linear-gradient(90deg,#fff,var(--ink),transparent) top/100% .16cqw no-repeat,
+ linear-gradient(90deg,var(--ink),transparent) bottom/100% .2cqw no-repeat,
+ linear-gradient(105deg,transparent,#fff7,transparent) var(--glint) 0/19% 100% no-repeat
+}
+.ft-awake i{font:800 clamp(10px,1.35cqw,20px)/1.4 SC,sans-serif;letter-spacing:.1em;color:var(--ink)}
+.ft-awake b{font:900 3.28cqw/1.16 SC,sans-serif;letter-spacing:.06em;transform:skewX(-7deg);text-shadow:0 0 1.2cqw color-mix(in srgb,var(--ink) 56%,transparent)}
+.ft-p1 .ft-awake{left:auto;right:1.75cqw;flex-direction:row-reverse;padding-inline:2.45cqw 1.75cqw}
+.ft-p1 .ft-awake:before,.ft-p1 .ft-awake:after{transform:scaleX(-1) skewX(-17deg)}
+.ft-person:has(.ft-awake:not([hidden])) .ft-combo{opacity:0}
+.ft-mobile .ft-awake{top:calc(var(--hud) + clamp(63px,8cqw,91px));left:var(--safe-l)}
+.ft-mobile .ft-p1 .ft-awake{left:auto;right:var(--safe-r)}
+.ft-mobile .ft-awake b{font-size:clamp(16px,min(3.2cqw,calc(var(--h)*.062)),31px)}
+
 /* Finisher title and portrait follow game time, not an independent CSS
    animation, so pausing or reconnecting preserves the exact reveal. */
 .ft-cut{

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import {initial,styles,formTicks,arenaLeft,arenaRight} from './web/fight-engine.mjs';
+import {initial,step,styles,formTicks,arenaLeft,arenaRight} from './web/fight-engine.mjs';
 import {person} from './web/fight-model.mjs';
-import {poseScale,poseFrame,in3D,followPair,composeView} from './web/fight-art.mjs';
-import {introFrame} from './web/fight-cutin.mjs';
+import {poseScale,poseFrame,in3D,followPair,composeView,stageX} from './web/fight-art.mjs';
+import {introFrame,formFrame} from './web/fight-cutin.mjs';
 import {skeleton} from './web/fight-motion.mjs';
 
 assert.equal(in3D(),false);
@@ -84,6 +84,10 @@ for(const [id,style] of styles.entries()){
  for(const uv of face.geometry.attributes.uv.array)assert.ok(uv>0&&uv<1);
  assert.ok(face.geometry.index.count>3);
  const idle=skeleton(p,1);
+ const walking={...p,action:'walk',guard:true,vx:-4,age:8};
+ assert.ok(Math.abs(skeleton(walking,8).head[1]-idle.head[1])<7,style.name);
+ const guardHeight=[279,251,311,271,296,276,279,291,254][id];
+ assert.ok(Math.abs(guardHeight*poseScale(id,poseFrame(walking,8))-180)<1);
  const crouch={...p,action:'crouch',crouch:true,age:10};
  assert.equal(poseFrame(crouch,10),10);
  assert.ok(skeleton(crouch,10).head[1]<idle.head[1]);
@@ -100,22 +104,59 @@ console.log('PASS 3D bodies, skills, frozen pose and restored materials ('+count
 let view;
 const track=(x,y,u,v)=>{
  const players=[{x,y},{x:u,y:v}];
- view=followPair(players,view,1);
+ view=composeView(followPair(players,view,1),players);
  for(const p of players){
-  const center=480+(p.x-view.x)*view.scale;
+  const center=480+(stageX(view,p.x)-view.x)*view.scale;
   assert.ok(center>=95*view.scale&&center<=960-95*view.scale);
   assert.ok(view.base-(p.y+189)*view.scale>=79.9);
  }
 };
 for(let i=0;i<180;i++)track(320+i*4,0,430+i*4,i%60<34?(i%60)*(34-i%60)/2:0);
 assert.ok(view.x>700);
+view=null;track(975,0,arenaRight,0);
 const near=view.scale;
 for(let x=970;x>arenaLeft;x-=18)track(x,0,arenaRight,0);
 track(arenaLeft,0,arenaRight,0);
-assert.ok(view.scale<near*.55);
+assert.equal(view.scale,near);
 for(let x=arenaRight;x>arenaLeft+60;x-=9)track(arenaLeft,0,x,0);
 assert.ok(view.x<0);
-console.log("PASS 跟随镜头覆盖双侧边界、远端和跃起的选手");
+for(const screen of [null,{ratio:1.4,gap:270,shift:73},{ratio:2.16,gap:541},{ratio:1.8,duo:true,base:345}]){
+ let scale,previous=0;
+ for(let d=62;d<=arenaRight-arenaLeft;d++){
+  const players=[{x:arenaLeft,y:0},{x:arenaLeft+d,y:0}];
+  const camera=composeView(followPair(players,null,0),players,null,screen);
+  scale??=camera.scale;
+  assert.equal(camera.scale,scale);
+  const x=v=>stageX(camera,v);
+  const lo=x(arenaLeft),hi=x(arenaLeft+d);
+  assert.ok(hi-lo>previous);
+  previous=hi-lo;
+  for(const a of [hi,lo])assert.ok((Math.abs(a-camera.x)+92)*scale<Math.min(480,243*(screen?.ratio||2)));
+  assert.ok(Math.abs(x(arenaLeft+d-45)-(hi-45))<1e-6);
+  assert.ok(Math.abs(x(arenaLeft+45)-(lo+45))<1e-6);
+  assert.ok(Math.abs(x(arenaLeft+d/2)-(lo+hi)/2)<1e-6);
+ }
+}
+console.log("PASS 双方后撤至场地边缘，镜头倍率固定，飞行物与接触点同步");
+const simultaneous=initial([4,5]);
+simultaneous.phase='fight';
+simultaneous.players.forEach(p=>p.energy=100);
+step(simultaneous,[2048,2048]);
+for(let i=0;i<60;i++){
+ for(const p of simultaneous.players){
+  const flash=formFrame(simultaneous,p,.5);
+  assert.equal(flash.age,i+.5);assert.ok(flash.alpha>=0&&flash.alpha<=1);
+  assert.equal(formFrame(simultaneous,p,0,true).slide,0);
+ }
+ step(simultaneous);
+}
+assert.ok(simultaneous.players.every(p=>!formFrame(simultaneous,p)&&p.form===formTicks-60&&p.ultimateReady));
+const quick=initial([0,5]);quick.phase='fight';quick.players[0].energy=100;
+step(quick,[2048,0]);step(quick,[64,0]);assert.ok(quick.cutin);
+assert.equal(formFrame(quick,quick.players[0]),null);
+while(quick.cutin)step(quick);
+assert.equal(formFrame(quick,quick.players[0]),null);
+console.log("PASS 同时变身的展示与计时同步，立即放必杀时特写优先");
 
 for(const ratio of [1.4,1.77,2.16,2.67]){
  for(const duo of [true,false]){
@@ -124,7 +165,7 @@ for(const ratio of [1.4,1.77,2.16,2.67]){
   assert.equal(introFrame(game),null);
   const normal=composeView(pair,game.players,null,screen);
   for(const p of game.players){
-   assert.ok(Math.abs((p.x-normal.x)*normal.scale)+80*normal.scale<243*ratio);
+   assert.ok(Math.abs((stageX(normal,p.x)-normal.x)*normal.scale)+80*normal.scale<243*ratio);
   }
   for(const side of [0,1]){
    game.cutin={left:32,sides:[side]};
@@ -133,7 +174,7 @@ for(const ratio of [1.4,1.77,2.16,2.67]){
    const detail=composeView(pair,game.players,moment,screen);
    assert.ok(detail.scale>normal.scale*1.6);
    const actor=game.players[side];
-   assert.ok((actor.x-detail.x)*actor.dir*detail.scale<-135);
+   assert.ok((stageX(detail,actor.x)-detail.x)*actor.dir*detail.scale<-135);
    assert.ok(detail.base-188*detail.scale>38);
    assert.deepEqual(normal,composeView(pair,game.players,introFrame(game,0,true),screen));
   }

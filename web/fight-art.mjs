@@ -6,7 +6,7 @@ import {blades} from './fight-steel.mjs';
 import {prepareFire,fireHands} from './fight-fire.mjs';
 import {styles,moveFor,arenaLeft,arenaRight} from './fight-engine.mjs';
 import {frames} from './fight-frames.mjs';
-import {accent,energy,impact,drawAura,phasePass} from './fight-effects.mjs';
+import {accent,energy,impact,drawAura,phasePass,awaken} from './fight-effects.mjs';
 
 const floor=376;
 let stage,loading,classic=true;
@@ -55,14 +55,15 @@ function prepareLow(){
 const stature=180;
 const standing=[283,286,317,289,296,291,287,296,276];
 const alternate=[259,233,311,272,290,274,259,267,257];
+const guardPixels=[279,251,311,271,296,276,279,291,254];
 const ready=[0,5,1,0,0,0,1,0,0];
 export function poseScale(id,frame){
  // Correct foreshortening in the lower guards. Keep a little vertical
  // motion as weight shifts, and leave the jumping and crouching arcs alone.
+ if(frame===4)return stature/guardPixels[id];
  if(frame===1)return (frame===ready[id]?stature:174)/alternate[id];
  if(id===1){
   if(frame===5||frame===6||frame===7)return stature/[266,261,268][frame-5];
-  if(frame===4)return 173/251;
  }
  return stature/standing[id];
 }
@@ -357,45 +358,54 @@ function weight(p,t,side,frame,opponent){
 }
 
 const cameras=new WeakMap();
-// Track the pair in world coordinates. Fit a separate safety frame so a
-// fast phase step or a leap never outruns the more leisurely camera motion.
+// Pan with the pair. The distance between them never sets the lens.
 export function followPair(players,previous,dt){
- const [a,b]=players,d=Math.abs(a.x-b.x);
- const jump=ramp(5,150,Math.max(a.y,b.y));
- const base=419+19*jump;
- const scale=Math.min(1.38-.24*ramp(320,715,d),960/(d+222),
-  (base-91)/(192+Math.max(a.y,b.y)));
- const mid=(a.x+b.x)*.5;
+ const [a,b]=players,mid=(a.x+b.x)*.5;
+ const air=Math.max(a.y,b.y),base=419+19*ramp(5,150,air);
  const blend=previous?1-Math.pow(.84,clamp(dt,0,30)):1;
- const zoom=previous?previous.scale+(scale-previous.scale)*blend:scale;
  const lifted=previous?previous.base+(base-previous.base)*blend:base;
- const actual=Math.min(zoom,960/(d+200),(lifted-80)/(189+Math.max(a.y,b.y)));
- const half=480/actual;
- const margin=Math.max(0,half-d/2-99);
- const aim=clamp(mid,Math.min(480,arenaLeft-117+half),Math.max(480,arenaRight+117-half));
- const target=previous?previous.x+(aim-previous.x)*blend:aim;
- return {x:clamp(target,mid-margin,mid+margin),base:lifted,scale:actual};
+ // Keep headroom on high jumps, then ease back onto the ground.
+ const ceiling=(lifted-82)/(192+air);
+ const scale=Math.min(ceiling,previous?previous.scale+(1.34-previous.scale)*blend:1.34);
+ const half=480/scale;
+ const aim=clamp(mid,arenaLeft-117+half,arenaRight+117-half);
+ const x=previous?previous.x+(aim-previous.x)*blend:aim;
+ return {x,base:lifted,scale};
 }
-// Landscape phones use the full screen for scenery. Keep feet and faces
-// between the two thumbs, including on narrow, portrait-locked webviews.
+
+// Keep both bodies and the first 60 world units around each hand at
+// full scale. At long range only the empty stretch between them is
+// shortened. Projectiles traverse it at the same simulation ticks.
+export function stageX(view,x){
+ if(!view.trim)return x;
+ return x-clamp((x-view.mid)/(view.distance*.5-60),-1,1)*view.trim;
+}
 export function composeView(pair,players,moment,screen){
+ const [a,b]=players,mid=(a.x+b.x)*.5,distance=Math.abs(a.x-b.x);
+ const width=screen?Math.min(960,486*screen.ratio):960;
  let {x,base,scale}=pair;
+ let span=width;
  if(screen){
-  const [a,b]=players;
-  const w=Math.min(960,486*screen.ratio);
-  const d=Math.abs(a.x-b.x);
-  const span=screen.duo?w*.91:clamp((screen.gap??w*.68)+54,w*.55,w);
-  base=screen.duo?clamp(screen.base??356,302,372):base;
-  scale=Math.min(scale,(base-112)/(190+Math.max(a.y,b.y)),span/(d+158));
-  x=(a.x+b.x)/2+(screen.duo?0:clamp(screen.shift||0,-48,48)/scale);
+  span=screen.duo?width:clamp((screen.gap??width*.68)+142,width*.8,width);
+  if(screen.duo)base=clamp(screen.base??356,302,372);
+  scale=Math.min(scale,screen.duo?1.19:1.28,(base-105)/(190+Math.max(a.y,b.y)));
+  x=mid+(screen.duo?0:clamp(screen.shift||0,-48,48)/scale);
  }
- if(!moment?.zoom)return {x,base,scale};
+ // Preserve close combat exactly. The smooth falloff means the fighters
+ // continue to separate as either retreats, all the way to the walls.
+ const limit=Math.max(254,span/scale-196),start=Math.min(340,limit*.68);
+ const extra=Math.max(0,distance-start);
+ const trim=extra*extra/(2*(extra+limit-start));
+ const visible=distance-2*trim;
+ const margin=Math.max(0,(width/scale-visible)*.5-98);
+ x=clamp(x,mid-margin,mid+margin);
+ const view={x,base,scale,mid,distance,trim};
+ if(!moment?.zoom)return view;
  const hero=players[moment.side],mix=moment.zoom;
- const focus=moment.both?Math.min(1.7,960/(Math.abs(players[0].x-players[1].x)+235)):2.58;
- const goal=moment.both?(players[0].x+players[1].x)/2:
-   hero.x+hero.dir*Math.min(212,486*(screen?.ratio||2)*.225)/focus;
+ const focus=moment.both?Math.max(scale,Math.min(1.7,width/(visible+205))):2.58;
+ const goal=moment.both?mid:stageX(view,hero.x)+hero.dir*Math.min(212,486*(screen?.ratio||2)*.225)/focus;
  const anchor=moment.both?418:243+(hero.y+116)*focus;
- return {x:x+(goal-x)*mix,base:base+(anchor-base)*mix,scale:scale+(focus-scale)*mix};
+ return {...view,x:x+(goal-x)*mix,base:base+(anchor-base)*mix,scale:scale+(focus-scale)*mix};
 }
 function frameStage(c,s,time,moment,screen){
  const last=cameras.get(c);
@@ -479,7 +489,7 @@ function sprite(c,p,t,side,face,label,preview=false,opponent){
  if(!preview)accent(c,p,t,side,true);
 }
 
-export function drawFighters(c,s,faces=[],labels=[],subtick=0,moment=null,screen=null){
+export function drawFighters(c,s,faces=[],labels=[],subtick=0,moment=null,screen=null,forms=null){
  c.save();c.lineCap='round';c.lineJoin='round';
  const held=s.hitstop>0;
  if(held)subtick=0;
@@ -495,7 +505,7 @@ export function drawFighters(c,s,faces=[],labels=[],subtick=0,moment=null,screen
  const fade=focus<0?1:1-moment.zoom;
  const players=s.players.map((p,i)=>{
   const sign=(i?b.x-a.x:a.x-b.x)>0?1:-1;
-  return {...p,x:clamp(p.x+sign*space,arenaLeft-7,arenaRight+7),age:p.age+(moment?0:subtick)};
+  return {...p,x:stageX(camera,clamp(p.x+sign*space,arenaLeft-7,arenaRight+7)),age:p.age+(moment?0:subtick)};
  });
  for(const p of players){
   shadow(c,p.x,floor,p.y,p.action==='ko');
@@ -507,6 +517,8 @@ export function drawFighters(c,s,faces=[],labels=[],subtick=0,moment=null,screen
    if(dim&&fade<.01)continue;
    if(dim){c.save();c.globalAlpha*=fade}
    drawAura(c,p,p.x,floor-p.y,s.tick+subtick,front);
+   const flash=forms?.[side];
+   if(flash&&!flash.still)awaken(c,p,flash.age,front);
    if(p.finisherTicks>0){
     c.save();c.translate(p.x,floor-p.y);afterImpact(c,p,s.tick+subtick,front);c.restore();
    }
@@ -515,8 +527,8 @@ export function drawFighters(c,s,faces=[],labels=[],subtick=0,moment=null,screen
  };
  effects(false);
  const lead=moment?moment.side===0:['punch','kick','special'].includes(s.players[0].action);
- if(in3D()&&stage.play(c,s,faces,moment?0:subtick,actors,time,camera,focus,fade)){
-  for(const [side,p] of s.players.entries())if(focus<0||side===focus||fade>.55)accent(c,p,time,side);
+ if(in3D()&&stage.play(c,{players},faces,0,actors,time,camera,focus,fade)){
+  for(const [side,p] of players.entries())if(focus<0||side===focus||fade>.55)accent(c,p,time,side);
  }else{
   for(const side of lead?[1,0]:[0,1]){
    const shown=players[side];
@@ -530,10 +542,13 @@ export function drawFighters(c,s,faces=[],labels=[],subtick=0,moment=null,screen
  }
  effects(true);
  c.save();c.globalAlpha*=fade;
- for(const ball of s.shots)energy(c,ball);
+ for(const ball of s.shots)energy(c,camera.trim?{...ball,x:stageX(camera,ball.x)}:ball);
  for(const e of s.effects){
-  const shift=players[1-e.side].x-s.players[1-e.side].x;
-  impact(c,shift&&e.stop?{...e,x:e.x+shift}:e);
+  // Contacts use the victim's foot adjustment. Other particles stay
+  // attached to the event's original position as the camera moves.
+  const shift=e.stop?players[1-e.side].x-stageX(camera,s.players[1-e.side].x):0;
+  const x=stageX(camera,e.x)+shift;
+  impact(c,x===e.x?e:{...e,x});
  }
  c.restore();c.restore();
 }

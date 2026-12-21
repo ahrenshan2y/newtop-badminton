@@ -150,7 +150,7 @@ function fighter(x,dir,style){
  const maxHp=barCount*styles[style].stats.hp;
  return {x,y:0,dir,vx:0,vy:0,pace:0,maxHp,hp:maxHp,energy:0,form:0,freeze:0,burn:0,finisherTicks:0,finisherBy:-1,action:'idle',age:0,combo:0,
   style,skill:-1,cool:[0,0],tap:0,tapUntil:0,dash:0,contacts:0,contactAt:0,
-  guard:false,crouch:false,hitHeight:100,buffered:0,variant:'',phaseCd:0,ultimateReady:false,
+  guard:false,crouch:false,hitHeight:100,buffered:0,variant:'',phaseCd:0,ultimateReady:false,superArmor:false,
   lastHit:-100,lastPress:-100,keys:0,queued:0,until:0,stun:0,push:0,landed:false,chain:0};
 }
 function stage(ids){
@@ -262,7 +262,7 @@ function control(s,side,keys){
   else if(p.age>move.end)p.vx=dx*2;
   return;
  }
- p.skill=-1;p.variant='';
+ p.skill=-1;p.variant='';p.superArmor=false;
  p.dir=Math.sign(s.players[1-side].x-p.x)||p.dir;
  const direction=p.queued&(LEFT|RIGHT);
  const steer=direction===LEFT?-1:direction===RIGHT?1:dx;
@@ -385,6 +385,9 @@ function evades(target,y){
 }
 function strike(s,side,hits){
  const p=s.players[side],target=s.players[1-side],move=moveFor(p);
+ // A last projectile already travels independently. A melee miss can
+ // still connect until its final contact window closes.
+ if(p.superArmor&&(p.skill!==2||p.age>=move.end))p.superArmor=false;
  if(!move||p.age<move.start||p.age>move.end||p.action==='block')return;
  const since=p.age-move.start;
  const index=move.interval?Math.floor(since/move.interval):0;
@@ -396,6 +399,7 @@ function strike(s,side,hits){
   const x=sky?target.x-p.dir*94:p.x+p.dir*64;
   const y=sky?285:move.heights?move.heights[index%move.heights.length]:p.y+move.height;
   s.shots.push({x,y,side,dir:p.dir,age:0,type:move.type,skill:p.skill,style:p.style,
+   ...(move.interval?{released:p.age}:{}),
    ...(p.variant?{variant:p.variant}:{}),...(last?{last:true}:{})});
   effect(s,side,'burst',x,y);
   return;
@@ -412,6 +416,7 @@ function strike(s,side,hits){
  if(gap<0||gap>move.reach||y<target.y+6||y>target.y+163)return;
  if(move.type==='grab'&&target.y>10)return;
  if(evades(target,y))return;
+ if(last)p.superArmor=false;
  hits.push({side,dir:p.dir,y,move,skill:p.skill,last});
  if(move.hits>1){
   p.contactAt=p.age;p.contacts++;
@@ -437,12 +442,22 @@ function projectiles(s,hits){
   return shot.x>=arenaLeft-76&&shot.x<=arenaRight+76&&shot.y>=0&&(!move.range||shot.age*move.speed<=move.range);
  });
 }
-function hit(s,{side,dir,y,move,skill=-1,last}){
+function confirmContact(s,event){
+ const {side,move,dir,skill}=event;
+ const attacker=s.players[side],target=s.players[1-side],defense=moveFor(target);
+ event.blocked=target.guard&&target.dir===-dir&&!move.breaks;
+ event.armor=defense?.type==='armor'&&target.age<=defense.end&&!move.breaks;
+ if(skill!==2||!move.interval||event.blocked||event.armor||event.last)return;
+ if(attacker.skill!==2||moveFor(attacker)!==move||attacker.age>=move.end)return;
+ // Projectiles and their caster advance together outside hit stops and
+ // cut-ins. A shot is age 1 on launch. Reject shots from an older cast.
+ if(move.action==='special'&&attacker.age!==event.released+event.age-1)return;
+ attacker.superArmor=true;
+}
+function hit(s,{side,dir,y,move,skill=-1,last,blocked,armor}){
  if(last&&move.finish)move={...move,...move.finish};
  const attacker=s.players[side],target=s.players[1-side];
  const defense=moveFor(target);
- const blocked=target.guard&&target.dir===-dir&&!move.breaks;
- const armor=defense?.type==='armor'&&target.age<=defense.end&&!move.breaks;
  const base=blocked?move.chip:armor?Math.ceil(move.damage/2):move.damage;
  const damage=Math.round(base*styles[attacker.style].stats.attack/styles[target.style].stats.defense);
  target.hp=Math.max(0,target.hp-damage);
@@ -452,7 +467,7 @@ function hit(s,{side,dir,y,move,skill=-1,last}){
  target.hitHeight=Math.max(0,y-target.y);
  effect(s,side,blocked||armor?'guard':'hit',target.x-dir*(blocked?30:14),y,skill,stop);
  const push=blocked?3:move.push;
- target.push=armor||!push?0:dir*push;
+ target.push=armor||target.superArmor||!push?0:dir*push;
  // A jab bounced off a guard cannot loop into another fast jab. The attacker
  // can still commit to a slower kick or spend a skill to change the rhythm.
  if((blocked||armor)&&move===styles[attacker.style].basic&&move.reach)attacker.chain=3;
@@ -470,12 +485,16 @@ function hit(s,{side,dir,y,move,skill=-1,last}){
   // hits refresh it without keeping the defender stunned for its lifetime.
   if(skill===2){target.finisherBy=attacker.style;target.finisherTicks=finisherDuration}
   if(move.burn)target.burn=Math.max(target.burn,move.burn);
+ }
+ // A confirmed super trades at full damage, including fire. Keep its
+ // timeline intact even against a launcher, grab or incoming ice shot.
+ if(!armor&&!target.superArmor){
   if(move.freeze)target.freeze=Math.max(target.freeze,move.stun);
   // Give the defender an opening after a long uninterrupted string. At a wall
   // the striker absorbs some recoil rather than pinning the defender in place.
   // Timed supers end on their own and can only be used once per form.
   const extended=!move.interval&&attacker.combo>=3&&target.stun>0;
-  target.stun=Math.max(extended?Math.min(6,move.stun):move.stun,target.freeze);
+  target.stun=Math.max(extended?Math.min(6,move.stun):move.stun,target.freeze,attacker.superArmor?target.stun:0);
   if(extended&&move.reach&&(dir>0?target.x>arenaRight-59:target.x<arenaLeft+59))attacker.push=-dir*7;
   target.guard=target.crouch=false;
   target.action='hurt';target.age=0;target.vx=0;target.skill=-1;target.variant='';
@@ -491,6 +510,8 @@ function resolveContacts(s){
  const hits=[];
  strike(s,0,hits);strike(s,1,hits);
  projectiles(s,hits);
+ // Confirm both sides before either hit can overwrite a simultaneous cast.
+ for(const event of hits)confirmContact(s,event);
  for(const event of hits)hit(s,event);
  for(const p of s.players)if(p.action==='hurt')p.combo=0;
 }
@@ -507,7 +528,7 @@ function finishRound(s){
   p.vx=p.push=p.stun=p.freeze=p.burn=p.form=0;p.skill=-1;
   p.finisherTicks=0;p.finisherBy=-1;
   p.guard=p.crouch=false;p.keys=p.buffered=p.queued=0;
-  p.variant='';p.phaseCd=0;p.ultimateReady=false;
+  p.variant='';p.phaseCd=0;p.ultimateReady=p.superArmor=false;
   p.vy=Math.min(p.vy,0);
   pose(p,!p.hp?'ko':w===i?'win':w<0?'idle':'hurt');
  });

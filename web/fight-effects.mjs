@@ -401,6 +401,114 @@ const forms=[
  ['#53bfdc',tidal],['#ff5b15',inferno],['#91e5ff',winter],
  ['#a77de6',echoes],['#db9048',fault],['#ffd16a',corona]
 ];
+// Entry is a single pulse. The continuing aura below has its own rhythm.
+// Each half is drawn behind the fighter, leaving the face and weapon clear.
+function releaseForm(c,id,t,tint){
+ const travel=1-(1-unit(t/47))**3;
+ const x=38+travel*84;
+ if(id===0){
+  // Forked discharge from the sky to the fighter's planted foot.
+  const seed=Math.floor(t/3)*17;
+  c.globalAlpha*=unit(1-t/35)*(.65+.35*rand(seed));
+  c.beginPath();c.moveTo(52,0);
+  for(let i=1;i<=16;i++){
+   const y=-18*i,u=45+13*Math.sin(.63*i)+rand(seed+i)*36+travel*31;
+   c.lineTo(u,y);
+   if(i%4===2){c.lineTo(u+29,y+17);c.lineTo(u+22,y+20);c.lineTo(u+44,y+41);c.moveTo(u,y)}
+  }
+  c.lineWidth=10;c.strokeStyle='#6b9eff40';c.stroke();
+  c.lineWidth=3.6;c.strokeStyle=tint;c.stroke();
+  c.lineWidth=1.5;c.strokeStyle=silver;c.stroke();
+ }else if(id===1){
+  for(let i=0;i<9;i++){
+   const a=-1.05+i*.21;
+   const r=22+(76+rand(i)*74)*travel;
+   feather(c,r*Math.cos(a),r*Math.sin(a)-118+.024*t*t,44-rand(i)*23,a+t*.065,tint);
+  }
+ }else if(id===2){
+  mist(c,x,-109+t,18+travel*33,t,silver,.64);
+  c.translate(25,-108);c.rotate(.92);
+  scatter(c,t*.43,39,41,amber,1.8,4.2,.14);
+ }else if(id===3){
+  c.translate(x,-17-138*travel+travel*travel*54);c.rotate(-1.3+2.2*travel);
+  spray(c,t,false);
+  sweep(c,-71,0,85+42*travel,t*.29,false,tint);
+ }else if(id===4){
+  c.translate(33+travel*53,-19-travel*80);
+  if(t<33)ignition(c,t*.54,{skill:1},21);
+  embers(c,t,x*.1,27,1.6,-21,25);
+ }else if(id===5){
+  // The tall centre crystals grow first. Narrower spires fan out later.
+  for(let i=0;i<6;i++){
+   const h=unit((t-i*1.7)/8)*(158-i*19+17*rand(i));
+   if(!h)continue;
+   const u=27+i*16,v=u+h*(.12+i*.1);
+   polygon(c,[u-14,0,v,-h,u+13,0],'#8cddff68');
+   polygon(c,[u-14,0,v,-h,u-4,-h*.21],'#e9ffffbc');
+   line(c,u+13,0,v,-h,1.5,silver);
+   splinter(c,v+t*.45,-h-t*.8,.7+rand(i),i+t*.12);
+  }
+  cold(c,x,-10,t,14,-51);
+ }else if(id===6){
+  mist(c,x,-84-54*travel,51,t,'#221134',.89);
+  c.translate(-12,-99);c.rotate(-.8+travel*1.3);
+  sweep(c,0,0,x+40,t*.23,true,tint);
+  sweep(c,0,-34,x+25,t*.35,true,silver);
+ }else if(id===7){
+  quake(c,t*.42,165);
+  mist(c,x,-9,24+travel*35,t,dust,.72);
+  for(let i=0;i<11;i++){
+   const h=t*(2.5+rand(i)*6-.18*t);
+   if(h>0){
+    const u=30+travel*(42+rand(i+9)*85),w=4+rand(i+4)*7;
+    polygon(c,[u-w,-h,u,-h-w,u+w,-h-2,u+2,-h+w],'#694735');
+    line(c,u-w,-h,u,-h-w,1.8,tint);
+   }
+  }
+ }else{
+  c.translate(0,-115);c.rotate(-1.55+t*.011);
+  for(let i=0;i<16;i++){
+   const r=68+travel*(54+rand(i)*71);
+   polygon(c,[38,-4,r,0,38,4],i%3?'#ffc2785c':'#fff4c18c');
+   if(i%3===0)shine(c,r,0,7,tint);
+   c.rotate(Math.PI/16);
+  }
+ }
+}
+export function awaken(c,p,age,front=false){
+ if(!(age>=0&&age<60)||!forms[p.style]||p.action==='ko')return;
+ const tint=forms[p.style][0],t=age-13,charge=unit(age/13);
+ const flash=unit(1-Math.abs(t)/8),h=p.crouch?62:99;
+ c.save();c.translate(p.x,floor-p.y);c.lineCap=c.lineJoin='round';
+ c.globalAlpha*=unit(age/4)*unit((60-age)/26);
+ if(!front){
+  if(t<0)for(let i=0;i<36;i++){
+   const a=i*2.4+charge*.38,r=10+(1-charge*charge)*(72+rand(i)*83);
+   const dx=Math.cos(a),dy=Math.sin(a)*.75;
+   line(c,dx*r,dy*r-h,dx*(r+18),dy*(r+18)-h,.8+rand(i),tint);
+  }
+  haze(c,0,-h,44+66*charge,110+55*charge,tint,.35+flash*.65);
+  if(t>=0)for(const side of [-1,1]){
+   c.save();c.scale(side,1);releaseForm(c,p.style,t,tint);c.restore();
+  }
+ }else{
+  c.globalCompositeOperation='lighter';
+  haze(c,0,-h,183,6,silver,flash*.8);
+  haze(c,0,-h,42,27,tint,flash*.86);
+  // Two ripples skim the roof. Never attach a ground plane to a jump.
+  if(t>=0&&p.y<45){
+   c.translate(0,p.y);c.globalAlpha*=1-p.y/45;
+   for(const delay of [0,7]){
+    const u=unit((t-delay)/36),r=15+166*u*(2-u);
+    if(u<=0||u>=1)continue;
+    c.beginPath();c.ellipse(0,0,r,r*.122,0,0,tau);
+    c.lineWidth=4-3*u;c.strokeStyle=tint+hex((1-u)*.74);c.stroke();
+    c.lineWidth=1;c.strokeStyle=silver+hex(1-u);c.stroke();
+   }
+  }
+ }
+ c.restore();
+}
 export function drawAura(c,p,x,floor,t,front=false){
  if(!front&&p.style===0&&p.skill===2&&p.action==='punch')swordWake(c,p,x,floor);
  const form=forms[p.style];
@@ -418,11 +526,6 @@ export function drawAura(c,p,x,floor,t,front=false){
   if(p.style!==4&&p.style!==5){
    haze(c,0,-94,77+8*pulse,122,tint,.24+.09*pulse);
    if(!p.y)haze(c,0,-3,81,12,tint,.56);
-  }
-  if(elapsed<24){
-   const f=elapsed/24;
-   haze(c,0,-95,32+92*f,135,tint,.58*(1-f));
-   scatter(c,elapsed*.72,25,11+p.style,tint,1.52,2.1);
   }
  }
  paint(c,beat,front,tint,p);
