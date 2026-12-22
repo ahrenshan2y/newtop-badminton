@@ -92,7 +92,7 @@ export const styles=[
  {name:'极寒冰人',stats:stats(105,92,110,90),
   basic:basic('冰拳','命中延长硬直',{stun:17,push:4,damage:5,start:6,end:9,length:27,link:17,stop:5}),
   moves:[
-   {name:'冰层防御',hint:'3 秒挡下普通攻击和技能，投技及必杀可穿透',action:'block',type:'shield',start:0,end:7,length:8,shield:180,cool:600,reach:0},
+   {name:'冰层防御',hint:'持续 3 秒，挡下所有攻击，包括投技与必杀',action:'block',type:'shield',start:0,end:7,length:8,shield:180,cool:600,reach:0},
    shot('霜晶','减速 25%，持续 1.5 秒，不影响出招','bolt',9,{start:8,end:8,length:31,speed:16,stun:14,push:2,cool:35,chill:90}),
    superMove(shot('冰川涌','三重冰浪，冻结 3 秒','wave',7,{height:28,speed:21,chip:1,stun:180,push:1,freeze:true}),3,18,{damage:10,chip:3})]},
  {name:'暗影刺客',stats:stats(92,108,90,132),
@@ -763,7 +763,7 @@ function hit(s,{side,dir,y,move,skill=-1,last,blocked,armor,index,released,age})
  if(skill===2&&move.freeze&&target.freeze&&target.finisherTicks&&target.finisherBy===attacker.style){
   move={...move,stun:target.freeze};
  }
- if(target.shield&&skill!==2&&move.type!=='grab'){
+ if(target.shield){
   effect(s,1-side,'shield',target.x-dir*49,y,-1);
   return;
  }
@@ -942,7 +942,7 @@ export function step(s,masks=[0,0]){
     p.freeze--;
     if(s.hitstop&&p.stun>0)p.stun--;
    }
-   if(p.burn>0&&--p.burn%burnInterval===0)p.hp=Math.max(0,p.hp-1);
+   if(p.burn>0&&--p.burn%burnInterval===0&&!p.shield)p.hp=Math.max(0,p.hp-1);
   }
   if(s.hitstop){
    // Freeze poses and physical motion, never the match clock or timed effects.

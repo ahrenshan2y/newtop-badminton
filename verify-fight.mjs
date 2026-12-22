@@ -1219,7 +1219,7 @@ test('平射不能抵消冰川涌，错开高度的低箭不破火弹',()=>{
   assert.ok(!a.pierceCd&&a.hp<a.maxHp);
  }
 });
-test('冰层防御可移动反击，拦截焰星且三秒后失效，投技和必杀穿透',()=>{
+test('冰层防御可移动反击，拦截焰星且三秒后失效，投技和必杀也会被挡下',()=>{
  const s=ready(155,[5,4]),[p,q]=s.players;
  step(s,[128,128]);assert.equal(p.shield,180);assert.equal(p.cool[0],600);
  run(s,16);assert.equal(p.hp,p.maxHp);assert.equal(p.burn,0);
@@ -1232,7 +1232,8 @@ test('冰层防御可移动反击，拦截焰星且三秒后失效，投技和�
   const game=ready(70,[2,5]),[attacker,defender]=game.players;
   attacker.form=400;attacker.ultimateReady=true;
   step(game,[key,128]);run(game,cutinTicks+34);
-  assert.ok(defender.shield>0&&defender.hp<defender.maxHp);
+  assert.ok(defender.shield>0&&defender.hp===defender.maxHp);
+  assert.equal(attacker.combo,0);assert.ok(!attacker.clean&&!defender.flight&&!defender.stun);
  }
 });
 test('大力冲拳双向跨全场，落下时追击，贴墙不提前反弹，防住首拳不追击',()=>{
@@ -1251,5 +1252,30 @@ test('大力冲拳双向跨全场，落下时追击，贴墙不提前反弹，�
   assert.deepEqual(strikes,guard?[]:[[23,0,5],[59,24,24]]);
   assert.equal(peak,guard?0:190);
  }
+});
+test('冰墙拦截九种必杀及破防投技，无伤害、位移和控制，过期后逐击恢复判定',()=>{
+ for(const id of styles.keys()){
+  const s=ready(100,[id,5]),[a,b]=s.players;
+  a.form=480;a.ultimateReady=true;
+  step(s,[64,128]);run(s,cutinTicks);
+  const start=b.x;
+  let blocked=0;
+  for(let i=0;i<165;i++){
+   step(s);
+   if(s.effects.some(e=>!e.age&&e.kind==='shield'))blocked++;
+   assert.ok(b.shield>0&&!b.stun&&!b.freeze&&!b.flight&&!b.burn&&!b.finisherTicks);
+   assert.equal(b.hp,b.maxHp);assert.equal(b.x,start);assert.equal(a.combo,0);
+  }
+  assert.ok(blocked>0,styles[id].name);
+ }
+ const s=ready(80,[2,5]),[a,b]=s.players;
+ step(s,[256,128]);run(s,30);assert.equal(b.hp,b.maxHp);
+ const grab=ready(80,[2,5]);
+ step(grab,[128,128]);run(grab,20);
+ assert.ok(grab.effects.some(e=>e.kind==='shield'));assert.equal(grab.players[1].hp,grab.players[1].maxHp);
+ const late=ready(100,[4,5]),[fire,ice]=late.players;
+ fire.form=480;fire.ultimateReady=true;ice.shield=25;
+ step(late,[64,0]);run(late,cutinTicks+20);assert.equal(ice.hp,ice.maxHp);
+ run(late,14);assert.ok(ice.hp<ice.maxHp&&ice.burn>0);
 });
 console.log('Verified '+n+' fighting groups.');
