@@ -623,15 +623,54 @@ function directionalPunch(q,id,a,move,variant){
  }
 }
 
+// Distinct contact silhouettes: rising sword, drawn bow, short hook,
+// open palm, uppercut, frost palm, crossing knives, hammer and staff.
+function pursuit(q,id,a,m){
+ const t=m.start,heavy=m.heavy;
+ const load=pulse(a,-1,t*.52,t*.56,t+.3),drive=pulse(a,0,t-1,t+2,m.length-3);
+ const snap=pulse(a,t-3,t,t+1.3,t+7);
+ layer(q,load,{h:62,lean:-.28,turn:.54,twist:.5,rear:[-17,21,17],front:[23,6,-14],blade:heavy?1.8:-.93});
+ layer(q,drive,{h:78,lean:.18,back:[-39,32,14],lead:[32,44,-14],turn:1.55,twist:2.08,nod:-.18});
+ if(m.projectile){archery(q,a,m,'air');return}
+ if(m.action==='kick'){
+  directionalKick(q,id,a,m,'air');
+  layer(q,snap,{lean:[0,-.55,-.13,-.39,-.62,-.25][id],twist:id===4?2.45:1.27,
+   lead:id===2?[64,39,-6]:[93,34,-13],back:[-36,id===3?41:22,16],frontToe:id===5?-.01:-.64});
+  return;
+ }
+ const contact=[
+  {rear:[46,heavy?-11:-29,9],blade:heavy?-.05:.22,depth:-.07},
+  {},{rear:[53,2,6],front:[15,9,-14],lean:.14},
+  {rear:[72,-18,8],front:[35,-22,-12],open:1,prayer:1,lean:.46},
+  {rear:[51,6,8],front:[9,-14,-13],tilt:.27,lean:-.1},
+  {front:[71,-28,-8],rear:[34,-17,16],twist:.73,open:1},
+  {lean:heavy?.57:.28,front:[55,-13,-10],rear:[52,-24,8],blade:heavy?.33:-.13,bow:heavy?-.35:.23},
+  {rear:[29,heavy?5:-37,12],lean:heavy?.57:.04,blade:heavy?-.13:.13,depth:-.1},
+  {rear:[32,heavy?-12:-31,8],twist:1.49,blade:heavy?-.04:.18,depth:-.1}
+ ];
+ layer(q,snap,contact[id]);
+}
 function action(q,p,id,a,air){
  const {action:name}=p;
  const variant=p.skill===-1?p.variant:'';
  const move=moveFor(p.style===id?p:{...p,style:id});
- if(name==='block'||name==='crouch'||(name==='walk'||name==='dash')&&p.guard){
+ if(name==='recover'){
+  layer(q,1-ease(a,5,10),{lean:.67,h:58,lead:[35,53,-12],back:[-21,35,16],rear:[22,-9,16],front:[16,3,-13]});
+ }else if(name==='jump'&&p.guard){
+  layer(q,1,{rear:[25,7,9],front:[31,5,-12],lean:-.22,lead:[38,49,-12]});
+ }else if(move?.type==='pursuit'){
+  pursuit(q,id,a,move);
+ }else if(variant==='throw'){
+  layer(q,pulse(a,-1,4,6,12),{lean:.69,h:55,rear:[61,-6,9],front:[56,-15,-9],open:1});
+  layer(q,pulse(a,5,10,14,30),{turn:2.44,twist:2.8,h:68,lean:-.57,rear:[-32,31,9],front:[-25,33,-11]});
+ }else if(name==='block'||name==='crouch'||(name==='walk'||name==='dash')&&p.guard){
   guard(q,p,id,a);
  }else if(name==='hurt'){
   hurt(q,p,a,air);
- }else if(name==='ko'){
+  if(p.flight)layer(q,.86,{lean:p.flight.wall?-1.03:-.63,lead:[43,48,-10],back:[4,32,10],rear:[-29,3,14]});
+ }else if(name==='ko'||name==='down'||name==='rise'){
+  if(name==='down')a=12+a*2;
+  if(name==='rise')a=20-1.6*a;
   layer(q,pulse(a,-1,5,6,16),{x:-9,h:69,lean:-.62,twist:.94,turn:1.08,
    rear:[7,-38,30],front:[42,-26,-19]});
   const down=ease(a,5,19);
@@ -639,6 +678,7 @@ function action(q,p,id,a,air){
    twist:1.56,turn:1.57,yaw:.18,
    back:[76,9,19],lead:[65,9,-18],backToe:.78,frontToe:.91,backOut:.75,
    rear:[39,-4,34],front:[46,-5,-32],blade:id===7?.078:.04,bow:.02,depth:.3,tip:-.38});
+  if(name==='rise')layer(q,pulse(p.age,1,7,9,14),{h:38,lean:.64,lead:[41,9,-14],back:[-24,9,15],front:[32,-65,-18],rear:[12,-11,16]});
  }else if(name==='win'){
   layer(q,ease(a,0,20),{x:0,h:92,lean:-.065,turn:.62,twist:.4,yaw:.43,
    rear:[-7,35,17],front:[31,46,-7],blade:.94,bow:1.14});

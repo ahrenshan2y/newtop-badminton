@@ -237,7 +237,7 @@ test('双方均能边退边挡，换边当帧改判后退方向，空中不防',
  a.x=b.x-3;a.y=120;
  step(s,[2,1]);
  assert.ok(a.x>b.x);assert.equal(b.dir,1);assert.equal(b.guard,true);
- step(s,[2,2]);assert.equal(b.guard,false);assert.equal(a.guard,false);
+ step(s,[2,2]);assert.equal(b.guard,false);assert.equal(a.guard,true); // airborne, now facing left
  step(s,[8,8]);assert.equal(a.guard,false);assert.equal(b.guard,true);
 });
 test('下蹲闪过高拳和高箭，低扫能打中，蹲防减伤且不受冰冻',()=>{
@@ -1030,5 +1030,76 @@ test('技能、出手帧、格挡和倒地使用对应姿势',()=>{
  }
  assert.equal(poseFrame({style:fighterIndex('p-4'),action:'kick',skill:0,age:10},10),12);
  assert.equal(poseFrame({style:fighterIndex('p-13'),action:'special',skill:2,age:15},15),12);
+});
+test('九人双向挑空、追击、击飞及撞墙补击，落地后保护至站稳',()=>{
+ assert.equal(new Set(styles.flatMap(k=>k.airMoves.map(m=>m.name))).size,18);
+ for(const id of styles.keys())for(const side of [0,1]){
+  let s=ready(90,side?[0,id]:[id,0]),tap=side?34:33;
+  const dir=side?-1:1,edge=side?arenaLeft:arenaRight;
+  s.players[side].x=edge-dir*240;s.players[1-side].x=edge-dir*150;
+  const events=[],moves=new Set();
+  let down=0,rise=0;
+  for(let i=0;i<145;i++){
+   step(s,side?[0,tap]:[tap,0]);tap=0;
+   const p=s.players[side],q=s.players[1-side];
+   if(p.variant==='drive'||p.variant==='lift')moves.add(moveFor(p).name);
+   assert.ok(q.y<=153&&q.y>=0&&Number.isInteger(poseFrame(p,i))&&Number.isInteger(poseFrame(q,i)));
+   for(const e of s.effects.filter(e=>!e.age&&['wall','hit','floor'].includes(e.kind))){
+    events.push(e.kind);
+    if(e.kind==='hit')tap=p.combo===1?16:p.combo===2?32:0;
+    if(e.kind==='wall'){assert.equal(q.x,edge);assert.ok(q.flight.speed*dir<0);tap=16}
+    if(e.kind==='floor')tap=16;
+    s=JSON.parse(JSON.stringify(s));
+   }
+   if(q.action==='down')down++;
+   if(q.action==='rise')rise++;
+  }
+  assert.deepEqual(events,['hit','hit','hit','wall','hit','floor'],styles[id].name);
+  assert.deepEqual([...moves],styles[id].airMoves.map(m=>m.name));
+  assert.equal(down,18);assert.equal(rise,14);assert.equal(s.players[1-side].action,'idle');
+ }
+});
+test('贴身摔可破防并越肩换边，远距离落空，低扫可防，站起后恢复行动',()=>{
+ const thrown=ready(),[p,q]=thrown.players;
+ step(thrown,[50,8]);run(thrown,7,[0,8]);assert.ok(q.flight?.toss);
+ assert.ok(q.x>p.x);run(thrown,17);assert.ok(q.x<p.x&&q.y>0);
+ run(thrown,65);assert.equal(q.action,'idle');
+ const miss=ready(170);run(miss,36,[50,0]);assert.equal(miss.players[1].hp,q.maxHp);
+ const guard=ready();run(guard,16,[544,8]);assert.ok(!guard.players[1].flight);
+ const fall=ready();run(fall,26,[544,0]);assert.equal(fall.players[1].action,'down');
+ run(fall,34);step(fall,[0,16]);assert.equal(fall.players[1].action,'punch');
+});
+test('二段跳限一次，空中后退防守，受身与虚化共享冷却',()=>{
+ const s=ready(330),[p]=s.players;
+ step(s,[4,0]);run(s,26);assert.ok(p.vy<0);
+ step(s,[5,0]);assert.ok(p.doubleJump&&p.vy>0&&p.guard);
+ run(s,3);const vy=p.vy;step(s,[4,0]);assert.equal(p.vy,vy-1);
+ run(s,45);assert.ok(!p.doubleJump&&!p.y);
+ for(const key of [1024,48]){
+  const game=ready(),victim=game.players[1];step(game,[33,0]);
+  run(game,22);assert.ok(victim.flight&&victim.vy<0);
+  step(game,[0,key|2]);assert.equal(victim.action,'recover');assert.equal(victim.phaseCd,phaseCooldown);
+  assert.ok(!victim.flight&&victim.vx>0);run(game,30);assert.equal(victim.action,'idle');
+ }
+ const quick=ready();run(quick,26,[544,0]);step(quick,[0,1024]);
+ assert.equal(quick.players[1].action,'rise');
+});
+test('变身后近战完整命中才能提前接必杀，不能绕过一次限制',()=>{
+ for(const block of [0,8]){
+  const s=ready(80,[4,0]),p=s.players[0];p.energy=100;
+  step(s,[2048,0]);step(s,[256,block]);run(s,17,[0,block]);
+  step(s,[64,block]);run(s,6,[0,block]);assert.equal(!!s.cutin,!block);
+  if(!block){assert.equal(p.ultimateReady,false);assert.equal(p.skill,2)}
+ }
+});
+test('追击期间提前点腿能接上，按住拳无法自动追打',()=>{
+ for(const id of styles.keys())for(const delay of [6,12,19,25,null]){
+  const game=ready(100,[id,5]);let hits=0;
+  for(let i=0;i<80;i++){
+   step(game,[i===0?33:i===10||!delay&&i>10?16:i===10+delay?32:0,0]);
+   if(game.effects.some(e=>!e.age&&e.kind==='hit'))hits++;
+  }
+  assert.equal(hits,delay?3:2,styles[id].name);
+ }
 });
 console.log('Verified '+n+' fighting groups.');

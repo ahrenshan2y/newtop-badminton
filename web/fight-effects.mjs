@@ -272,7 +272,18 @@ export function impact(c,e){
  const block=e.kind==='guard',fire=e.style===4,ice=e.style===5;
  c.save();c.translate(e.x,floor-e.y);c.lineCap='round';
  c.globalAlpha*=1-age*age;
- if(e.kind==='phase'){
+ if(e.kind==='wall'||e.kind==='floor'){
+  const wall=e.kind==='wall';
+  if(wall&&e.x>480)c.scale(-1,1);
+  const r=t+1;
+  haze(c,wall?r:0,0,wall?20:52,wall?52:10,'#ffe5af',unit(1-t/9)*.78);
+  for(let i=0;i<17;i++){
+   const x=(wall?1:i%2?1:-1)*r*(1+rand(seed+i)*4);
+   const y=(wall?rand(i+8)-.5:-rand(i+8))*r*(wall?9:2);
+   if(i%3)line(c,x,y,x*.6,y*.6,1.3,wall?amber:silver);
+   else mist(c,x,y,10+r,t,dust,.4);
+  }
+ }else if(e.kind==='phase'){
   const color=forms[e.style][0];
   haze(c,0,0,30+t,94-t*2,color,.36*(1-age));
   scatter(c,t,17,seed,color,.7,1);

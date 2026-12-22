@@ -400,6 +400,28 @@ try{
    }
   }
  });
+ await check('联机浮空、撞墙、倒地与起身逐帧重连保持一致',async()=>{
+  const {code}=await open();await ready(code);
+  const game=JSON.parse(DB.sqlite.prepare('SELECT data FROM duel_rooms WHERE code=?').get(code).data);
+  const {state}=game,[a,b]=state.players;
+  a.x=962;b.x=1052;
+  DB.sqlite.prepare('UPDATE duel_rooms SET data=? WHERE code=?').run(JSON.stringify(game),code);
+  const start=now,events=[];let tap=33;
+  for(let frame=1;frame<=130;frame++){
+   if(tap)await sync(code,0,{seq:frame,mask:0,taps:tap});
+   now=start+Math.ceil(frame*1000/60);
+   step(state,[tap,0]);tap=0;
+   assert.deepEqual((await sync(code,frame%2)).state,state);
+   for(const e of state.effects.filter(e=>!e.age&&['wall','hit','floor'].includes(e.kind))){
+    events.push(e.kind);
+    if(e.kind==='hit')tap=a.combo===1?16:a.combo===2?32:0;
+    if(e.kind==='wall')tap=16;
+    assert.deepEqual((await enter(code)).state,state);
+   }
+  }
+  assert.deepEqual(events,['hit','hit','hit','wall','hit','floor']);
+  assert.equal(b.action,'idle');
+ });
  await check('联机挥斩命中可接雷切，停顿中分包搓招和重连不留防守空隙，起手被挡则无连击',async()=>{
   for(const guarded of [false,true]){
    const {code}=await open();

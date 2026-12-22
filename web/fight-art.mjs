@@ -167,7 +167,16 @@ function techniqueFrame(id,skill,move,age){
 export function poseFrame(p,t){
  const {style:id,action,age,skill}=p;
  const rest=ready[id];
+ if(p.variant==='throw')return age<4?5:age<9?7:age<16?13:rest;
+ if(p.variant==='lift'||p.variant==='drive'){
+  const m=moveFor(p),dt=age-m.start;
+  const key=m.heavy?[6,9,8,9,9,9,6,13,6]:[7,7,13,7,6,7,13,7,13];
+  if(dt<0)return dt< -3?10:id===1&&!m.heavy?6:m.action==='kick'?8:5;
+  return dt<5?key[id]:dt<9?11:p.y?8:rest;
+ }
  switch(action){
+  case 'down':return age<3?14:15;
+  case 'rise':return age<3?15:age<10?10:4;
   case 'idle':return idle(id,t);
   case 'win':return age<12?rest:0;
   case 'walk':{
@@ -175,7 +184,8 @@ export function poseFrame(p,t){
    if(p.vx*p.dir<0)return 1;
    return [2,0,1,3,1,0][Math.floor(age*(styles[id].stats.speed/100)/5)%6];
   }
-  case 'jump':return p.vy>12?8:p.vy< -11?10:11;
+  case 'recover':return age<5?11:8;
+  case 'jump':return p.guard?4:p.vy>12?8:p.vy< -11?10:11;
   case 'phase':return age<1?10:age<8?3:1;
   case 'dash':return age<2?10:3;
   case 'ko':return age<7||p.y>0?14:15;
@@ -558,7 +568,7 @@ export function drawFighters(c,s,faces=[],labels=[],subtick=0,moment=null,screen
   return {...p,x:stageX(camera,clamp(p.x+sign*space,arenaLeft-7,arenaRight+7)),age:p.age+(moment?0:subtick)};
  });
  for(const p of players){
-  shadow(c,p.x,floor,p.y,p.action==='ko');
+  shadow(c,p.x,floor,p.y,p.action==='ko'||p.action==='down');
   if(!actors.has(p.style))loadActor(p.style);
  }
  const effects=front=>{
@@ -596,7 +606,7 @@ export function drawFighters(c,s,faces=[],labels=[],subtick=0,moment=null,screen
  for(const e of s.effects){
   // Contacts use the victim's foot adjustment. Other particles stay
   // attached to the event's original position as the camera moves.
-  const shift=e.stop?players[1-e.side].x-stageX(camera,s.players[1-e.side].x):0;
+  const shift=e.kind==='hit'||e.kind==='guard'?players[1-e.side].x-stageX(camera,s.players[1-e.side].x):0;
   const x=stageX(camera,e.x)+shift;
   impact(c,x===e.x?e:{...e,x});
  }

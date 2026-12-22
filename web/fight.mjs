@@ -1,13 +1,17 @@
 import {introFrame,introHUD} from './fight-cutin.mjs';
 import {bindStick,bindStrike,mergePress} from './fight-stick.mjs';
 import {watchRotation} from './fight-display.mjs';
-import {initial,step,bot,styles,barCount,roundSeconds,formNames,formTicks,finisherDuration,commandNames} from './fight-engine.mjs';
+import {initial,step,bot,styles,barCount,roundSeconds,formNames,formTicks,finisherDuration,commandNames,moveFor} from './fight-engine.mjs';
 import {palette,movesFor} from './fight-picker.mjs';
 import {drawFighters,prepare3D} from './fight-art.mjs';
 import {available,avatar} from './chess-players.mjs';
 export {initial};
 
 export const rules=[
+ '<strong>浮空连击</strong>　后＋腿挑空，松开后按拳追击，再按腿击飞。靠墙反弹时再按拳可补一击。一次浮空最多追击三次、反弹一次。',
+ '<strong>空中防守</strong>　跳起后再按上可二段跳，空中按后防守。被挑空后下落时或倒地时按 L 或拳＋腿受身，可配合方向移动。受身与虚化共用冷却，冰冻、强制击飞及追击耗尽时须等落地。',
+ '<strong>必杀衔接</strong>　变身期间近战招式完整命中后，可按必杀跳过收招。每次变身仍限一次。',
+ '<strong>投技与倒地</strong>　贴身向前同时按拳、腿可过肩摔。下＋腿扫倒对手。倒地和起身时短暂无敌，站稳后可以行动。',
  '<span class="ft-input-tip"><strong>地面指令</strong>　先下蹲，0.3 秒内接前＋拳或后＋腿。摇杆可从下滑到斜前或斜后。前为角色面朝方向，换边后相反。</span>',
  `每局 ${roundSeconds} 秒，三局两胜。每人 ${barCount} 条体力，全部耗尽即倒地。时间到时剩余体力比例较高者胜，三局胜场相同则平局。`,
  '<strong>1P / 联机</strong>　A D 移动，W 上跳，S 下蹲。J 拳击，K 腿击，L 虚化，U / H 技能，O 变身，I 必杀。',
@@ -32,6 +36,7 @@ export function guide(g){
   return `<span class="ft-move-card ft-p${i}">
    <strong>${i?'蓝方':'红方'} · ${style.name}<small>${formNames[id]}</small></strong>
    <span class="ft-link"><b>近身连招</b>${keys[0]} 命中 → ${keys[style.follow+1]}　${style.moves[style.follow].name}</span>
+   <span class="ft-link"><b>浮空连招</b>后＋腿 → 拳 · ${style.airMoves[0].name} → 腿 · ${style.airMoves[1].name}</span>
    ${rows.slice(4).join('')}${rows.slice(0,4).join('')}</span>`;
  });
  return info.length?['<span class="ft-move-book">'+info.join('')+'</span>',...rules]:rules;
@@ -142,10 +147,13 @@ function gauge(parent,side,g,faces,hero){
   const mark=p.finisherTicks>0?styles[p.finisherBy]?.moves[2]?.name:'';
   if(hitName.hidden===!!mark)hitName.hidden=!mark;
   if(mark)say(hitName,'必杀 · '+mark);
-  const attack=p.skill===3||p.skill===4?styles[p.style].moves[p.skill]?.name:
+  const attack=['drive','lift','throw'].includes(p.variant)?moveFor(p)?.name:
+   p.skill===3||p.skill===4?styles[p.style].moves[p.skill]?.name:
    commandNames[p.variant]?.[p.action==='punch'?0:p.action==='kick'?1:-1];
   const pending=p.action==='jump'&&((p.queued&(128|256))||(p.queued&64&&p.ultimateReady));
-  const nextPose=s.phase!=='fight'||p.freeze?'':pending?'落地出招':p.action==='phase'?'虚化':p.superArmor?'霸体':attack||
+  const nextPose=s.phase!=='fight'||p.freeze?'':p.action==='recover'?'受身':p.action==='down'?'倒地':p.action==='rise'?'起身保护':
+   p.flight?(p.flight.wall?'击飞':p.flight.bounced?'撞墙反弹':p.flight.left?'浮空':'落地中'):
+   pending?'落地出招':p.action==='phase'?'虚化':p.superArmor?'霸体':attack||
    (p.crouch?(p.guard?'蹲防':'下蹲'):p.guard?(p.action==='walk'?'后撤防守':'防守'):'');
   if(pose!==nextPose){
    pose=nextPose;
@@ -366,7 +374,11 @@ export function mount(parent,g,{tone,getAudio,finish,blocked,poke}){
    if(contact){
     const level=e.stop||(e.kind==='guard'?2:e.skill===2?7:e.skill>=0?5:3);
     if(level>weight){weight=level;dir=e.dir||s.players[e.side].dir}
-   }else if(e.kind==='jump')tone(165,380,.1,.036);
+   }else if(e.kind==='wall'){
+    weight=Math.max(weight,7);dir=-s.players[e.side].dir;
+    tone(121,32,.24,.14);tone(410,73,.09,.04,.035);
+   }else if(e.kind==='floor')tone(92,31,.18,.12);
+   else if(e.kind==='jump')tone(165,380,.1,.036);
    else if(e.kind==='dash')tone(190,71,.1,.05);
    else if(e.kind==='phase'){
     tone(580,87,.13,.06);

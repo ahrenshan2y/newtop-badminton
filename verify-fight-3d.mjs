@@ -95,6 +95,19 @@ for(const [id,style] of styles.entries()){
  assert.ok(rest.length>=13);
  const signature=rest.map(m=>m.geometry.attributes.position.count).join();
  signatures.add(signature);
+ for(const [variant,action,length] of [
+  ['lift',style.airMoves[0].action,24],['drive',style.airMoves[1].action,31],
+  ['throw','punch',35],['','down',18],['','rise',14],['','recover',10]
+ ]){
+  for(let age=0;age<length;age++){
+   const state={...p,action,variant,age,y:['lift','drive','recover'].includes(variant||action)?24:0};
+   model.update(state,age,null,false);
+   model.root.updateMatrixWorld(true);
+   for(const mesh of meshes())assert.ok(mesh.matrixWorld.elements.every(Number.isFinite));
+   const frame=poseFrame(state,age);assert.ok(Number.isInteger(frame)&&frame>=0&&frame<16);
+   count++;
+  }
+ }
  for(const [i,move] of [style.basic,...style.moves].entries()){
   p.action=move.action;p.skill=i-1;p.form=i===3?formTicks:0;
   for(let t=0;t<=move.length;t+=.5){
