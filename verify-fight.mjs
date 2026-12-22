@@ -766,6 +766,42 @@ test('普通拳命中可衔接指令技，落空要收招，共用冷却且长�
  run(held,180,[512|2|16,0]);assert.equal(held.players[0].skill,-1);
  assert.equal(held.players[1].maxHp-held.players[1].hp,15);
 });
+test('九种近身连招可在第一击停顿时输入，左右换边与重连后仍能在对手防守前连上',()=>{
+ for(const [id,style] of styles.entries())for(const gap of [80,110])for(const side of [0,1]){
+  let s=ready(gap,side?[0,id]:[id,0]);
+  const mask=(key,response=0)=>side?[response,key]:[key,response];
+  const follow=style.moves[style.follow];
+  const command=[128,256,null,(side?1:2)|16,(side?2:1)|32][style.follow];
+  step(s,mask(16));
+  for(let i=0;i<18&&!s.hitstop;i++)step(s);
+  assert.ok(s.players[side].linkAt>0,style.name);
+  step(s,mask(style.follow>=3?512:0,8));
+  s=JSON.parse(JSON.stringify(s));
+  step(s,mask(command,8));
+  let landed=0;
+  for(let i=0;i<45;i++){
+   step(s,mask(0,8));
+   if(!landed)assert.ok(s.players[1-side].stun>0,style.name);
+   if(s.effects.some(e=>!e.age&&e.kind==='hit'&&e.side===side&&e.skill===style.follow))landed++;
+  }
+  assert.equal(landed,follow.hits??1,follow.name);
+ }
+});
+test('打空、格挡、装甲和上一箭残留不能触发命中接招',()=>{
+ for(const mode of ['blocked','armor','miss']){
+  const s=ready(mode==='miss'?420:80,[0,2]),p=s.players[0];
+  step(s,[16,mode==='blocked'?8:mode==='armor'?256:0]);
+  run(s,6,[0,mode==='blocked'?8:0]);
+  assert.equal(p.linkAt,0);
+  step(s,[512,0]);step(s,[2|16,0]);run(s,10);
+  assert.equal(p.skill,-1);assert.equal(p.cool[0],0);
+ }
+ const s=ready(590,[1,0]),p=s.players[0];
+ step(s,[16,0]);run(s,31);step(s,[16,0]);
+ for(let i=0;i<13&&!s.hitstop;i++)step(s);
+ assert.ok(s.hitstop>0&&p.action==='punch');
+ assert.equal(p.linkAt,0);
+});
 test('雷切的挑剑判定高于第一斩，锻钢连打只在末拳破防',()=>{
  const a=cast(0,3),b=cast(2,3,80,8);
  const heights=[],kinds=[];

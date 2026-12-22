@@ -23,7 +23,7 @@ export const rules=[
 export function guide(g){
  const info=(g?.styles||[]).map((id,i)=>{
   const style=styles[id],second=g.mode==='local'&&i;
-  const keys=[second?'1':'J',...movesFor(second)];
+  const keys=[globalThis.matchMedia?.('(pointer:coarse)').matches?'拳':second?'1':'J',...movesFor(second)];
   const rows=[style.basic,...style.moves].map((move,j)=>{
    const shares=j>=4?'<em>与'+style.moves[j-4].name+'共用冷却</em>':'';
    return `<span class="ft-move-row"><kbd>${keys[j]}</kbd>
@@ -31,6 +31,7 @@ export function guide(g){
   });
   return `<span class="ft-move-card ft-p${i}">
    <strong>${i?'蓝方':'红方'} · ${style.name}<small>${formNames[id]}</small></strong>
+   <span class="ft-link"><b>近身连招</b>${keys[0]} 命中 → ${keys[style.follow+1]}　${style.moves[style.follow].name}</span>
    ${rows.slice(4).join('')}${rows.slice(0,4).join('')}</span>`;
  });
  return info.length?['<span class="ft-move-book">'+info.join('')+'</span>',...rules]:rules;

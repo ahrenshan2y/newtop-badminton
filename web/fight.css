@@ -463,6 +463,8 @@ body[data-game=fight]{
 .ft-move-card strong,.ft-move-row{display:flex;align-items:center;gap:8px;padding:7px 0;color:var(--ivory)}
 .ft-move-card strong{justify-content:space-between;color:var(--team);font-size:16px}
 .ft-move-card strong small{font-weight:550;font-size:12px}
+.ft-link{display:block;color:var(--ivory);font-size:13px;padding:4px 0 8px;line-height:1.45}
+.ft-link b{color:var(--team);margin-right:10px}
 .ft-move-row{border-top:1px solid var(--line);font-size:14px}
 .ft-move-row kbd{
  flex:none;width:70px;text-align:center;padding:4px 0;border-radius:5px;border:1px solid var(--line);

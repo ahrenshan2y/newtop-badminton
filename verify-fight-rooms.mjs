@@ -400,6 +400,44 @@ try{
    }
   }
  });
+ await check('联机挥斩命中可接雷切，停顿中分包搓招和重连不留防守空隙，起手被挡则无连击',async()=>{
+  for(const guarded of [false,true]){
+   const {code}=await open();
+   await ready(code);
+   const game=JSON.parse(DB.sqlite.prepare('SELECT data FROM duel_rooms WHERE code=?').get(code).data);
+   const {state}=game,[a,b]=state.players;
+   b.x=a.x+80;
+   DB.sqlite.prepare('UPDATE duel_rooms SET data=? WHERE code=?').run(JSON.stringify(game),code);
+   const start=now,heights=[];
+   await sync(code,0,{seq:1,mask:0,taps:16});
+   if(guarded)await sync(code,1,{seq:1,mask:8});
+   for(let frame=1;frame<=48;frame++){
+    // The defender starts holding guard immediately after the first hit.
+    // Renew the input lease so the final strike also tests active defence.
+    if(frame===8||frame===30)await sync(code,1,{seq:frame,mask:8});
+    const tap=frame===1?16:frame===8?512:frame===9?2|16:0;
+    if(frame===8||frame===9)await sync(code,0,{seq:frame,mask:0,taps:tap});
+    now=start+Math.ceil(frame*1000/60);
+    step(state,[tap,guarded||frame>=8?8:0]);
+    const client=await sync(code,frame%2);
+    assert.deepEqual(client.state,state);
+    if(frame===7){
+     assert.equal(a.age,6);assert.equal(state.hitstop,guarded?2:5);
+     assert.equal(b.maxHp-b.hp,guarded?0:6);
+    }
+    if(frame===9)assert.deepEqual((await enter(code)).state,state);
+    for(const e of client.state.effects)if(e.age===0&&e.kind==='hit'){
+     heights.push(e.y);
+     if(heights.length===2)assert.deepEqual((await enter(code)).state,state);
+     if(heights.length===3)assert.equal(b.vy,8);
+    }
+   }
+   assert.deepEqual(heights,guarded?[]:[118,69,110]);
+   assert.equal(a.combo,guarded?0:3);
+   assert.equal(a.cool[0]>0,!guarded);
+   if(!guarded)assert.equal(b.maxHp-b.hp,21);
+  }
+ });
  await check('联机虚化穿身换边和方向出招可重连，双端仍与本地一致',async()=>{
   const {code}=await open();
   await ready(code);

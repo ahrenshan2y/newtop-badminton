@@ -131,7 +131,13 @@ const techniques=[
  [sequence(shot('双星轨','高低双星，封锁跳跃','fan',6,{heights:[151,70],speed:20,push:2,gain:8,cool:129}),2,10,{damage:8,push:6}),
   shot('星移','后撤穿刺，击退追兵','fade',13,{speed:25,height:92,push:11,breaks:true,cool:151})]
 ];
-styles.forEach(({moves},i)=>moves.push(...techniques[i]));
+// Only this route may cancel a clean hit early. A block, armored contact
+// or whiff leaves time for retaliation. Keep one source for the move book.
+const followUps=[3,3,3,3,4,3,3,1,0];
+styles.forEach((style,i)=>{
+ style.moves.push(...techniques[i]);
+ style.follow=followUps[i];
+});
 export const commandNames={
  forward:['突进拳','冲膝踢'],back:['撤步拳','迎击腿'],air:['腾空拳','飞身踢'],low:['蹲直拳','扫堂腿']
 };
@@ -244,6 +250,7 @@ function motion(p,m,target){
  }
 }
 const attackMask=p=>PUNCH|KICK|(p.cool[0]?0:128)|(p.cool[1]?0:256);
+const skillIndex=intent=>intent&SPECIAL?2:intent&128?0:intent&256?1:intent&QUARTER_F?3:intent&QUARTER_B?4:-1;
 // A key down is one attack, even during impact. Ignore overlapping presses
 // less than 100 ms apart instead of turning a flurry into a stored combo.
 function press(s,p,keys){
@@ -317,8 +324,10 @@ function control(s,side,keys){
  }
  if(p.action==='phase'&&p.age<phaseTicks){p.vx=p.dash*phaseSpeed;return}
  const intent=p.queued&moves;
- const cancel=p.skill===-1&&!p.variant&&p.action==='punch'&&p.landed&&p.age>=move.link&&p.age<move.length&&
-  ((intent&(KICK|GROUND_SKILLS))||(intent&PUNCH&&p.chain<(p.style===6?3:2)));
+ const route=skillIndex(intent);
+ const cancel=p.skill===-1&&!p.variant&&p.action==='punch'&&p.age<move.length&&
+  (route===styles[p.style].follow?p.linkAt>0&&p.age>=p.linkAt:
+   p.landed&&p.age>=move.link&&((intent&(KICK|GROUND_SKILLS))||(intent&PUNCH&&p.chain<(p.style===6?3:2))));
  if(move&&p.age<move.length&&!cancel){
   p.guard=p.action==='block';
   if(p.skill>=0)motion(p,move,s.players[1-side]);
@@ -359,14 +368,14 @@ function control(s,side,keys){
   effect(s,side,'jump',p.x,1);
  }
  const airborne=p.y>0||p.vy>0;
- const index=airborne?-1:intent&SPECIAL?2:intent&128?0:intent&256?1:intent&QUARTER_F?3:intent&QUARTER_B?4:-1;
+ const index=airborne?-1:route;
  const skill=styles[p.style].moves[index];
  const action=skill?skill.action:intent&KICK?'kick':intent&PUNCH?'punch':null;
  if(action){
   if(!skill)p.variant=airborne?'air':(keys|p.queued)&CROUCH?'low':steer===p.dir?'forward':steer?'back':'';
   p.chain=cancel?p.chain+1:1;
   p.action=action;p.age=0;
-  p.queued=0;p.landed=false;p.contacts=0;p.contactAt=0;
+  p.queued=0;p.landed=false;p.contacts=0;p.contactAt=0;p.linkAt=0;
   if(skill){
    p.skill=index;
    p.guard=action==='block';
@@ -530,7 +539,7 @@ function impactPause(move,index){
  if(!index||index===move.hits-2&&move.hits%2)return 7;
  return index%2?5:9;
 }
-function hit(s,{side,dir,y,move,skill=-1,last,blocked,armor,index,released}){
+function hit(s,{side,dir,y,move,skill=-1,last,blocked,armor,index,released,age}){
  if(last&&move.finish)move={...move,...move.finish};
  const attacker=s.players[side],target=s.players[1-side];
  // The first ice wave to connect owns the three-second freeze. Follow-up
@@ -571,6 +580,18 @@ function hit(s,{side,dir,y,move,skill=-1,last,blocked,armor,index,released}){
  // A confirmed super trades at full damage, including fire. Keep its
  // timeline intact even against a launcher, grab or incoming ice shot.
  if(!armor&&!target.superArmor){
+  // Contact belongs to this swing only. In particular a distant arrow
+  // fired on the previous attack cannot unlock a later, unrelated shot.
+  const style=styles[attacker.style];
+  if(move===style.basic&&moveFor(attacker)===move&&!attacker.y&&!target.y&&
+   (move.type!=='arrow'||attacker.age===move.start+age-1)){
+   const next=style.moves[style.follow];
+   // Keep the impact pose before cancelling recovery. Leave at least one
+   // stun frame at the next contact for a correctly timed close-range link.
+   const flight=next.action==='special'?2:0;
+   const hold=Math.max(1,Math.min(3,move.stun-next.start-flight-1));
+   attacker.linkAt=attacker.age+hold;
+  }
   if(move.freeze)target.freeze=Math.max(target.freeze,move.stun);
   // Give the defender an opening after a long uninterrupted string. At a wall
   // the striker absorbs some recoil rather than pinning the defender in place.
