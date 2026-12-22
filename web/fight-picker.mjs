@@ -108,7 +108,7 @@ function profileCard(seat,mode){
 
 // The roster provides identity and photos. The engine is the sole source of
 // the associated character, stats and moves for local play and the room server.
-export function chooseFighters(root,submit,mode,seat=0){
+export function chooseFighters(root,submit,mode,seat=0,localPlayers=null){
  const online=mode==='online',sides=online?[seat]:[0,1];
  const storage='rooftop-fighters-'+mode+(online?seat:'');
  root.className='fp-pick'+(online?' fp-online':'');
@@ -116,7 +116,7 @@ export function chooseFighters(root,submit,mode,seat=0){
  let selection=[],active=0,auto=!online;
  async function load(force=false){
   root.textContent='正在读取选手…';
-  const players=(await roster(force)).filter(r=>r.id&&fighterIndex(r.id)>=0);
+  const players=(localPlayers||await roster(force)).filter(r=>r.id&&fighterIndex(r.id)>=0);
   if(!root.isConnected)return;
   if(players.length<sides.length){
    root.innerHTML='<div class="fp-missing">暂时没有足够的选手资料。<button type="button" class="secondary">重新读取</button></div>';

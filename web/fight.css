@@ -1,3 +1,11 @@
+#sheet-body .peer-tip{font-size:14px;color:#cbc6bc}
+#pair-code,#peer-video{display:block;margin:auto;width:min(100%,55svh,380px);border-radius:8px}
+#peer-video:not([src]){max-height:44svh}
+#pair-code{image-rendering:pixelated}
+#sheet-body details textarea{display:block;width:100%;height:78px;padding:8px;margin:8px 0;color:#fff;background:#12181e;border:1px solid #ffffff40;border-radius:6px;resize:none;font:14px monospace}
+#sheet-body summary{cursor:pointer;color:var(--accent);font-size:14px}
+#sheet-body #phone-pair{gap:9px}
+#phone-pair svg{width:22px;height:22px}
 /* Keep the roof and the actor sprites on separate layers. Only the scenery
    gets the dusk color grade, so skin tones and player avatars stay intact. */
 body[data-game=fight]{

@@ -1,3 +1,4 @@
+import {directMenu} from './fight-pair.mjs';
 import {API_BASE} from './config.mjs';
 import {createChat} from './duel-chat.mjs';
 import {localRoles,onlineRole,refreshFaces} from './chess-players.mjs';
@@ -27,7 +28,9 @@ function alertText(text){
  if(!sheet.open){toast(text);return}
  $('#sheet-error').textContent=text;$('#sheet-error').hidden=!text;
 }
+let cancelPair;
 function closeSheet(){
+ cancelPair?.();cancelPair=null;
  modal='';sheet.close();content.replaceChildren();
 }
 function box(id,title,html,closable=true){
@@ -102,7 +105,7 @@ function showHall(){
  $('#full').hidden=!document.fullscreenEnabled;
  const g=current;
  current=null;
- if(g){g.gone=true;clearTimeout(g.response);clearTimeout(g.ai);clearTimeout(g.poll);g.view?.destroy();chat.stop()}
+ if(g){g.gone=true;g.peer?.stop();clearTimeout(g.response);clearTimeout(g.ai);clearTimeout(g.poll);g.view?.destroy();chat.stop()}
  closeSheet();surface.replaceChildren();
  $('#hall').hidden=$('#bracket').hidden=$('.brand-home').hidden=false;
  $('#table').hidden=$('#leave-game').hidden=$('.options').hidden=$('#game-title').hidden=true;
@@ -111,7 +114,7 @@ function showHall(){
  history.replaceState(null,'',path());
 }
 function select(kind){
- if(kind!=='pool')roster();
+ if(kind==='chess'&&navigator.onLine!==false)roster();
  document.body.dataset.game=kind;
  history.replaceState(null,'',path(kind));
  box('choose',titles[kind],`<div class="choice-grid">
@@ -119,13 +122,20 @@ function select(kind){
   ${button('local',icon('pair')+'同屏双人','choice')}
   ${button('create',icon('online')+'创建房间','choice')}
   ${button('room-join',icon('join')+'加入房间','choice')}
- </div>${button('how',icon('help')+'玩法说明','minor')}`);
+ </div>${kind==='fight'&&isSecureContext&&'RTCPeerConnection' in window?button('phone-pair',icon('pair')+'双手机直连 · 无需电脑','primary'):''}${button('how',icon('help')+'玩法说明','minor')}`);
  const local=mode=>kind!=='pool'?chooseSeats(mode,kind):startLocal(kind,mode);
  $('#solo').onclick=()=>local('solo');
  $('#local').onclick=()=>local('local');
  $('#create').onclick=()=>roomForm(kind,'create');
  content.querySelector('#room-join').onclick=()=>roomForm(kind,'join');
  $('#how').onclick=()=>rules(kind,true);
+ const phone=$('#phone-pair');
+ if(phone)phone.onclick=()=>{
+  cancelPair?.();
+  const directURL=new URL(path('fight'));directURL.searchParams.set('direct','1');
+  history.replaceState(null,'',directURL.href);
+  cancelPair=directMenu({box,content,arenaPicker,arenas,select,play:playDirect,error:alertText});
+ };
 }
 for(const btn of document.querySelectorAll('.poster[data-game]'))btn.onclick=()=>select(btn.dataset.game);
 const arenas={roof:'城市天台',forest:'竹林飞瀑',beach:'落日海滩'};
@@ -166,6 +176,16 @@ function chooseSeats(mode,kind){
  }
  $('#back-modes').onclick=()=>select(kind);
 }
+async function playDirect(peer,side,roles){
+ const g=current=gameState('fight','online');
+ Object.assign(g,{peer,side,roles,code:'手机直连'});
+ peer.onend=()=>{if(current===g)remoteEnded(g,'手机连接已断开，请重新配对')};
+ try{
+  const data=await peer.request('sync',{});
+  if(g!==current)return;
+  await receive(g,data);poll(g);
+ }catch{if(g===current)remoteEnded(g,'无法同步对局，请重新配对')}
+}
 function gameState(kind,mode){
  return {kind,mode,game:games[kind],online:mode==='online',side:0,rev:-1,
   restartBy:null,undoBy:null,undoDepth:0,speaker:0,history:[],animating:false,writing:false,view:null,state:null,phase:'',chatStarted:false};
@@ -186,7 +206,10 @@ function mount(g){
  window.scrollTo(0,0);
  $('#play-mode').hidden=g.online;$('#room-id').hidden=!g.online;
  $('#play-mode').textContent=g.mode==='solo'?'单人练习':'同屏双人';
- if(g.online)$('#room-id').innerHTML=g.code+icon('copy');
+ if(g.online){
+  $('#room-id').disabled=!!g.peer;
+  $('#room-id').innerHTML=g.peer?'手机直连':g.code+icon('copy');
+ }
  if(g.kind==='fight'){
   $('#full').hidden=!canExpand;
   g.view=fight.mount(surface,g,{
@@ -444,6 +467,7 @@ $('#leave-game').onclick=()=>{
 // The Worker returns the adjudicated state and the action to animate.
 const roomKey=(kind,code)=>'table-'+kind+'-'+code;
 async function request(g,op,extra={},ctrl=new AbortController()){
+ if(g.peer)return g.peer.request(op,extra);
  let response,data;
  const timeout=setTimeout(()=>ctrl.abort(),g.kind==='fight'&&op==='sync'&&extra.seq?2400:8500);
  try{
@@ -463,7 +487,7 @@ function forget(g){
 }
 function leave(){
  const g=current;
- if(g?.online){
+ if(g?.online&&!g.peer){
   forget(g);request(g,'leave').catch(()=>{});
  }
  showHall();
@@ -659,7 +683,7 @@ function poll(g,immediate=false){
    return;
   }
   clearTimeout(g.poll);
-  const gap=document.hidden?1800:g.offline?Math.min(1800,300*2**Math.min(3,g.failures||0)):(immediate||g.view.dirty())?32:g.quality?.weak?90:125;
+  const gap=document.hidden?1800:g.offline?Math.min(1800,300*2**Math.min(3,g.failures||0)):g.peer?(immediate||g.view.dirty()?17:36):(immediate||g.view.dirty())?32:g.quality?.weak?90:125;
   const wait=g.offline?gap:Math.max(16,gap-(performance.now()-(g.lastSync||0)));
   g.retryAt=g.offline?performance.now()+wait:0;
   g.poll=setTimeout(async()=>{
@@ -681,7 +705,7 @@ function poll(g,immediate=false){
   return;
  }
  clearTimeout(g.poll);
- const wait=document.hidden?2600:g.offline?1800:g.phase==='waiting'||g.phase==='over'?1050:chat.isOpen()?540:active(g)?1150:520;
+ const wait=document.hidden?2600:g.offline?1800:g.peer?240:g.phase==='waiting'||g.phase==='over'?1050:chat.isOpen()?540:active(g)?1150:520;
  g.poll=setTimeout(async()=>{
   if(current!==g)return;
   if(!g.writing&&!g.animating){
@@ -747,7 +771,11 @@ async function openPage(){
  const params=new URLSearchParams(location.search);
  const kind=params.get('game'),code=(params.get('room')||'').trim().toUpperCase();
  if(!Object.hasOwn(games,kind))return;
- if(!code){select(kind);return}
+ if(!code){
+  select(kind);
+  if(kind==='fight'&&params.get('direct')==='1')$('#phone-pair')?.click();
+  return;
+ }
  let token;
  try{token=sessionStorage.getItem(roomKey(kind,code))}catch{}
  if(!token||location.hash!=='#play'){roomForm(kind,'join',code);return}

@@ -44,6 +44,19 @@ async function makeRole({id,name,portrait,avatar}){
   await faceFrom(avatar,false).catch(()=>null);
  return {id,name,face,avatar:/^data:image\/(?:jpeg|png|webp);base64,/i.test(avatar)?avatar:''};
 }
+const phoneCache='newtop-phone-roles';
+export async function savedPlayers(){
+ if(!globalThis.caches)return [];
+ const record=await (await caches.open(phoneCache)).match('./fighters');
+ return record?Promise.all((await record.json()).map(makeRole)):[];
+}
+export async function savePlayers(){
+ const res=await fetch(API_BASE+'/api/state',{cache:'no-store',signal:AbortSignal.timeout(16000)});
+ if(!res.ok)throw Error('无法下载选手资料');
+ const players=(await res.json()).state.players.filter(p=>p.confirmed).map(({id,name,portrait,avatar})=>({id,name,portrait,avatar}));
+ if(players.length<2)throw Error('可用选手不足');
+ await (await caches.open(phoneCache)).put('./fighters',new Response(JSON.stringify(players)));
+}
 export function roster(force=false){
  if(loading)return loading;
  if(!force&&cached&&Date.now()-updated<30000)return Promise.resolve(cached);
@@ -59,7 +72,11 @@ export function roster(force=false){
   cached=await Promise.all(players.map(makeRole));
   etag=res.headers.get('etag');updated=Date.now();
   return cached;
- })().catch(()=>cached||fallback).finally(()=>{clearTimeout(timer);loading=null});
+ })().catch(async()=>{
+  if(cached)return cached;
+  const saved=await savedPlayers().catch(()=>[]);
+  return saved.length?saved:fallback;
+ }).finally(()=>{clearTimeout(timer);loading=null});
  return loading;
 }
 

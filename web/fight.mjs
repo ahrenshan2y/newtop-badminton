@@ -107,7 +107,7 @@ function gauge(parent,side,g,faces,hero){
   if(img)img.decode().then(()=>{if(img.isConnected)faces[side]=img}).catch(()=>{});
  }
  portrait(g.roles?.[side]);
- if(g.online&&g.playerIds?.[side]){
+ if(g.online&&!g.peer&&g.playerIds?.[side]){
   available().then(players=>{if(root.isConnected)portrait(players.find(p=>p.id===g.playerIds[side]))});
  }
  const pad=parent.querySelector('.ft-pad.ft-p'+side);
@@ -510,7 +510,7 @@ export function mount(parent,g,{tone,getAudio,finish,blocked,poke}){
    link.sample(ms);
    g.quality=link.quality();
    const q=g.quality;
-   if(net)net.title='服务器往返 '+q.ms+' ms · 波动 '+q.jitter+' ms · 最近 '+q.total+' 次同步失败 '+q.failed+' 次';
+   if(net)net.title='往返 '+q.ms+' ms · 波动 '+q.jitter+' ms · 最近 '+q.total+' 次同步失败 '+q.failed+' 次';
   },
   destroy(){
    cancelAnimationFrame(frame);finished=true;observer?.disconnect();window.removeEventListener('resize',resize);
