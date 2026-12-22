@@ -26,7 +26,7 @@ test('倒数时锁定双方，每局计时 150 秒',()=>{
 });
 test('单条血量增加两成并独立取整，三条共用一套伤害判定',()=>{
  assert.equal(barCount,3);
- const old=[100,96,108,104,98,105,92,112,92];
+ const old=[100,96,108,104,101,105,92,112,92];
  for(const [i,hp] of old.entries()){
   const bar=Math.round(hp*1.2);
   assert.equal(styles[i].stats.hp,bar);
@@ -361,7 +361,7 @@ test('联机快照序列化后继续运行与逐帧运行一致',()=>{
    const snapshot=JSON.stringify(copy);assert.ok(snapshot.length<2048);
    copy=JSON.parse(snapshot);assert.deepEqual(s,copy);
   }
-  for(const p of s.players)assert.ok(p.hp>=0&&p.hp<=p.maxHp&&p.energy>=0&&p.energy<=100&&p.y>=0&&p.y<=153);
+  for(const p of s.players)assert.ok(p.hp>=0&&p.hp<=p.maxHp&&p.energy>=0&&p.energy<=100&&p.y>=0&&p.y<=210);
  }
  assert.deepEqual(s,copy);assert.equal(s.phase,'over');
 });
@@ -404,7 +404,7 @@ test('双方九种必杀按出手节奏分段判定，末击收招，命中中�
     assert.ok(Math.abs(p.x-x)>220);
     assert.equal(p.age,move.start+(losses.length-1)*move.interval);
    }
-   if(id===7)assert.equal(q.vy,losses.length===4?12:0);
+   if(id===7)assert.equal(q.vy,losses.length===4?16:0);
    const restored=JSON.parse(JSON.stringify(s));
    assert.deepEqual(restored,s);
    s=restored;
@@ -446,11 +446,11 @@ test('各流派多段必杀命中后不受冰冻、击退或抢招影响，末�
    ice();
    assert.equal(p.skill,2);assert.ok(p.hp<p.maxHp);
    assert.deepEqual([p.freeze,p.stun,p.push],[0,0,0]);
-   for(let i=0;i<140&&p.superArmor;i++){
+   for(let i=0;i<175&&p.superArmor;i++){
     step(s,[0,i%2?0:16|1024]);
     assert.equal(q.action,'hurt');
    }
-   assert.equal(p.age,move.start+(move.hits-1)*move.interval);
+   assert.equal(p.age,move.end+1);
    assert.equal(p.superArmor,false);
   }
   // The final projectile still lands when its caster is hit in recovery.
@@ -462,7 +462,7 @@ test('各流派多段必杀命中后不受冰冻、击退或抢招影响，末�
   assert.equal(q.maxHp-q.hp,[24,27,30,24,36,21,28,23,23][id]);
  }
 });
-test('打空、格挡和旧轮次残留的弹体不能保护新一轮必杀',()=>{
+test('必杀起手即有保护，打空、格挡及残留弹体不影响保护',()=>{
  for(const kind of ['miss','block','old']){
   const s=cast(kind==='old'?1:0,2,kind==='block'?150:780),[p,q]=s.players;
   run(s,15,[0,kind==='block'?8:0]);
@@ -471,13 +471,13 @@ test('打空、格挡和旧轮次残留的弹体不能保护新一轮必杀',()=
    step(s);
    assert.ok(q.finisherTicks);
   }
-  assert.equal(p.superArmor,false);
+  assert.equal(p.superArmor,true);
   s.shots.push({side:1,dir:-1,x:p.x+18,y:96,style:1,skill:-1,type:'arrow',age:2});
   run(s,s.hitstop);step(s);
-  assert.equal(p.skill,-1);assert.equal(p.action,'hurt');
+  assert.equal(p.skill,2);assert.ok(p.hp<p.maxHp);
  }
 });
-test('必杀首击与普通攻击同帧互中时不受先后手影响，护甲吸收首击无保护',()=>{
+test('必杀首击与普通攻击同帧互中或被护甲吸收时仍不中断',()=>{
  for(const side of [0,1]){
   const s=ready(),p=s.players[side],q=s.players[1-side];
   const mask=key=>side?[0,key]:[key,0];
@@ -493,7 +493,7 @@ test('必杀首击与普通攻击同帧互中时不受先后手影响，护甲�
  p.energy=100;step(s,[2048,0]);step(s,[64,0]);run(s,cutinTicks+14);
  step(s,[0,256]);
  assert.equal(s.effects.at(-1).kind,'guard');assert.ok(q.hp<q.maxHp);
- assert.equal(p.superArmor,false);
+ assert.equal(p.superArmor,true);
 });
 test('双方同帧命中同时获得保护，任一方体力耗尽立即结束并清除保护',()=>{
  for(const lethal of [false,true]){
@@ -501,7 +501,7 @@ test('双方同帧命中同时获得保护，任一方体力耗尽立即结束�
   for(const p of s.players){p.energy=100;if(lethal)p.hp=6}
   step(s,[2048,2048]);step(s,[64,64]);run(s,cutinTicks+15);
   assert.ok(s.players.every(p=>p.superArmor&&p.skill===2&&p.stun===0));
-  run(s,lethal?27:108);
+  run(s,lethal?27:124);
   assert.ok(s.players.every(p=>!p.superArmor&&p.hp===(lethal?0:p.maxHp-24)));
   if(lethal){
    assert.equal(s.phase,'break');assert.equal(s.roundWinner,-1);
@@ -554,7 +554,7 @@ test('特写中按键不缓存，按住跨特写也须松开再按，原有预�
  step(dash,[2048,2]);step(dash,[64,0]);run(dash,cutinTicks);
  step(dash,[0,2]);assert.equal(dash.players[1].action,'dash');
 });
-test('特写前同帧发动的攻击正常命中，打断起手不退款，最后一帧仍可判负',()=>{
+test('特写前同帧发动的攻击正常扣血，起手不中断，最后一帧仍可判负',()=>{
  for(const side of [0,1]){
   for(const lastFrame of [false,true]){
    const s=ready(),p=s.players[side];
@@ -565,7 +565,7 @@ test('特写前同帧发动的攻击正常命中，打断起手不退款，最�
    if(!lastFrame){
     assert.deepEqual(s.cutin,{left:54,sides:[side]});
     assert.equal(p.hp,p.maxHp);assert.equal(p.age,0);assert.equal(p.skill,2);
-    run(s,cutinTicks);assert.equal(p.action,'hurt');assert.equal(s.hitstop,5);
+    run(s,cutinTicks);assert.ok(p.superArmor&&p.skill===2&&!p.stun);assert.equal(s.hitstop,5);
    }else{
     assert.equal(s.phase,'break');assert.equal(s.roundWinner,1-side);
    }
@@ -585,8 +585,8 @@ test('双方同帧发动必杀只停一次，同时击倒仍为平局',()=>{
  step(s);assert.equal(s.phase,'break');assert.equal(s.roundWinner,-1);
  assert.equal(s.cutin,null);assert.ok(s.players.every(p=>p.action==='ko'));
 });
-test('九种形态用 O 开启，I 释放一次必杀，十秒到期，未满怒不能触发',()=>{
- assert.equal(formTicks,10*60);
+test('九种形态用 O 开启，I 释放一次必杀，八秒到期，未满怒不能触发',()=>{
+ assert.equal(formTicks,8*60);
  assert.equal(new Set(formNames).size,styles.length);
  const low=ready();low.players[0].energy=99;
  run(low,12,[2048,0]);assert.equal(low.players[0].form,0);assert.equal(low.players[0].energy,99);
@@ -837,10 +837,11 @@ test('九种武器都可使用前后、空中与下段拳脚，左右方向按�
     const s=ready(80,side?[0,style]:[style,0]);
     const p=s.players[side],q=s.players[1-side],start=p.x;
     step(s,side?[0,key|attack]:[key|attack,0]);
-    assert.equal(p.variant,variant);assert.equal(p.skill,-1);
-    assert.equal(p.action,i?'kick':'punch');
+    const launch=variant==='back'&&i;
+    assert.equal(p.variant,launch?'launcher':variant);assert.equal(p.skill,-1);
+    assert.equal(p.action,i&&!launch?'kick':'punch');
     const m=moveFor(p);
-    assert.equal(m.name,commandNames[variant][i]);
+    assert.equal(m.name,launch?styles[style].launcher.name:commandNames[variant][i]);
     if(variant==='forward')assert.ok((p.x-start)*p.dir>0);
     if(variant==='back')assert.ok((p.x-start)*p.dir<0);
     if(variant==='low')assert.ok(p.crouch&&m.height<80);
@@ -1043,7 +1044,7 @@ test('九人双向挑空、追击、击飞及撞墙补击，落地后保护至�
    step(s,side?[0,tap]:[tap,0]);tap=0;
    const p=s.players[side],q=s.players[1-side];
    if(p.variant==='drive'||p.variant==='lift')moves.add(moveFor(p).name);
-   assert.ok(q.y<=153&&q.y>=0&&Number.isInteger(poseFrame(p,i))&&Number.isInteger(poseFrame(q,i)));
+   assert.ok(q.y<=210&&q.y>=0&&Number.isInteger(poseFrame(p,i))&&Number.isInteger(poseFrame(q,i)));
    for(const e of s.effects.filter(e=>!e.age&&['wall','hit','floor'].includes(e.kind))){
     events.push(e.kind);
     if(e.kind==='hit')tap=p.combo===1?16:p.combo===2?32:0;
@@ -1077,7 +1078,7 @@ test('二段跳限一次，空中后退防守，受身与虚化共享冷却',()=
  run(s,45);assert.ok(!p.doubleJump&&!p.y);
  for(const key of [1024,48]){
   const game=ready(),victim=game.players[1];step(game,[33,0]);
-  run(game,22);assert.ok(victim.flight&&victim.vy<0);
+  run(game,28);assert.ok(victim.flight&&victim.vy<0);
   step(game,[0,key|2]);assert.equal(victim.action,'recover');assert.equal(victim.phaseCd,phaseCooldown);
   assert.ok(!victim.flight&&victim.vx>0);run(game,30);assert.equal(victim.action,'idle');
  }
@@ -1100,6 +1101,36 @@ test('追击期间提前点腿能接上，按住拳无法自动追打',()=>{
    if(game.effects.some(e=>!e.age&&e.kind==='hit'))hits++;
   }
   assert.equal(hits,delay?3:2,styles[id].name);
+ }
+});
+test('受击和起身保留最后一次可用技能，冷却中不代按',()=>{
+ for(const down of [false,true]){
+  const s=ready(370),p=s.players[0];
+  Object.assign(p,{action:down?'down':'hurt',stun:down?0:25,age:0});
+  step(s,[128,0]);assert.equal(p.reply.key,128);
+  step(s,[256,0]);assert.equal(p.reply.key,256);
+  run(s,down?31:23);assert.equal(p.skill,1);assert.equal(p.reply,null);
+ }
+ const s=ready(),p=s.players[0];
+ p.stun=25;p.action='hurt';p.cool[0]=10;
+ step(s,[128,0]);run(s,26);assert.equal(p.skill,-1);
+});
+test('连续受击可虚化脱身，冻结或必杀连击中不可脱身',()=>{
+ for(const status of [{},{freeze:18},{superStun:true}]){
+  const s=ready(),[p,q]=s.players;
+  Object.assign(p,{stun:24,action:'hurt',...status});q.combo=2;q.lastHit=s.tick;
+  step(s,[1024,0]);assert.equal(p.action,Object.keys(status).length?'hurt':'phase');
+ }
+});
+test('九种挑空独立触发特效，九人必杀起手即有霸体',()=>{
+ assert.equal(new Set(styles.map(m=>m.launcher.name)).size,9);
+ for(const id of styles.keys()){
+  const s=ready(370,[id,0]),p=s.players[0];
+  p.form=480;p.ultimateReady=true;
+  step(s,[64,0]);assert.ok(p.superArmor);
+  const game=ready(95,[id,0]);
+  step(game,[33,0]);run(game,styles[id].launcher.start);
+  assert.ok(game.effects.some(e=>e.kind==='launch'&&e.style===id));
  }
 });
 console.log('Verified '+n+' fighting groups.');

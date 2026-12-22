@@ -167,7 +167,7 @@ try{
   now+=100;
   const next=await sync(code);
   assert.equal(next.state.clock,9000);
-  assert.deepEqual(next.state.players.map(p=>[p.maxHp,p.hp]),[[354,354],[378,378]]);
+  assert.deepEqual(next.state.players.map(p=>[p.maxHp,p.hp]),[[363,363],[378,378]]);
  });
  await check('联机冰冻与灼烧跨轮询持续并消退，和本地逐帧判定一致',async()=>{
   const {code}=await call('create',0,null,entry(4));
@@ -236,7 +236,7 @@ try{
   // Activation ticks are 180 frames apart. Test the exact second at which
   // each side loses its form, including a reconnect between expirations.
   await checkFrame(500,[0,0]);
-  for(let second=4;second<10;second++)await checkFrame(1000,[0,0]);
+  for(let second=4;second<formTicks/60;second++)await checkFrame(1000,[0,0]);
   assert.deepEqual([a.form,b.form],[1,181]);
   await checkFrame(50,[0,0]);
   assert.deepEqual([a.form,b.form],[0,178]);
@@ -451,7 +451,7 @@ try{
     for(const e of client.state.effects)if(e.age===0&&e.kind==='hit'){
      heights.push(e.y);
      if(heights.length===2)assert.deepEqual((await enter(code)).state,state);
-     if(heights.length===3)assert.equal(b.vy,8);
+     if(heights.length===3)assert.equal(b.vy,12);
     }
    }
    assert.deepEqual(heights,guarded?[]:[118,69,110]);
@@ -504,7 +504,7 @@ try{
   now+=900;await sync(code,1);
   now+=1000;await sync(code,1);
   now+=1000;await sync(code,1);
-  now+=500;
+  now+=700;
   await sync(code,0,{seq:5,mask:0,taps:64,ultimateReady:true,energy:100});
   now+=100;
   const second=(await sync(code,1)).state.players[0];
@@ -587,7 +587,7 @@ try{
    step(state,[key,0]);step(state);step(state);
    assert.deepEqual((await sync(code,1)).state,state);
   }
-  assert.equal(p.action,'idle');assert.equal(p.queued,0);assert.equal(p.age,27);
+  assert.equal(p.action,'idle');assert.equal(p.queued,0);assert.equal(p.age,27-styles[p.style].basic.flourish);
  });
  await check('联机停顿中认输或离房会清空姿态、暂停和按键',async()=>{
   for(const op of ['resign','leave']){

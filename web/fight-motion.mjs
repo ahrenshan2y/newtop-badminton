@@ -1,4 +1,4 @@
-import {styles,moveFor,phaseTicks} from './fight-engine.mjs';
+import {styles,moveFor,poseAge,phaseTicks} from './fight-engine.mjs';
 
 // Local space: Y up, X toward the opponent, Z toward the audience. All pairs
 // are camera-side / far-side. Only the renderer translates and mirrors a rig.
@@ -615,7 +615,7 @@ function directionalPunch(q,id,a,move,variant){
    layer(q,hit,{rear:[33,y-(id===7?128:103)*Math.sin(pitch),10],blade:pitch,depth:-.14});
  }else if(blade){
   const pitch=flying?-.5:low?-.18:retreat?.19:-.07;
-   layer(q,hit,{rear:[(id===0?49:57)+(retreat?14:0),y-(id===0?94:39)*Math.sin(pitch),8],
+   layer(q,hit,{rear:[(id===0?49:57)+(retreat?14:0),y-(id===0?121:39)*Math.sin(pitch),8],
    front:[16,-5,-16],blade:pitch,depth:-.12,bow:.59});
  }else{
   layer(q,hit,retreat?{front:[76,y,-6],rear:[16,4,15]}:
@@ -623,6 +623,47 @@ function directionalPunch(q,id,a,move,variant){
  }
 }
 
+// Wind-up → contact → follow-through. The blade passes from below the
+// hips to above the shoulder. The pillar caster plants both feet instead.
+function launchPose(q,id,a,m){
+ const t=m.start;
+ const coil=pulse(a,-1,4,5,t),thrust=pulse(a,4,t,t+1,19),finish=pulse(a,t,t+4,t+6,25);
+ const low=[53,64,55,49,47,45,43,50,62][id];
+ layer(q,coil,{x:-10,h:low,lean:.48,turn:.49,twist:.54,back:[-37,9,16],lead:[39,9,-16],
+  rear:[10,-42,17],front:[37,-17,-17],blade:id===7?-.3:-.7,bow:-.55});
+ layer(q,thrust,{x:15,h:78,turn:1.55,twist:1.9,lean:.2,back:[-41,15,12],lead:[42,9,-15],
+  rear:[53,-18,8],front:[15,-8,-18],depth:-.09,nod:-.2});
+ const sweep=ease(a,t-3,t+5);
+ switch(id){
+  case 0:
+   layer(q,thrust,{rear:[50,-34+40*sweep,8],blade:-.65+1.64*sweep});
+   layer(q,finish,{x:11,h:86,lean:-.22,rear:[38,12,10],blade:1.08,front:[19,-26,-18]});break;
+  case 1:
+   layer(q,thrust,{front:[56,-8,-10],rear:[27,-22,13],twist:.64,bow:.64});
+   layer(q,finish,{front:[49,24,-14],rear:[5,3,12],lean:-.35,bow:1.18});break;
+  case 2:
+   layer(q,thrust,{lean:.32,front:[19,5,-12],rear:[58,-4,9],tilt:.31});
+   layer(q,finish,{rear:[31,48,8],twist:2.55,lean:-.18,front:[18,1,-17]});break;
+  case 3:
+   layer(q,thrust,{h:56,lean:.58,rear:[65,-19,8],front:[62,-22,-9],open:1,prayer:1});
+   layer(q,finish,{h:83,lean:-.12,rear:[56,15,8],front:[52,17,-8],open:1});break;
+  case 4:
+   layer(q,thrust,{x:22,h:81,twist:2.32,rear:[68,-9,6],front:[14,-19,-18]});
+   layer(q,finish,{x:24,h:90,lean:-.27,rear:[39,42,8],lead:[36,46,-12],front:[11,-19,-14]});break;
+  case 5:
+   layer(q,thrust,{x:6,h:42,lean:.88,rear:[32,-66,10],front:[46,-41,-13],open:1,back:[-48,9,12]});
+   layer(q,finish,{h:53,lean:.63,rear:[51,-39,8],front:[33,3,-15],open:1});break;
+  case 6:
+   layer(q,thrust,{h:64,lean:.35,front:[54,-9,-9],rear:[47,-6,9],blade:.32,bow:.55});
+   layer(q,finish,{front:[34,17,-32],rear:[22,24,34],twist:1.5,blade:1.2,bow:1.04});break;
+  case 7:
+   layer(q,thrust,{h:59,lean:.53,rear:[32,-22,9],blade:-.27+.54*sweep,twist:1.64});
+   layer(q,finish,{h:83,lean:-.42,rear:[25,12,10],blade:.96,depth:-.22});break;
+  case 8:
+   layer(q,thrust,{x:2,h:71,lean:.13,rear:[31,-40,14],blade:-.11,front:[54,-10,-14],open:1});
+   layer(q,finish,{rear:[25,6,9],blade:1.13,front:[45,16,-14],lean:-.18});break;
+ }
+}
 // Distinct contact silhouettes: rising sword, drawn bow, short hook,
 // open palm, uppercut, frost palm, crossing knives, hammer and staff.
 function pursuit(q,id,a,m){
@@ -654,10 +695,13 @@ function action(q,p,id,a,air){
  const {action:name}=p;
  const variant=p.skill===-1?p.variant:'';
  const move=moveFor(p.style===id?p:{...p,style:id});
+ a=poseAge(move,a);
  if(name==='recover'){
   layer(q,1-ease(a,5,10),{lean:.67,h:58,lead:[35,53,-12],back:[-21,35,16],rear:[22,-9,16],front:[16,3,-13]});
  }else if(name==='jump'&&p.guard){
   layer(q,1,{rear:[25,7,9],front:[31,5,-12],lean:-.22,lead:[38,49,-12]});
+ }else if(move?.type==='launcher'){
+  launchPose(q,id,a,move);
  }else if(move?.type==='pursuit'){
   pursuit(q,id,a,move);
  }else if(variant==='throw'){
@@ -691,6 +735,14 @@ function action(q,p,id,a,air){
    strike(q,p,id,a,move,air);
    if(variant)directionalPunch(q,id,a,move,variant);
   }
+ }
+ if(move?.flourish&&a>move.end){
+  const sweep=pulse(a,move.end,move.end+5,move.end+7,move.length-move.flourish);
+  if(id===0)layer(q,sweep,{h:83,lean:-.13,turn:1.55,twist:2.33,rear:[28,18,19],blade:1.01,depth:-.32});
+  if(id===6)layer(q,sweep,{lean:.32,front:[31,9,-38],rear:[18,-22,35],blade:-1.3,bow:.96});
+  if(id===7)layer(q,sweep,{h:69,lean:.36,twist:2.25,rear:[18,-26,20],blade:-.38,depth:-.78});
+  if(id===8)layer(q,sweep,{h:82,twist:1.01,front:[34,2,-11],rear:[4,-4,23],blade:1.49,depth:.11});
+  if(id===1)layer(q,sweep,{lean:-.19,front:[53,-9,-11],rear:[-22,9,23],bow:.18});
  }
 }
 
@@ -728,8 +780,8 @@ function solve(q,id){
  const hands=[add(shoulder,q.rear),add(shoulder,q.front)];
  // Brace long weapons above the floor during low attacks. Raise the
  // intended grip before solving the elbows so the hands never detach.
- if(id===0)hands[0][1]=Math.max(hands[0][1],2-94*aim[0][1]);
- if(id===1)hands[1][1]=Math.max(hands[1][1],2+67*Math.abs(aim[1][1]));
+ if(id===0)hands[0][1]=Math.max(hands[0][1],2-121*aim[0][1]);
+ if(id===1)hands[1][1]=Math.max(hands[1][1],2+82*Math.abs(aim[1][1]));
  if(id===6)for(let i=0;i<2;i++)hands[i][1]=Math.max(hands[i][1],2-39*aim[i][1]);
  if(id===8)hands[0][1]=Math.max(hands[0][1],4+50*aim[0][1]);
  if(id===7||id===8){

@@ -5,7 +5,7 @@ import {pole} from './fight-poles.mjs';
 import {longbow} from './fight-bow.mjs';
 import {blades} from './fight-steel.mjs';
 import {prepareFire,fireHands} from './fight-fire.mjs';
-import {styles,moveFor,arenaLeft,arenaRight} from './fight-engine.mjs';
+import {styles,moveFor,poseAge,arenaLeft,arenaRight} from './fight-engine.mjs';
 import {frames} from './fight-frames.mjs';
 import {accent,energy,impact,drawAura,phasePass,awaken} from './fight-effects.mjs';
 
@@ -164,9 +164,16 @@ function techniqueFrame(id,skill,move,age){
  return age<=end+8?retract[id]:ready[id];
 }
 
+const launches=[
+ [1,10,6,7,4],[1,5,6,7,5],[4,10,13,6,4],
+ [1,10,13,7,0],[1,10,6,13,4],[4,5,10,12,1],
+ [0,10,13,7,1],[1,10,13,6,4],[1,5,12,7,4]
+];
 export function poseFrame(p,t){
- const {style:id,action,age,skill}=p;
+ const {style:id,action,skill}=p;
+ const age=poseAge(moveFor(p),p.age);
  const rest=ready[id];
+ if(p.variant==='launcher')return age<22?launches[id][age<3?0:age<7?1:age<10?2:age<16?3:4]:rest;
  if(p.variant==='throw')return age<4?5:age<9?7:age<16?13:rest;
  if(p.variant==='lift'||p.variant==='drive'){
   const m=moveFor(p),dt=age-m.start;
@@ -264,6 +271,7 @@ export function poseFrame(p,t){
    return 5;
   }
   if(age>end+1){
+   if(move.flourish&&age<end+9)return [7,5,0,0,0,0,7,6,7][id];
    if(age<=end+4&&type==='rise')return id===0?4:5;
    return age<end+7?retract[id]:rest;
   }
@@ -305,7 +313,7 @@ let buffer;
 function transformedSprite(sheet,id,x,y,w,h,t){
  if(!buffer){
   const temp=document.createElement('canvas');
-  temp.width=576;temp.height=512;
+  temp.width=704;temp.height=640;
   buffer=temp.getContext('2d');
  }
  const b=buffer;
@@ -403,6 +411,12 @@ function weight(p,t,side,frame,opponent){
    if(p.variant==='forward')drive+=5*extend;
    if(p.variant==='back')lean-=.054*extend;
    if(p.variant==='air')lean+=.095*extend;
+   if(p.variant==='launcher'){
+    const rise=ramp(5,13,a)*(1-ramp(14,22,a));
+    lean+=.08*load-(id===5?0:.14)*rise;
+    lift+=rise*[4,3,7,3,13,0,9,2,4][id];
+    drive+=rise*(id===5?0:8);
+   }
    if(move?.type==='meteor')lean-=.047*extend;
    break;
   }

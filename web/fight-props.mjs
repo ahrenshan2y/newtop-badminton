@@ -65,7 +65,7 @@ function forge(){
 }
 
 function blade(short){
- const {band,ball,loft,rod,mesh}=forge(),length=short?39:94;
+ const {band,ball,loft,rod,mesh}=forge(),length=short?39:121;
  const guard=short?6:9,hilt=short?-7:-12;
  band(hilt,guard,short?1.55:1.9,black);
  for(let x=hilt+1;x<guard;x+=2.2)band(x,x+.73,short?1.8:2.08,short?iron:hide);
@@ -83,10 +83,10 @@ function blade(short){
   return [[x,w,0],[x,w*.78,z*.66],[x,0,z],[x,-w*.78,z*.66],
    [x,-w,0],[x,-w*.78,-z*.66],[x,0,-z],[x,w*.78,-z*.66]];
  }
- let last=profile(guard+1,short?3.16:3.97,1.26);
+ let last=profile(guard+1,short?3.16:2.55,1.26);
  const facets=[edge,0xc0ccd6,0x718496,edge,edge,0x718496,0xbec5ce,edge];
- for(const next of [profile(length*.61,short?2.6:3.25,.95),
-  profile(length*.89,short?1.68:2.45,.84),profile(length,.035,.035)]){
+ for(const next of [profile(length*.61,short?2.6:1.88,.95),
+  profile(length*.89,short?1.68:1.22,.84),profile(length,.035,.035)]){
   loft(last,next,facets);last=next;
  }
  for(const z of [-1,1]){
@@ -176,11 +176,11 @@ function quiver(){
  return mesh(19);
 }
 // Shared recurve tip for both the wood and the moving string.
-const tipX=-20,tipY=67;
+const tipX=-25,tipY=82;
 function bowLimb(sign){
  const {rod,mesh}=forge();
- const path=[[-.1,0,2.1],[-.2,9,2.35],[-1.5,20,2.2],[-5,29,1.91],
-  [-11,38,1.75],[-18,46,1.53],[-23,54,1.4],[-24.5,60,1.36],[-23,64,1.21],[tipX,tipY,.73]];
+ const path=[[-.1,0,2.1],[-.2,9,2.35],[-1.5,20,2.2],[-6,34,2.1],
+  [-14,46,1.96],[-22,56,1.82],[-29,66,1.6],[-31,73,1.55],[-29,78,1.41],[tipX,tipY,.73]];
  for(let i=1;i<path.length;i++){
   const [x,y,r]=path[i-1],[a,b,w]=path[i];
   const tone=i===1?hide:i===2||i===8?brass:i===9?black:wood;
@@ -192,8 +192,8 @@ function bowLimb(sign){
 }
 function arrow(){
  const {band,tri,mesh}=forge();
- band(0,97,.68,wood,.68,7);
- band(92,95,1.13,iron);band(94.5,102,2.3,steel,.045,4);
+ band(0,122,.68,wood,.68,7);
+ band(117,120,1.13,iron);band(119.5,127,2.3,steel,.045,4);
  for(let i=0;i<3;i++){
   const y=2.3*Math.sin(i*tau/3),z=2.3*Math.cos(i*tau/3);
   tri([0,y,z],[4,0,0],[13,0,0],0xf7dfb4);

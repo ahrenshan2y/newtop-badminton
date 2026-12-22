@@ -2,19 +2,19 @@
 // grip and drawing hand fixed, giving each free limb a longer working arc.
 // Each strip is [left, top, right, bottom, added length, stretch upward].
 const bows={
- 5:{limbs:[[471,306,549,376,27,true],[491,430,549,504,28,false]]},
- 6:{limbs:[[825,310,885,395,27,true],[831,433,886,514,28,false]],
+ 5:{limbs:[[471,306,549,376,51,true],[491,430,549,504,52,false]]},
+ 6:{limbs:[[825,310,885,395,51,true],[831,433,886,514,52,false]],
     // Include the old string in the cut without taking the cheek or sleeve.
     masks:[[763,310,885,310,885,395,870,395,870,387,763,387],
            [778,445,832,445,865,433,886,433,886,514,810,514,778,451]],
-    string:[827,291,750,400,834,530],
-    arrow:[888,394,893,909,403,40,0]},
- 7:{limbs:[[1129,303,1201,401,30,true],[1137,429,1201,527,30,false]],
-    string:[1148,284,1166,546]},
- 12:{limbs:[[222,1019,259,1111,28,true]],
+    string:[827,269,750,400,834,553],
+    arrow:[888,394,893,909,403,75,0]},
+ 7:{limbs:[[1129,303,1201,401,54,true],[1137,429,1201,527,54,false]],
+    string:[1148,262,1166,568]},
+ 12:{limbs:[[222,1019,259,1111,48,true]],
      masks:[[164,1019,259,1019,259,1111,222,1111,222,1062,170,1062]],
-     string:[248,1003,135,1074],
-     arrow:[237,1121,251,268,1149,35,19]}
+     string:[248,986,135,1074],
+     arrow:[237,1121,251,268,1149,58,32]}
 };
 function path(c,points){
  c.moveTo(points[0],points[1]);

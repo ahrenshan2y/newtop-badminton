@@ -26,10 +26,10 @@ function forge(c,x,y,u,v,short,limit,t,active){
  const dx=u-x,dy=v-y;
  c.rotate(Math.atan2(dy,dx));
  // Lowered weapons may touch the ground but must not pass through it.
- const gain=short?1.62:1.415;
+ const gain=short?1.62:1.87;
  const len=Math.hypot(dx,dy)*Math.max(1,dy>0?Math.min(gain,(limit-y)/dy):gain);
- const r=short?4.7:5.4;
- const cut=len*(short?.67:.84);
+ const r=short?4.7:3.65;
+ const cut=len*(short?.67:.88);
  const silver=c.createLinearGradient(0,-r,0,r);
  const tone=active?(short?'#c3abed':'#cae8ff'):'#e9e9e5';
  silver.addColorStop(0,'#fff9de');silver.addColorStop(.21,tone);
@@ -44,6 +44,8 @@ function forge(c,x,y,u,v,short,limit,t,active){
  specular.addColorStop(0,'#fffaee00');specular.addColorStop(.58,'#fffaeeb3');specular.addColorStop(1,'#ffffff00');
  facet(c,[0,-r,cut,-r*.66,len,0,cut,r*.64,0,r],specular);
  if(!short){
+  facet(c,[-3,-14,2,-10,5,0,2,10,-3,14,0,0],'#795638');
+  facet(c,[-3,-14,1,-9,3,0,1,9,-3,14,0,0],'#ffe4a1');
   c.fillStyle='#59452e';c.fillRect(0,-6,5.1,12);
   c.fillStyle='#d5bc8a';c.fillRect(.3,-5,2,9);
   c.fillStyle='#f9ecc4';c.fillRect(.5,-4,1.6,3);

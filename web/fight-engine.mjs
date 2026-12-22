@@ -8,10 +8,12 @@ const GROUND_SKILLS=128|256|SPECIAL|QUARTER_F|QUARTER_B;
 const GROUND_KEYS=GROUND_SKILLS|FORM|PHASE;
 export const arenaLeft=-242,arenaRight=1202;
 export const phaseTicks=10,phaseCooldown=72;
+export const airCeiling=210;
+const verticalSpeed=(y,v)=>Math.min(v,Math.floor((Math.sqrt(1+8*Math.max(0,airCeiling-y))-1)/2));
 const phaseSpeed=18;
 export const barCount=3;
 export const roundSeconds=150;
-export const formTicks=10*60;
+export const formTicks=8*60;
 export const formNames=['雷神剑体','风隼化身','熔钢铁躯','潮汐真身','烈焰真身','极寒真身','夜影化身','磐岩战甲','星辉圣体'];
 const burnDuration=120,burnInterval=30;
 export const finisherDuration=192;
@@ -78,7 +80,7 @@ export const styles=[
    punch('借浪','架招后反击近身攻击','counter',16,{action:'block',reach:182,length:24,cool:136}),
    shot('退潮线','贴地慢波封路','wave',12,{height:28,speed:7}),
    superMove(shot('潮汐叠浪','六重浪涌，逐浪击退','echo',4,{chip:1,push:3,stun:24}),6,11,{chip:2,push:9})]},
- {name:'烈焰火人',stats:stats(98,116,96,100),
+ {name:'烈焰火人',stats:stats(101,116,96,103),
   basic:basic('火拳','格挡仍受少量伤害',{chip:2,start:6,end:9,length:24,link:15,stop:4}),
   moves:[
    shot('焰星','破防火弹，命中点燃','bolt',10,{speed:20,cool:92,breaks:true,burn:burnDuration}),
@@ -139,7 +141,7 @@ styles.forEach((style,i)=>{
  style.follow=followUps[i];
 });
 export const commandNames={
- forward:['突进拳','冲膝踢'],back:['撤步拳','迎击腿'],air:['腾空拳','飞身踢'],low:['蹲直拳','扫堂腿']
+ forward:['突进拳','冲膝踢'],back:['撤步拳','专属挑空'],air:['腾空拳','飞身踢'],low:['蹲直拳','扫堂腿']
 };
 // Directional attacks share the user's weapon, range and strength. Bake each
 // set once so collision checks, previews and drawing all read the same data.
@@ -164,8 +166,7 @@ const commandSets=styles.map(({basic:b},id)=>{
    punch:jab('forward',7,11,27,111,8,3,{stun:14,push:8}),
    kick:leg('forward',10,14,33,96,132,13,{stun:18,push:10})},
   back:{
-   punch:jab('back',9,13,30,134,17,2,{launch:5,push:6}),
-   kick:leg('back',8,13,31,137,156,10,{launch:8,push:7})},
+   punch:jab('back',9,13,30,134,17,2,{launch:5,push:6})},
   air:{
    punch:jab('air',5,10,22,60,8,1,{stun:13,push:6}),
    kick:leg('air',8,13,25,34,156,12,{stun:15,push:8})},
@@ -176,6 +177,12 @@ const commandSets=styles.map(({basic:b},id)=>{
 });
 // Air strings use the same animation clock and contact windows as standing
 // attacks. Each weapon has its own reach, wind-up and launch trajectory.
+// Width, point of contact and initial vertical impulse for each back+K.
+const launchers=[
+ ['惊雷撩剑',171,111,9],['穿云弓',165,119,8],['升龙铁拳',144,125,9],
+ ['涌泉掌',155,84,8],['爆炎升拳',151,121,9],['冰柱破',174,32,9],
+ ['逆月双刃',151,101,8],['裂地抡锤',177,83,9],['星轨升腾',169,78,8]
+];
 const aerials=[
  ['飞雷挑','断空斩',5,175,8,17],
  ['燕翎矢','逐风蹴',4,193,7,15],
@@ -188,6 +195,9 @@ const aerials=[
  ['摘星杖','流星落',6,155,8,19]
 ];
 for(const [id,[lift,finish,start,reach,up,force]] of aerials.entries()){
+ const [name,width,height,launch]=launchers[id];
+ styles[id].launcher={...attacks.kick,name,action:'punch',type:'launcher',
+  start:8,end:13,length:31,height,reach:width,launch,damage:10,push:7,stop:5};
  const weapon=[0,6,7,8].includes(id);
  const make=(name,heavy)=>{
   const first=start+(heavy?2:0);
@@ -200,8 +210,25 @@ for(const [id,[lift,finish,start,reach,up,force]] of aerials.entries()){
 }
 const toss=punch('过肩摔','贴身破防','grab',12,{reach:93,height:89,breaks:true,start:6,end:8,length:35,launch:10,throw:true});
 // A room may still have the former ranged sword finisher in progress.
+// Extend the follow-through, leaving the contact frame and deliberate
+// cancels intact. A multi-hit sequence only slows after the last blow.
+for(const id of [0,1,6,7,8]){
+ const kit=styles[id];
+ const moves=[kit.basic,kit.launcher,...kit.airMoves,...kit.moves,
+  ...Object.values(commandSets[id]).map(set=>set.punch)];
+ for(const m of moves){
+  if(m.action==='kick'&&m.type!=='slam')continue;
+  m.flourish=id===7?7:id===6?4:5;
+  m.length+=m.flourish;
+ }
+}
+export function poseAge(m,t){
+ if(!m?.flourish||t<=m.end)return t;
+ return m.end+(t-m.end)*(1-m.flourish/(m.length-m.end));
+}
 const legacyBlade=shot('极电剑浪','','bolt',24,{gain:0,chip:6,stun:34,push:12});
 export function moveFor(p){
+ if(p.variant==='launcher'||p.variant==='back'&&p.action==='kick')return styles[p.style].launcher;
  if(p.style===0&&p.action==='special'&&p.skill===2)return legacyBlade;
  if(p.skill>=0)return styles[p.style].moves[p.skill];
  if(p.variant==='throw')return toss;
@@ -236,11 +263,15 @@ function effect(s,side,kind,x,y,skill=s.players[side].skill,stop=0){
 }
 function commandMotion(p,move,dx,other){
  const t=p.age;
+ if(move.type==='launcher'){
+  if(t<5)p.vx=-p.dir*3;
+  return;
+ }
  if(move.type==='pursuit'){
   if(t<=move.start&&!p.landed){
    const gap=(other.x-p.x)*p.dir;
    p.vx=p.dir*Math.max(0,Math.min(14,gap-84))||0;
-   if(!t&&!p.y)p.vy=6;
+   if(!t)p.vy=verticalSpeed(p.y,Math.max(8,Math.min(16,Math.ceil((other.y-p.y)/5)+6)));
   }
   return;
  }
@@ -249,6 +280,7 @@ function commandMotion(p,move,dx,other){
   p.vx=dx*4;
   // Follow the striking limb down from the apex. A jump attack can connect
   // after takeoff without an invisible hitbox beneath the character's feet.
+  if(t===move.start-3&&p.y>132&&move.type!=='arrow')p.vy=Math.min(p.vy,-10);
   if(t===move.start&&p.y>95&&move.type!=='arrow')p.vy=Math.min(p.vy,-7);
  }
  if(p.landed)return;
@@ -294,7 +326,7 @@ function press(s,p,keys){
  p.keys=keys;
  const now=combatTick(s);
  if(edge&attackMask(p)){
-  if(now-p.lastPress<6)edge&=~STRIKES;
+  if(now-p.lastPress<6)edge&=p.action==='hurt'||p.action==='down'||p.action==='rise'?~(PUNCH|KICK):~STRIKES;
   p.lastPress=now;
  }
  // Sample before hit stop buffering. A short diagonal and button can arrive
@@ -334,6 +366,25 @@ function control(s,side,keys){
  p.vx=0;
  p.guard=p.crouch=false;
  const tech=!!(pressed&PHASE)||((keys&(PUNCH|KICK))===(PUNCH|KICK)&&!!(pressed&(PUNCH|KICK)));
+ // Preserve a single deliberate skill across hit stun and knockdown. A fresh
+ // skill replaces the pending one. Never store a skill that was cooling down.
+ const waiting=p.flight||p.stun>0||['down','rise','recover'].includes(p.action);
+ if(p.reply&&(now>p.reply.until||p.reply.key===SPECIAL&&(!p.form||!p.ultimateReady)))p.reply=null;
+ if(waiting){
+  const ready=pressed&((attackMask(p)&384)|(p.form&&p.ultimateReady?SPECIAL:0));
+  if(ready&&p.freeze<=30)p.reply={key:ready&SPECIAL?SPECIAL:ready&128?128:256,until:now+42};
+  if(tech)p.reply=null;
+ }
+ // Escape a grounded pressure string at the cost of the normal phase
+ // cooldown. A cinematic, a frozen victim or an ultimate still takes priority.
+ const foe=s.players[1-side];
+ if(p.stun&&!p.flight&&!p.y&&!p.freeze&&!p.phaseCd&&pressed&PHASE&&
+    foe.combo>=2&&!foe.superArmor&&!p.superStun){
+  p.stun=p.push=0;
+  p.dir=Math.sign(foe.x-p.x)||p.dir;
+  p.dash=dx||-p.dir;p.vx=p.dash*phaseSpeed;p.phaseCd=phaseCooldown;
+  p.queued=0;foe.combo=0;pose(p,'phase');effect(s,side,'phase',p.x,72);return;
+ }
  if(p.flight){
   if(tech&&!p.freeze&&p.vy<0&&p.flight.left>0&&!p.flight.wall&&!p.phaseCd){
    p.flight=null;p.stun=p.push=p.queued=0;p.phaseCd=phaseCooldown;
@@ -364,12 +415,13 @@ function control(s,side,keys){
  // A stick can cross the jump sector on the same frame as a thumb tap,
  // or while the tap is waiting for recovery. Only J/K use jumping attacks.
  const fresh=pressed&moves;
+ if(fresh&&!waiting)p.reply=null;
  if(fresh||((pressed&JUMP)&&!(p.queued&GROUND_KEYS))){
   const jumpBit=fresh&GROUND_KEYS?0:pressed&JUMP;
   p.queued=fresh|jumpBit|(keys&(LEFT|RIGHT|CROUCH));
   const recovery=move?move.length-p.age:p.stun;
-  const airLink=p.variant==='lift'||p.variant==='back'&&p.action==='kick';
-  const attackBuffer=(fresh&GROUND_SKILLS)||(buffered&STRIKES)||airLink?11:5;
+  const airLink=p.variant==='lift'||p.variant==='launcher';
+  const attackBuffer=(fresh&GROUND_SKILLS)?16:(buffered&STRIKES)||airLink?11:5;
   const controlBuffer=buffered&p.queued?Math.max(9,recovery):9;
   p.until=now+(p.queued&STRIKES?attackBuffer:controlBuffer);
  }
@@ -380,15 +432,21 @@ function control(s,side,keys){
   p.stun--;
   if(p.stun>0)return;
  }
+ if(p.reply&&!p.y){
+  if(p.reply.key&moves){p.queued=p.reply.key;p.until=now+3}
+  p.reply=null;
+ }
+ if(p.y&&p.action==='hurt'&&p.reply)return;
  if(p.action==='phase'&&p.age<phaseTicks){p.vx=p.dash*phaseSpeed;return}
  const intent=p.queued&moves;
  const route=skillIndex(intent);
  const other=s.players[1-side],flight=other.flight;
- const pursuit=flight&&flight.left>0&&!flight.wall&&route<0&&
+ const pursuit=!p.superArmor&&flight&&flight.left>0&&!flight.wall&&route<0&&
   (intent===PUNCH||intent===KICK)&&Math.abs(other.x-p.x)<245&&
   (!move||p.age>=move.length||p.landed&&p.age>=p.contactAt+2);
  const superCancel=route===2&&p.skill!==2&&p.clean&&p.landed&&!p.y&&move&&p.age>=p.contactAt+2;
- const cancel=superCancel||p.skill===-1&&!p.variant&&p.action==='punch'&&p.age<move.length&&
+ const flourishCancel=move?.flourish&&p.age>=move.length-move.flourish&&(intent||p.queued&JUMP);
+ const cancel=flourishCancel||superCancel||p.skill===-1&&!p.variant&&p.action==='punch'&&p.age<move.length&&
   (route===styles[p.style].follow?p.linkAt>0&&p.age>=p.linkAt:
    p.landed&&p.age>=move.link&&((intent&(KICK|GROUND_SKILLS))||(intent&PUNCH&&p.chain<(p.style===6?3:2))));
  if(move&&p.age<move.length&&!cancel&&!pursuit){
@@ -429,18 +487,20 @@ function control(s,side,keys){
   p.queued=0;
   if(p.y){
    p.doubleJump=true;
-   p.vy=Math.min(13,Math.floor((Math.sqrt(1+8*(153-p.y))-1)/2));
-  }else p.vy=17;
+   p.vy=verticalSpeed(p.y,16);
+  }else p.vy=19;
   effect(s,side,'jump',p.x,p.y+1);
  }
  const airborne=p.y>0||p.vy>0;
  const index=airborne?-1:route;
  const skill=styles[p.style].moves[index];
  const grab=!airborne&&!skill&&!pursuit&&steer===p.dir&&(intent&48)===48;
- const action=pursuit?styles[p.style].airMoves[Number(intent===KICK)].action:
+ const launcher=!airborne&&!skill&&!pursuit&&steer===-p.dir&&!!(intent&KICK)&&!((keys|p.queued)&CROUCH);
+ const action=launcher?'punch':pursuit?styles[p.style].airMoves[Number(intent===KICK)].action:
   grab?'punch':skill?skill.action:intent&KICK?'kick':intent&PUNCH?'punch':null;
  if(action){
-  if(pursuit)p.variant=intent===KICK?'drive':'lift';
+  if(launcher)p.variant='launcher';
+  else if(pursuit)p.variant=intent===KICK?'drive':'lift';
   else if(grab)p.variant='throw';
   else if(!skill)p.variant=airborne?'air':(keys|p.queued)&CROUCH?'low':steer===p.dir?'forward':steer?'back':'';
   p.chain=cancel?p.chain+1:1;
@@ -450,6 +510,7 @@ function control(s,side,keys){
    p.skill=index;
    p.guard=action==='block';
    if(index===2){
+    p.superArmor=true;
     p.ultimateReady=false;
     s.cutin??={left:cutinTicks,sides:[]};
     s.cutin.sides.push(side);
@@ -502,7 +563,7 @@ function movePair(s){
   const side=p===a?0:1;
   if(f.speed&&(p.x===arenaLeft&&f.speed<0||p.x===arenaRight&&f.speed>0)&&!f.bounced){
    f.bounced=true;f.wall=false;f.speed=-Math.sign(f.speed)*8;
-   p.vy=p.y>78?2:9;p.age=0;
+   p.vy=verticalSpeed(p.y,p.y>110?3:11);p.age=0;
    s.hitstop=Math.max(s.hitstop,6);
    effect(s,side,'wall',p.x,p.y+70,-1,6);
   }else if(!p.y){
@@ -547,11 +608,16 @@ function evades(target,y){
 }
 function strike(s,side,hits){
  const p=s.players[side],target=s.players[1-side],move=moveFor(p);
- // A last projectile already travels independently. A melee miss can
- // still connect until its final contact window closes.
- if(p.superArmor&&(p.skill!==2||p.age>=move.end))p.superArmor=false;
+ // Protect startup and every active frame, including a simultaneous final
+ // exchange. Projectiles already launched travel independently in recovery.
+ p.superArmor=p.skill===2&&!!move&&p.age<=move.end;
  if(!move||p.age<move.start||p.age>move.end||p.action==='block')return;
  const since=p.age-move.start;
+ if(!since&&move.type==='launcher'){
+  const gap=Math.min(move.reach,Math.max(54,(target.x-p.x)*p.dir));
+  effect(s,side,'launch',p.x+gap*p.dir,0);
+  s.effects.at(-1).dir=p.dir;
+ }
  const index=move.interval?Math.floor(since/move.interval):0;
  const last=move.finish&&index===move.hits-1;
  if(p.action==='special'||move.type==='arrow'||move.projectile){
@@ -580,7 +646,6 @@ function strike(s,side,hits){
  if(move.type==='grab'&&(target.y>10||move.throw&&(target.stun||target.flight)))return;
  if(move.type==='pursuit'&&!target.flight)return;
  if(evades(target,y))return;
- if(last)p.superArmor=false;
  hits.push({side,dir:p.dir,y,move,skill:p.skill,last,index});
  if(move.hits>1){
   p.contactAt=p.age;p.contacts++;
@@ -598,7 +663,7 @@ function projectiles(s,hits){
   if(shot.age++){
    shot.x+=shot.dir*(sky?6:move.speed);
    if(sky)shot.y-=13;
-   else if(shot.variant==='air')shot.y-=21;
+   else if(shot.variant==='air')shot.y-=26;
   }
   if(!evades(target,shot.y)&&Math.abs(shot.x-target.x)<=45&&target.y<=shot.y+12&&target.y+174>=shot.y){
    const owner=s.players[shot.side];
@@ -612,17 +677,11 @@ function projectiles(s,hits){
  });
 }
 function confirmContact(s,event){
- const {side,move,dir,skill}=event;
- const attacker=s.players[side],target=s.players[1-side],defense=moveFor(target);
+ const {side,move,dir}=event;
+ const target=s.players[1-side],defense=moveFor(target);
  const breaks=event.last?move.finish?.breaks??move.breaks:move.breaks;
  event.blocked=target.guard&&target.dir===-dir&&!breaks;
  event.armor=defense?.type==='armor'&&target.age<=defense.end&&!breaks;
- if(skill!==2||!move.interval||event.blocked||event.armor||event.last)return;
- if(attacker.skill!==2||moveFor(attacker)!==move||attacker.age>=move.end)return;
- // Projectiles and their caster advance together outside hit stops and
- // cut-ins. A shot is age 1 on launch. Reject shots from an older cast.
- if(move.action==='special'&&attacker.age!==event.released+event.age-1)return;
- attacker.superArmor=true;
 }
 // Pair short and long accents to keep the impact span, then hold the
 // decisive pose. A dodged strike still occupies its own beat.
@@ -672,6 +731,7 @@ function hit(s,{side,dir,y,move,skill=-1,last,blocked,armor,index,released,age})
  // A confirmed super trades at full damage, including fire. Keep its
  // timeline intact even against a launcher, grab or incoming ice shot.
  if(!armor&&!target.superArmor){
+  target.superStun=skill===2;
   if(move.reach&&attacker.action!=='hurt')attacker.clean=true;
   // Contact belongs to this swing only. In particular a distant arrow
   // fired on the previous attack cannot unlock a later, unrelated shot.
@@ -702,9 +762,9 @@ function hit(s,{side,dir,y,move,skill=-1,last,blocked,armor,index,released,age})
    const heavy=move.heavy||move.throw;
    const left=f?f.left-1:3;
    const speed=heavy?move.force||15:sweep?6:move.up?2:3;
-   const up=move.throw?14:heavy?7:sweep?4:move.up||move.launch||5;
+   const up=move.throw?17:heavy?11:sweep?4:move.up?move.up+3:move.launch?move.launch+4:6;
    target.flight={left:sweep?0:left,bounced:!!f?.bounced,wall:!!heavy,speed:dir*speed};
-   target.vy=Math.min(up,Math.floor((Math.sqrt(1+8*(153-target.y))-1)/2));
+   target.vy=verticalSpeed(target.y,up);
    target.push=0;
    if(move.throw){
     const behind=attacker.x-dir*74;
@@ -739,7 +799,7 @@ function finishRound(s){
  s.phase='break';s.wait=126;
  s.shots=[];s.hitstop=0;s.cutin=null;
  s.players.forEach((p,i)=>{
-  p.flight=null;
+  p.flight=p.reply=null;
   p.vx=p.push=p.stun=p.freeze=p.burn=p.form=0;p.skill=-1;
   p.finisherTicks=0;p.finisherBy=-1;
   p.guard=p.crouch=false;p.keys=p.buffered=p.queued=0;

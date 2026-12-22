@@ -45,7 +45,7 @@ console.log('PASS 九名角色的双待机姿势、3D 站姿高度和必杀各�
 const hand=(pose,i)=>pose.hands[i][1];
 const tip=(pose,i,length)=>hand(pose,i)+pose.aim[i][1]*length;
 const contactLanes=[
- [p=>tip(p,0,94),p=>p.ankles[1][1]],
+ [p=>tip(p,0,121),p=>p.ankles[1][1]],
  [p=>hand(p,1),p=>hand(p,1)],
  [(p,i)=>hand(p,1-i),p=>p.knees[1][1]],
  [p=>hand(p,0),(p,i)=>hand(p,1-i)],

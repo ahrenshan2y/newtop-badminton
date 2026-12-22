@@ -21,7 +21,7 @@ export const rules=[
   [['前进','forward'],['后退','back'],['空中','air'],['下蹲','low']].map(([label,key])=>label+'　'+commandNames[key].join(' / ')).join('<br>'),
  '双击左或右快速冲刺。在地面按 L 虚化，配合左右键短距离移动，可穿过对手。换边后防守方向随之改变。',
  `命中、受击和格挡积攒怒气。满怒后在地面按 O 变身 ${formTicks/60} 秒，期间按 I 可释放一次必杀。必杀出招前有 0.9 秒特写，期间双方计时暂停。变身结束，未用的必杀失效。变身时 U / H 冷却速度翻倍，不再积攒怒气。`,
- `多段必杀命中后进入霸体，连招期间仍会掉血，受到攻击不会中断出招。末次命中后特效持续 ${finisherDuration/60} 秒。冰川涌冻结 ${styles[5].moves[2].stun/60} 秒。星火坠点燃 ${styles[4].moves[2].burn/60} 秒，普通点燃 2 秒，每半秒扣 1 点体力。`,
+ `必杀从起手至末击全程霸体，仍会扣血。受击时可预输入技能，连续受击可按 L 虚化脱身。末次命中后特效持续 ${finisherDuration/60} 秒。冰川涌冻结 ${styles[5].moves[2].stun/60} 秒。星火坠点燃 ${styles[4].moves[2].burn/60} 秒，普通点燃 2 秒，每半秒扣 1 点体力。`,
  '手机横放即可对战。左手摇杆移动、上跳或下蹲，右手同时点招。斜上和技能同时按，优先放技能。已经跳起时点可用的 U、H 或 I，落地出招。联机按 Enter 聊天，对战继续。娱乐对局不计入赛事积分。'
 ];
 export function guide(g){
@@ -36,7 +36,7 @@ export function guide(g){
   return `<span class="ft-move-card ft-p${i}">
    <strong>${i?'蓝方':'红方'} · ${style.name}<small>${formNames[id]}</small></strong>
    <span class="ft-link"><b>近身连招</b>${keys[0]} 命中 → ${keys[style.follow+1]}　${style.moves[style.follow].name}</span>
-   <span class="ft-link"><b>浮空连招</b>后＋腿 → 拳 · ${style.airMoves[0].name} → 腿 · ${style.airMoves[1].name}</span>
+   <span class="ft-link"><b>浮空连招</b>后＋腿 · ${style.launcher.name} → 拳 · ${style.airMoves[0].name} → 腿 · ${style.airMoves[1].name}</span>
    ${rows.slice(4).join('')}${rows.slice(0,4).join('')}</span>`;
  });
  return info.length?['<span class="ft-move-book">'+info.join('')+'</span>',...rules]:rules;
@@ -147,11 +147,11 @@ function gauge(parent,side,g,faces,hero){
   const mark=p.finisherTicks>0?styles[p.finisherBy]?.moves[2]?.name:'';
   if(hitName.hidden===!!mark)hitName.hidden=!mark;
   if(mark)say(hitName,'必杀 · '+mark);
-  const attack=['drive','lift','throw'].includes(p.variant)?moveFor(p)?.name:
+  const attack=['launcher','drive','lift','throw'].includes(p.variant)?moveFor(p)?.name:
    p.skill===3||p.skill===4?styles[p.style].moves[p.skill]?.name:
    commandNames[p.variant]?.[p.action==='punch'?0:p.action==='kick'?1:-1];
   const pending=p.action==='jump'&&((p.queued&(128|256))||(p.queued&64&&p.ultimateReady));
-  const nextPose=s.phase!=='fight'||p.freeze?'':p.action==='recover'?'受身':p.action==='down'?'倒地':p.action==='rise'?'起身保护':
+  const nextPose=s.phase!=='fight'?'':p.reply?'已预输入':p.freeze?'':p.action==='recover'?'受身':p.action==='down'?'倒地':p.action==='rise'?'起身保护':
    p.flight?(p.flight.wall?'击飞':p.flight.bounced?'撞墙反弹':p.flight.left?'浮空':'落地中'):
    pending?'落地出招':p.action==='phase'?'虚化':p.superArmor?'霸体':attack||
    (p.crouch?(p.guard?'蹲防':'下蹲'):p.guard?(p.action==='walk'?'后撤防守':'防守'):'');
@@ -315,6 +315,11 @@ export function mount(parent,g,{tone,getAudio,finish,blocked,poke}){
  function resize(){
   const {clientWidth:w,clientHeight:h}=display;
   const body=document.body;
+  const density=body.classList.contains('ft-mobile')&&w&&w<960?1.5:2;
+  if(canvas.width!==960*density&&c.setTransform){
+   canvas.width=960*density;canvas.height=486*density;
+   c.setTransform(density,0,0,density,0,0);
+  }
   if(!body.classList.contains('ft-mobile')||!w||!h){framing=null;return}
   // Project the actual thumb controls back into the 960 × 486 camera.
   // This includes safe-area padding and both forms of landscape mode.

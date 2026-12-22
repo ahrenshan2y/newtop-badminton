@@ -23,9 +23,9 @@ export function lightPose(id,frame,rect,main,paint){
   return found;
  }
  // Permit the extended ends of the bow, staff and hammer to protrude.
- const pad=main&&(id===1||id>=7)?62:4;
+ const pad=main&&id===1?92:main&&id>=7?62:4;
  const [x,y,width,height]=rect,w=width+2*pad,h=height+2*pad;
- source??=layer(576,512);mask??=layer(576,512);
+ source??=layer(704,640);mask??=layer(704,640);
  const lit=layer(w,h);
  source.clearRect(0,0,w,h);
  source.save();source.translate(pad-x,pad-y);
@@ -48,7 +48,7 @@ export function lightPose(id,frame,rect,main,paint){
  // A narrow inner bevel follows the real edge of each sleeve, strand and
  // weapon. The outer dark keyline keeps pale costumes readable against sky.
  function edge(dx,dy,colour,alpha){
-  mask.clearRect(0,0,576,512);
+  mask.clearRect(0,0,704,640);
   mask.save();stamp(mask);
   mask.globalCompositeOperation='destination-out';stamp(mask,dx,dy);
   mask.globalCompositeOperation='source-in';mask.fillStyle=colour;mask.fillRect(0,0,w,h);
@@ -59,7 +59,7 @@ export function lightPose(id,frame,rect,main,paint){
  edge(4,4,back,.39);
  edge(1.7,2.2,'#ffefd2',.52);
  edge(-2,-.4,bounce,.3);
- mask.clearRect(0,0,576,512);mask.save();
+ mask.clearRect(0,0,704,640);mask.save();
  for(const [u,v] of [[-1.6,0],[1.6,0],[0,2],[0,-1]])stamp(mask,u,v);
  mask.globalCompositeOperation='source-in';mask.fillStyle='#100e19';mask.fillRect(0,0,w,h);
  mask.restore();

@@ -133,6 +133,7 @@ function swordArc(c,move,index,dt){
 }
 
 function arrow(c,fast){
+ c.save();c.scale(1.28,1.19);
  // Steel point, wrapped carbon shaft, and split fletching. Keep the point
  // centered over the physics sample so the shaft visibly trails it.
  const blur=c.createLinearGradient(-112,0,-12,0);
@@ -146,7 +147,7 @@ function arrow(c,fast){
   polygon(c,[-86,dir,-94,dir*5.5,-78,dir*5.5,-68,dir],dir<0?'#eadabd':'#a4754a');
   line(c,-89,dir*4,-82,dir,1,'#48372c');
  }
- haze(c,-2,0,9,3,'#fffada',.68);
+ haze(c,-2,0,9,3,'#fffada',.68);c.restore();
 }
 function spray(c,t,low){
  const base=low?21:4;
@@ -161,7 +162,10 @@ function spray(c,t,low){
 export function energy(c,shot){
  const {style,type}=shot,t=shot.age||0;
  c.save();c.translate(shot.x,floor-shot.y);c.scale(shot.dir||1,1);c.lineCap='round';
- if(style===1||type==='arrow')arrow(c,shot.skill>=0);
+ if(style===1||type==='arrow'){
+  if(shot.variant==='air')c.rotate(Math.atan2(26,18));
+  arrow(c,shot.skill>=0);
+ }
  else if(style===4||type==='meteor')cinder(c,t,type==='meteor');
  else if(style===5)ice(c,t,type==='wave');
  else if(style===3)spray(c,t,type==='wave');
@@ -264,6 +268,48 @@ export function phasePass(c,p,paint){
  haze(c,0,-76,47,105,color,.28);
  c.restore();
 }
+// Lock the launch trail to its point of contact even after the attacker jumps.
+function rising(c,id,t){
+ const a=1-(1-unit((t+1)/10))**2,h=132*a;
+ if(id===5){
+  haze(c,0,-13,72,24,'#78dfff',.78);
+  for(const d of [-1,1,0]){
+   const x=d*18,y=-h*(d?.62:1),u=x+d*14+4;
+   polygon(c,[x-16,0,x-11,y*.71,u,y,x+12,y*.61,x+15,0],'#3177b6dc');
+   polygon(c,[x-16,0,u,y,x+3,y*.49,x+5,0],'#95ecffdf');
+   polygon(c,[x-11,y*.71,u,y,x+3,y*.49],'#f0ffff');
+   line(c,u,y,x+12,y*.61,1.8,'#ceffff');
+   line(c,x+3,y*.49,x-7,y*.31,1,'#eaffff');
+  }
+  cold(c,0,-h*.7,t,10,1);
+  for(let i=0;i<8;i++)splinter(c,(i%2?-1:1)*(9+i*5)*a,-h*(.4+i*.1)+t*t*.14,5+i%4,i+t*.2);
+ }else if(id===4){
+  const x=-52+54*a,y=-48-h;
+  fist(c,t,x,y,1,true,true);embers(c,t,x,y,29,1,18);
+ }else if(id===1){
+  for(const i of [-1,0,1]){
+   c.save();c.translate(i*24*a,-68-h+Math.abs(i)*26);
+   c.rotate(-1.32+i*.26);c.scale(.75,.75);arrow(c,true);c.restore();
+  }
+ }else if(id===2||id===7){
+  const hammer=id===7;
+  haze(c,-5,-h-24,hammer?55:33,22,'#ffb553',.8);
+  for(let i=-6;i<=6;i++){
+   const x=i*(hammer?10:6)*a,y=-h*(1.34-Math.abs(i)*.12)+t*t*.17;
+   line(c,x,y,x*.6,y+34,1.6,'#ffd299');
+   if(hammer)polygon(c,[x-5,y,x,y-6,x+6,y-3,x+3,y+5],'#806351');
+  }
+ }else{
+  const tint=id===0?'#d2f3ff':id===6?'#d9b4ff':id===3?'#5cdfff':'#ffe587';
+  sweep(c,-102,-82,131,5-t,true,tint);
+  if(id===6){c.scale(-1,1);sweep(c,-91,-84,109,6-t,true,tint)}
+  if(id===3||id===8)for(let i=0;i<12;i++){
+   const x=35*Math.sin(i*2.7+a*5),y=-h*(.36+i*.1);
+   haze(c,x,y,5,9,tint,.86);
+   if(id===8)line(c,x-5,y,x+5,y,1.4,'#fff9ce');
+  }
+ }
+}
 export function impact(c,e){
  const t=e.age||0;
  if(t>=18)return;
@@ -272,6 +318,9 @@ export function impact(c,e){
  const block=e.kind==='guard',fire=e.style===4,ice=e.style===5;
  c.save();c.translate(e.x,floor-e.y);c.lineCap='round';
  c.globalAlpha*=1-age*age;
+ if(e.kind==='launch'){
+  c.scale(e.dir||1,1);rising(c,e.style,t);c.restore();return;
+ }
  if(e.kind==='wall'||e.kind==='floor'){
   const wall=e.kind==='wall';
   if(wall&&e.x>480)c.scale(-1,1);
@@ -398,7 +447,16 @@ export function accent(c,p,t,side,anchored=false){
    c.restore();
   }
  }
- if(p.variant&&move&&hit>0){
+ if((p.variant==='lift'||p.variant==='drive')&&hit>0){
+  const down=p.variant==='drive',x=move.reach*.67,y=-move.height;
+  c.save();c.globalAlpha*=hit;
+  if(style===4)fist(c,t,x,y,1,!!p.form,true);
+  else if(style===5)cold(c,x,y,t,14,2);
+  else if(style!==1||down)sweep(c,10,y,x,dt,!down,
+   ['#dcf7ff','#f2ca83','#fbe6c7','#62dfff','','','#dbbaff','#ffa15b','#ffea89'][style]);
+  c.restore();
+ }
+ if(p.variant&&p.variant!=='launcher'&&move&&hit>0){
   const h=move.height??91;
   c.save();c.globalAlpha*=hit;
   const foot=action==='kick',low=p.variant==='low',up=p.variant==='back';
