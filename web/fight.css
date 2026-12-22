@@ -111,6 +111,15 @@ body[data-game=fight]{
  font:650 4.65cqw/.98 Barlow,sans-serif;padding-top:.12cqw
 }
 .ft-time b{font-weight:inherit;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.ft-net{
+ position:absolute;top:calc(1.15cqw + 8.5cqw);left:50%;transform:translateX(-50%);
+ padding:3px 8px;border-radius:6px;background:#071424d9;color:#83ecc3;
+ font:650 clamp(12px,1.3cqw,15px)/1.2 Barlow,sans-serif;font-variant-numeric:tabular-nums;
+ white-space:nowrap;pointer-events:auto
+}
+.ft-stage.cutting .ft-net{visibility:hidden}
+.ft-net.weak{color:#ffd27d}
+.ft-mobile .ft-net{top:calc(var(--hud) + min(8cqw,var(--h)*.15) + 4px);pointer-events:none}
 .ft-time.urgent b{color:#ffb79b}
 .ft-time span{font:650 1.34cqw/1.35 Barlow,sans-serif;display:block;letter-spacing:.13em;color:var(--ivory)}
 .ft-combo{

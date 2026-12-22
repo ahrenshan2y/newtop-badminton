@@ -1,3 +1,4 @@
+import {fightLink,horizon} from './fight-net.mjs';
 import {introFrame,introHUD} from './fight-cutin.mjs';
 import {bindStick,bindStrike,mergePress} from './fight-stick.mjs';
 import {watchRotation} from './fight-display.mjs';
@@ -219,7 +220,7 @@ function gauge(parent,side,g,faces,hero){
   }
  };
 }
-export function controls(parent,g,blocked,poke){
+export function controls(parent,g,blocked,poke,link){
  const abort=new AbortController(),signal=abort.signal;
  const listen=(target,name,fn)=>target.addEventListener(name,fn,{signal});
  const held=[0,0],edge=[0,0],sources=new Map(),buttons=[...parent.querySelectorAll('.ft-pad button')];
@@ -234,7 +235,7 @@ export function controls(parent,g,blocked,poke){
   if(bit===64){
    if(!finishers[side]||finishers[side].disabled)return;
    edge[side]|=bit;
-   if(g.online){taps|=bit;poke()}
+   if(g.online){taps|=bit;link?.input(continuous(),bit);poke()}
    return;
   }
   if(bit)sources.set(key,[side,bit]);else if(!sources.delete(key))return;
@@ -243,7 +244,7 @@ export function controls(parent,g,blocked,poke){
   for(const [id,b] of sources.values())held[id]|=b;
   for(let i=0;i<2;i++)edge[i]=mergePress(edge[i],old[i],held[i]);
   for(const b of buttons)b.classList.toggle('down',!!(held[b.dataset.side]&b.dataset.bit));
-  if(g.online&&held[g.side]!==old[g.side]){taps=mergePress(taps,old[g.side],held[g.side]);poke()}
+  if(g.online&&held[g.side]!==old[g.side]){taps=mergePress(taps,old[g.side],held[g.side]);link?.input(continuous(),held[g.side]&~old[g.side]);poke()}
  }
  const unavailable=()=>blocked()||g.phase==='over';
  const contacts=[
@@ -251,7 +252,7 @@ export function controls(parent,g,blocked,poke){
   ...buttons.map(el=>bindStrike(el,listen,unavailable,set))
  ];
  function release(){
-  sources.clear();held.fill(0);edge.fill(0);taps=0;
+  sources.clear();held.fill(0);edge.fill(0);taps=0;link?.clear();
   contacts.forEach(reset=>reset());
   buttons.forEach(b=>b.classList.remove('down'));
   if(g.online&&lastSent)poke();
@@ -316,6 +317,7 @@ export function mount(parent,g,{tone,getAudio,finish,blocked,poke}){
   <canvas width="1920" height="972" role="img" aria-label="屋顶格斗擂台"></canvas>
   ${gauges(0)}${gauges(1)}
   <div class="ft-time"><b>${roundSeconds}</b><span>ROUND 1</span></div>
+  ${g.online?'<div class="ft-net" hidden></div>':''}
   <div class="ft-banner" role="status" hidden></div>
  </div>
  <div class="ft-keys${local?' duo':''}">${local?deck(0,true,g.styles[0])+deck(1,true,g.styles[1]):deck(g.side,false,g.styles[g.side])}</div>`;
@@ -327,7 +329,10 @@ export function mount(parent,g,{tone,getAudio,finish,blocked,poke}){
  const time=parent.querySelector('.ft-time'),banner=parent.querySelector('.ft-banner');
  let frame,prev=performance.now(),carry=0,state,remote=[0,0],remoteEdges=[0,0],serverTick=0;
  let announced='',paused=false,finished=false;
- const pad=controls(parent,g,()=>paused||blocked(),poke);
+ const link=g.online?fightLink(g.side):null,net=parent.querySelector('.ft-net');
+ let received=prev;
+ const pad=controls(parent,g,()=>paused||blocked()||g.online&&
+  (g.offline||performance.now()-received>horizon*fps),poke,link);
  const rotation=watchRotation(parent,g.online,pad.release);
  // Resize the game's safe framing only on actual stage size changes.
  const display=canvas.parentElement;
@@ -371,7 +376,7 @@ export function mount(parent,g,{tone,getAudio,finish,blocked,poke}){
   const masks=pad.held.map(value=>value&(1|2|512));
   for(let i=0;i<2;i++){
    const other=g.online&&i!==g.side;
-   if(other)masks[i]=remote[i];
+   if(other)masks[i]=state.tick-serverTick<30?remote[i]:0;
    const edge=(other?0:pad.edge[i])|remoteEdges[i];
    state.players[i].keys&=~edge;
    masks[i]|=edge;
@@ -433,6 +438,14 @@ export function mount(parent,g,{tone,getAudio,finish,blocked,poke}){
   }
  }
  function render(s,t){
+  if(net&&g.online){
+   const stalled=t-received>horizon*fps;
+   const retry=Math.ceil(((g.retryAt||0)-t)/1000);
+   const status=g.offline?(retry>0?retry+'s 重连':'重连中'):stalled?'等待同步':g.quality?.ms?g.quality.ms+' ms':'';
+   net.hidden=!status||g.phase==='over';
+   say(net,status);
+   net.classList.toggle('weak',!!(g.quality?.weak||stalled||g.offline));
+  }
   const secs=Math.max(0,Math.ceil(s.clock/60));
   say(time.firstElementChild,String(secs).padStart(2,'0'));
   say(time.lastElementChild,'ROUND '+s.round);
@@ -469,7 +482,7 @@ export function mount(parent,g,{tone,getAudio,finish,blocked,poke}){
    if(running)carry+=elapsed;else pad.edge.fill(0);
    while(carry>=fps){
     carry-=fps;
-    if(state.phase!=='over'&&(!g.online||state.tick<serverTick+24))advance();
+    if(state.phase!=='over'&&(!g.online||state.tick<serverTick+horizon))advance();
    }
    render(state,t);
    if(!g.online&&!finished&&state.phase==='over'){finished=true;finish(state)}
@@ -480,15 +493,24 @@ export function mount(parent,g,{tone,getAudio,finish,blocked,poke}){
  return {
   update(s,packet){
    if(!g.online){state=s;return}
-   // Predict the current frame between snapshots. Only the server can settle a round.
+   // A chat response can repeat the last tick without confirming controls.
+   if(state&&s.tick<=serverTick&&packet.cursor==null&&s.phase!=='over')return;
+   received=performance.now();
+   if(received-prev>700||packet.latency>400)pad.release();
    serverTick=s.tick;
-   state=structuredClone(s);
-   remote=packet.inputs.slice();remoteEdges=packet.taps.slice();
-   const lead=Math.min(10,Math.round((packet.latency||0)/fps));
-   for(let i=0;i<lead&&state.phase!=='over';i++)advance();
-   prev=performance.now();carry=0;
+   const projected=link.restore(s,packet,received);
+   state=projected.state;remote=projected.remote;remoteEdges=projected.edges;
+   pad.edge.fill(0);
+   prev=received;carry=0;
   },
   packet:pad.packet,dirty:pad.dirty,release:pad.release,
+  cursor:()=>link.cursor(),
+  sample(ms){
+   link.sample(ms);
+   g.quality=link.quality();
+   const q=g.quality;
+   if(net)net.title='服务器往返 '+q.ms+' ms · 波动 '+q.jitter+' ms · 最近 '+q.total+' 次同步失败 '+q.failed+' 次';
+  },
   destroy(){
    cancelAnimationFrame(frame);finished=true;observer?.disconnect();window.removeEventListener('resize',resize);
    document.body.append(...overlays);rotation.destroy();pad.destroy();

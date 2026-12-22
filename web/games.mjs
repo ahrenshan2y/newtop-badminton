@@ -418,9 +418,9 @@ $('#leave-game').onclick=()=>{
 // Rooms are isolated from the tournament. Clients submit shots, moves or held controls.
 // The Worker returns the adjudicated state and the action to animate.
 const roomKey=(kind,code)=>'table-'+kind+'-'+code;
-async function request(g,op,extra={}){
+async function request(g,op,extra={},ctrl=new AbortController()){
  let response,data;
- const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),8500);
+ const timeout=setTimeout(()=>ctrl.abort(),g.kind==='fight'&&op==='sync'&&extra.seq?2400:8500);
  try{
   response=await fetch(API_BASE+'/api/table',{
    method:'POST',headers:{'Content-Type':'application/json'},keepalive:op==='leave',
@@ -593,32 +593,58 @@ async function receive(g,data,decision){
 // failure retry the exact frame once. The room deduplicates by sequence,
 // so a lost response cannot cause a second cast or consume newer touches.
 async function syncFight(g){
- const packet=g.view.packet();
- try{return await request(g,'sync',packet)}
+ const view=g.view,packet=view.packet(),cursor=view.cursor();
+ const send=async()=>{
+  const start=performance.now(),ctrl=new AbortController();
+  if(!packet.taps)g.heartbeat=ctrl;
+  try{
+   const data=await request(g,'sync',packet,ctrl);
+   const elapsed=performance.now()-start;
+   if(g.view===view&&current===g)view.sample(elapsed);
+   data.latency=elapsed*.5;data.cursor=cursor;
+   return data;
+  }catch(err){
+   if(ctrl.signal.reason==='input')return null;
+   if(g.view===view&&current===g)view.sample(0);
+   throw err;
+  }finally{if(g.heartbeat===ctrl)g.heartbeat=null}
+ };
+ try{return await send()}
  catch(err){
   if(current!==g||g.writing||g.phase!=='playing'||document.hidden||
-    !(packet.taps&~(1|2|512))||performance.now()-g.lastSync>250||
+    !(packet.taps&~(1|2|512))||performance.now()-g.lastSync>420||
     (err.status&&err.status!==409&&err.status<500))throw err;
-  return request(g,'sync',packet);
+  return send();
  }
 }
 function poll(g,immediate=false){
  if(current!==g)return;
  if(g.kind==='fight'&&g.phase==='playing'){
-  if(g.reading||g.writing)return;
+  if(g.writing||immediate&&g.offline)return;
+  if(g.reading){
+   // An empty heartbeat may be overtaken by a fresh command. Never
+   // overtake a tap: the server ignores lower sequence numbers.
+   if(immediate&&g.heartbeat&&g.view.dirty()&&!g.offline&&!document.hidden){
+    g.heartbeat.abort('input');
+   }
+   return;
+  }
   clearTimeout(g.poll);
-  const gap=document.hidden?1800:g.offline?1200:(immediate||g.view.dirty())?48:155;
-  const wait=Math.max(16,gap-(performance.now()-(g.lastSync||0)));
+  const gap=document.hidden?1800:g.offline?Math.min(1800,300*2**Math.min(3,g.failures||0)):(immediate||g.view.dirty())?32:g.quality?.weak?90:125;
+  const wait=g.offline?gap:Math.max(16,gap-(performance.now()-(g.lastSync||0)));
+  g.retryAt=g.offline?performance.now()+wait:0;
   g.poll=setTimeout(async()=>{
    if(current!==g||g.writing||g.reading)return;
-   g.reading=true;g.lastSync=performance.now();
+   g.reading=true;g.retryAt=0;g.lastSync=performance.now();
    try{
     const data=await syncFight(g);
-    data.latency=(performance.now()-g.lastSync)*.5;
+    if(!data)return;
+    g.failures=0;
     await receive(g,data);
    }catch(err){
     if(terminal(g,err))return;
-    g.offline=true;refresh(g);
+    g.failures=(g.failures||0)+1;
+    g.offline=true;g.view?.release();refresh(g);
    }finally{
     g.reading=false;poll(g);
    }
@@ -640,6 +666,11 @@ function poll(g,immediate=false){
   poll(g);
  },wait);
 }
+window.addEventListener('online',()=>{
+ if(current?.online&&current.kind==='fight'&&current.phase==='playing'){
+  current.offline=false;current.failures=0;current.lastSync=0;poll(current,true);
+ }
+});
 async function writeRoom(g,op,details={}){
  if(current!==g||g.writing||g.animating)return;
  g.writing=true;
