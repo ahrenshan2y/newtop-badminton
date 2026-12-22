@@ -317,6 +317,21 @@ export function impact(c,e){
  const block=e.kind==='guard',fire=e.style===4,ice=e.style===5;
  c.save();c.translate(e.x,floor-e.y);c.lineCap='round';
  c.globalAlpha*=1-age*age;
+ if(e.kind==='grip'){
+  scatter(c,t,7,seed,'#ffc794',.52,.38);c.restore();return;
+ }
+ if(e.kind==='slam'){
+  const r=24+121*(1-(1-age)**3);
+  c.save();c.scale(1,.17);c.beginPath();c.arc(0,0,r,0,tau);
+  c.strokeStyle='#ffdfa588';c.lineWidth=7*(1-age);c.stroke();c.restore();
+  for(let i=0;i<18;i++){
+   const k=rand(i+seed),side=i%2?1:-1,x=side*(8+k*r);
+   const y=-Math.max(0,t*(1+4*rand(seed+i+42))-.22*t*t);
+   if(i%2)mist(c,x,y-6,21+26*age,t,dust,.72*(1-age),i);
+   else line(c,x,y,x-side*4,y-2,2.1,'#e6bb86');
+  }
+  c.restore();return;
+ }
  if(e.kind==='shield'){
   iceImpact(c,t,seed);
   c.restore();return;

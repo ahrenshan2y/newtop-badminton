@@ -197,7 +197,7 @@ function advanceFight(game,time,side,{op,mask,taps=0,seq}){
  if(op==='resign'&&state.phase!=='over'){
   state.phase='over';state.wait=0;state.winner=state.roundWinner=1-side;
   state.wins[1-side]=2;state.message=game.names[side]+' 认输';
-  state.players.forEach((p,i)=>{p.action=i===side?'ko':'win';p.age=p.freeze=p.burn=p.form=0;p.skill=-1});
+  state.players.forEach((p,i)=>{p.action=i===side?'ko':'win';if(p.grip||p.caught){p.grip=p.caught=p.y=0}p.age=p.freeze=p.burn=p.form=0;p.skill=-1});
  }
  if(state.phase==='over'){
   game.phase='over';clearFightControls(game);

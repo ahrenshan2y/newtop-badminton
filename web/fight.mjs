@@ -167,7 +167,7 @@ function gauge(parent,side,g,faces,hero){
   const mark=p.finisherTicks>0?styles[p.finisherBy]?.moves[2]?.name:'';
   if(hitName.hidden===!!mark)hitName.hidden=!mark;
   if(mark)say(hitName,'必杀 · '+mark);
-  const attack=(p.closeCast&&p.skill>=0||moveFor(p)?.type==='bowStrike')?moveFor(p).name:['launcher','drive','lift','throw'].includes(p.variant)?moveFor(p)?.name:
+  const attack=p.grip?'锁肘摔':p.caught?'被擒拿':(p.closeCast&&p.skill>=0||moveFor(p)?.type==='bowStrike')?moveFor(p).name:['launcher','drive','lift','throw'].includes(p.variant)?moveFor(p)?.name:
    p.skill===3||p.skill===4?styles[p.style].moves[p.skill]?.name:
    commandNames[p.variant]?.[p.action==='punch'?0:p.action==='kick'?1:-1];
   const pending=p.action==='jump'&&((p.queued&(128|256))||(p.queued&64&&p.ultimateReady));

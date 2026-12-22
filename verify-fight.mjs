@@ -455,7 +455,7 @@ test('各流派多段必杀命中后不受冰冻、击退或抢招影响，末�
   }
   // The final projectile still lands when its caster is hit in recovery.
   ice();
-  assert.equal(p.skill,-1);assert.equal(p.freeze,0);assert.equal(p.chill,90);assert.equal(p.action,'hurt');
+  assert.equal(p.skill,-1);assert.equal(p.freeze,18);assert.equal(p.chill,90);assert.equal(p.action,'hurt');
   run(s,180);
   assert.equal(s.shots.length,0);
   // The next flaming punch refreshes burn before its first periodic tick.
@@ -922,7 +922,7 @@ test('满怒仍需 O，再按 I 只释放一次，长按、同帧和过期均不
 });
 test('擒拿可破防，滑铲能避高拳，肩撞抗打，反击有空窗',()=>{
  const grab=cast(2,0,80,8);
- run(grab,8,[0,8]);assert.equal(grab.players[1].hp,grab.players[1].maxHp-16);
+ run(grab,42,[0,8]);assert.equal(grab.players[1].hp,grab.players[1].maxHp-16);
  const slip=cast(6,0,80,16);
  run(slip,18);assert.equal(slip.players[0].hp,slip.players[0].maxHp);assert.equal(slip.players[1].hp,slip.players[1].maxHp-13);
  const armor=ready(80,[2,0]);step(armor,[0,16]);step(armor,[256,0]);
@@ -941,7 +941,7 @@ test('射程、落点与追击不同，命中变化不依赖绘制或设备',()=
  assert.equal(lost(3,2,430),24);
  assert.equal(lost(4,2,430),31+1);
  const escape=cast(4,2,840);run(escape,52,[0,2]);assert.equal(escape.players[1].hp,escape.players[1].maxHp);
- const freeze=cast(5,1,202);run(freeze,18);assert.ok(freeze.players[1].stun>0&&freeze.players[1].chill>0&&!freeze.players[1].freeze);
+ const freeze=cast(5,1,202);run(freeze,18);assert.ok(freeze.players[1].stun>0&&freeze.players[1].chill>0&&freeze.players[1].freeze>0);
 });
 test('电脑使用技能，九种流派均可在联机快照间继续模拟',()=>{
  for(let i=0;i<styles.length;i++){
@@ -1173,15 +1173,15 @@ test('弓手近战 U 两段、H 挑空，切换不改出手招式及冷却',()=>
   run(s,150);step(s,[key,0]);assert.equal(moveFor(p),styles[1].moves[j]);
  }
 });
-test('冰人仅大招冻结，霜晶只减速且能还手，冰棱挑空',()=>{
+test('霜晶短冻后减速且能还手，冰棱挑空',()=>{
  for(const slot of [1,3,4]){
   const s=cast(5,slot,90),q=s.players[1];
   for(let n=0;n<40&&q.hp===q.maxHp;n++)step(s);
-  assert.ok(q.hp<q.maxHp);assert.equal(q.freeze,0);
+  assert.ok(q.hp<q.maxHp);assert.equal(q.freeze,slot===1?18:0);
   if(slot===4)assert.ok(q.flight&&q.vy>0);
   if(slot===3)assert.ok(q.push>10);
   if(slot===1){
-   assert.equal(q.chill,90);run(s,25);
+   assert.equal(q.chill,90);run(s,17);assert.equal(q.freeze,1);step(s);assert.equal(q.freeze,0);run(s,7);
    const x=q.x;run(s,10,[0,2]);assert.ok(q.x-x>=40&&q.x-x<=41);
    step(s,[0,16]);assert.equal(q.action,'punch');run(s,60);assert.equal(q.chill,0);
   }
@@ -1291,8 +1291,28 @@ test('铁拳 H 抗打突进双向贴身，命中可接 U，贴墙不越位',()=>
   assert.ok(p.clean&&p.landed);
   assert.ok((q.x-p.x)*p.dir>=62&&(q.x-p.x)*p.dir<=92);
   step(s,input(128));run(s,14);
-  assert.equal(p.skill,0);assert.equal(p.combo,2);
+  assert.equal(p.skill,0);assert.ok(p.grip);run(s,35);assert.equal(p.combo,2);
   assert.ok(p.cool[1]>0);
+ }
+});
+test('锁肘双向贴墙抓摔，落地仅扣血一次，半途重连及致命摔均正常',()=>{
+ for(const side of [0,1])for(const hp of [1,100]){
+  const s=ready(80,side?[0,2]:[2,0]),p=s.players[side],q=s.players[1-side];
+  q.x=side?arenaLeft:arenaRight;p.x=q.x-p.dir*80;q.hp=hp;
+  step(s,side?[8,128]:[128,8]);run(s,19);
+  assert.ok(p.grip&&q.caught&&q.y>0);assert.equal(q.hp,hp);
+  const restored=JSON.parse(JSON.stringify(s));
+  for(let i=0;i<18;i++){
+   const keys=side?[1024,16]:[16,1024];step(s,keys);step(restored,keys);
+   assert.deepEqual(restored,s);
+   assert.ok(p.x>=arenaLeft&&q.x<=arenaRight&&q.x>=arenaLeft&&p.x<=arenaRight);
+  }
+  assert.ok(!p.grip&&!q.caught);assert.equal(q.y,0);
+  assert.equal(q.hp,Math.max(0,hp-16));assert.equal(q.action,hp===1?'ko':'down');
+  if(hp>1){
+   assert.equal(s.hitstop,10);run(s,55);
+   assert.equal(q.action,'idle');assert.equal(q.hp,84);
+  }
  }
 });
 console.log('Verified '+n+' fighting groups.');

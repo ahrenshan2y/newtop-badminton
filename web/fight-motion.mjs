@@ -709,7 +709,22 @@ function action(q,p,id,a,air){
  const variant=p.skill===-1?p.variant:'';
  const move=moveFor(p.style===id?p:{...p,style:id});
  a=poseAge(move,a);
- if(name==='recover'){
+ if(p.caught){
+  const n=p.caught,lift=ease(n,5,20),drop=ease(n,21,30);
+  layer(q,1,{x:0,h:74+12*lift-65*drop,lean:.18-2*lift+.29*drop,turn:1.55,
+   twist:1.22+.53*lift,yaw:.55,back:[-23+82*lift,9+107*lift-83*drop,15],
+   lead:[28+38*lift,11+55*lift-55*drop,-14],rear:[34,-31,17],front:[16,16,-24],
+   blade:.45,bow:.02,tip:-.38});
+ }else if(p.grip){
+  const n=p.grip,lift=ease(n,5,18),drop=ease(n,21,30);
+  layer(q,1,{h:54+31*lift-43*drop,lean:.54-.8*lift+1.33*drop,turn:.61+1.45*lift,
+   twist:.62+1.76*lift-1.42*drop,back:[-31,10,13],lead:[39,9,-14],open:1,
+   rear:[27+27*lift-18*drop,-9+44*lift-78*drop,15],
+   front:[29+22*lift-8*drop,7+34*lift-80*drop,-14]});
+ }else if(move?.elbow&&p.clean){
+  layer(q,1-ease(a,20,29),{h:43,lean:1.04,twist:.88,turn:1.73,
+   rear:[25,-44,17],front:[38,-38,-15],lead:[41,9,-12],back:[-33,11,14]});
+ }else if(name==='recover'){
   layer(q,1-ease(a,5,10),{lean:.67,h:58,lead:[35,53,-12],back:[-21,35,16],rear:[22,-9,16],front:[16,3,-13]});
  }else if(name==='jump'&&p.guard){
   layer(q,1,{rear:[25,7,9],front:[31,5,-12],lean:-.22,lead:[38,49,-12]});

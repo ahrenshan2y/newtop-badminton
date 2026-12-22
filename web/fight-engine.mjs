@@ -74,7 +74,7 @@ export const styles=[
  {name:'铁拳斗士',stats:stats(108,105,110,96),
   basic:basic('重拳','近身重拳，迅速收招',{damage:7,length:21,link:13,stop:5}),
   moves:[
-   punch('锁肘','近身擒拿，穿透防守','grab',15,{reach:94,height:96,breaks:true,push:10,cool:126}),
+   punch('锁肘','扣住对手抡起砸地，破防倒地','grab',15,{reach:94,height:96,breaks:true,push:0,cool:126,elbow:true}),
    punch('铆肩','抗打突进到对手面前，肩撞后可接锁肘','armor',13,{speed:55,reach:92,end:11,height:103,push:3,length:29,cool:150,approach:true}),
    superMove(punch('大力冲拳','全场冲刺挑空，落下时重拳轰飞','powerPunch',12,{start:23,speed:82,reach:146,height:96,chip:2,push:0,launch:15,stun:21}),2,36,{damage:17,height:101,heavy:true,force:24,stun:28})]},
  {name:'潮汐武僧',stats:stats(104,96,108,102),
@@ -93,7 +93,7 @@ export const styles=[
   basic:basic('冰拳','命中延长硬直',{stun:17,push:4,damage:5,start:6,end:9,length:27,link:17,stop:5}),
   moves:[
    {name:'冰层防御',hint:'持续 3 秒，挡下所有攻击，包括投技与必杀',action:'block',type:'shield',start:0,end:7,length:8,shield:180,cool:600,reach:0},
-   shot('霜晶','减速 25%，持续 1.5 秒，不影响出招','bolt',9,{start:8,end:8,length:31,speed:16,stun:14,push:2,cool:35,chill:90}),
+   shot('霜晶','短冻 0.3 秒，寒霜减速 25% 共 1.5 秒','bolt',9,{start:8,end:8,length:31,speed:16,stun:18,push:2,cool:35,chill:90,freeze:true}),
    superMove(shot('冰川涌','三重冰浪，冻结 3 秒','wave',7,{height:28,speed:21,chip:1,stun:180,push:1,freeze:true}),3,18,{damage:10,chip:3})]},
  {name:'暗影刺客',stats:stats(92,108,90,132),
   basic:basic('双刃','短刀快斩，可连三击',{reach:124,start:4,end:7,length:19,link:11,stop:4,damage:5,push:3,stun:9,gain:10}),
@@ -684,6 +684,7 @@ function strike(s,side,hits){
  const height=last?move.finish.height??move.height:move.height;
  const y=p.y+(p.skill<0&&!p.variant&&p.y&&p.action==='kick'?41:height);
  if(gap<0||gap>move.reach||y<target.y+6||y>target.y+163)return;
+ if(move.elbow&&(target.y||target.flight||target.superArmor||target.skill===2))return;
  if(move.type==='grab'&&(target.y>10||move.throw&&(target.stun||target.flight)))return;
  if(move.type==='pursuit'&&!target.flight)return;
  if(evades(target,y))return;
@@ -857,6 +858,47 @@ function hit(s,{side,dir,y,move,skill=-1,last,blocked,armor,index,released,age})
  attacker.combo++;
  attacker.lastHit=combatTick(s);
 }
+// Grip and victim share one clock. Damage and KO belong to the landing,
+// never the initial hand contact. Only scalar state crosses the network.
+function catchElbow(s,side){
+ const p=s.players[side],q=s.players[1-side];
+ p.grip=1;p.vx=p.push=p.queued=0;
+ q.caught=1;q.action='hurt';q.skill=-1;q.variant='';q.guard=q.crouch=false;
+ q.stun=q.age=q.freeze=q.vx=q.vy=q.push=q.queued=q.combo=0;
+ q.dir=-p.dir;q.motion=q.reply=null;
+ s.hitstop=3;
+ effect(s,side,'grip',q.x-p.dir*26,113,0,3);
+}
+function carryElbow(s,side,masks){
+ const p=s.players[side],q=s.players[1-side],n=++p.grip;
+ q.caught=n;
+ for(const [i,a] of s.players.entries()){
+  a.keys=masks[i]|0;a.buffered=0;
+ }
+ const lift=Math.max(0,Math.min(1,(n-6)/13));
+ const drop=Math.max(0,(n-21)/9);
+ const rise=lift*lift*(3-2*lift);
+ const gap=58-31*rise+82*drop*drop;
+ const center=clampX(p.x+p.dir*gap);
+ q.x=center;
+ if((center-p.x)*p.dir<gap-1)p.x=clampX(center-p.dir*gap);
+ q.y=Math.round(87*rise*(1-drop*drop));
+ // A ranged shot already in flight can break the hold.
+ const incoming=[];
+ projectiles(s,incoming);
+ if(incoming.length){
+  p.grip=q.caught=0;
+  q.stun=5;q.vy=-3;
+  for(const event of incoming){confirmContact(s,event);hit(s,event)}
+  return;
+ }
+ if(n<30)return;
+ p.grip=q.caught=0;p.age=17;
+ hit(s,{side,dir:p.dir,y:20,move:styles[2].moves[0],skill:0});
+ q.stun=q.push=q.vy=q.y=0;pose(q,'down');q.age=4;
+ s.hitstop=10;
+ effect(s,1-side,'slam',q.x,1,0,10);
+}
 function resolveContacts(s){
  // Always collect both sides before delivering damage. This also resolves
  // strikes already due on the activation frame after a cut-in resumes.
@@ -865,7 +907,11 @@ function resolveContacts(s){
  projectiles(s,hits);
  // Confirm both sides before either hit can overwrite a simultaneous cast.
  for(const event of hits)confirmContact(s,event);
- for(const event of hits)hit(s,event);
+ for(const event of hits){
+  if(event.move.elbow&&!s.players[1-event.side].shield){
+   if(hits.length===1)catchElbow(s,event.side);
+  }else hit(s,event);
+ }
  for(const p of s.players)if(p.action==='hurt')p.combo=0;
 }
 function finishRound(s){
@@ -879,6 +925,7 @@ function finishRound(s){
  s.shots=[];s.hitstop=0;s.cutin=null;
  s.players.forEach((p,i)=>{
   p.flight=p.reply=null;
+  if(p.grip||p.caught){p.grip=p.caught=0;p.y=0}
   p.vx=p.push=p.stun=p.freeze=p.chill=p.burn=p.shield=p.form=0;p.skill=-1;
   p.finisherTicks=0;p.finisherBy=-1;
   p.guard=p.crouch=false;p.keys=p.buffered=p.queued=0;
@@ -958,6 +1005,8 @@ export function step(s,masks=[0,0]){
     p.buffered|=press(s,p,masks[i]|0);
     if(p.queued)p.until++;
    });
+  }else if(s.players[0].grip||s.players[1].grip){
+   carryElbow(s,s.players[0].grip?0:1,masks);
   }else{
    control(s,0,masks[0]|0);control(s,1,masks[1]|0);
    movePair(s);

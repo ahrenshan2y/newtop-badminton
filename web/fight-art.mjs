@@ -175,6 +175,9 @@ export function poseFrame(p,t){
  const {style:id,action,skill}=p;
  const age=poseAge(moveFor(p),p.age);
  const rest=ready[id];
+ if(p.caught)return p.caught<7?4:14;
+ if(p.grip)return p.grip<6?13:p.grip<13?5:p.grip<25?7:p.grip<28?6:10;
+ if(id===2&&skill===0&&p.clean)return age<24?10:4;
  if(p.variant==='launcher')return age<22?launches[id][age<3?0:age<7?1:age<10?2:age<16?3:4]:rest;
  if(p.variant==='throw')return age<4?5:age<9?7:age<16?13:rest;
  if(p.variant==='lift'||p.variant==='drive'){
@@ -373,6 +376,12 @@ function weight(p,t,side,frame,opponent){
  const beat=(t+side*27+id*11)*[.048,.037,.092,.044,.043,.039,.071,.032,.029][id];
  const a=p.age;
  let drive=0,lift=0,lean=0;
+ if(p.caught)return [0,0,0];
+ if(p.grip){
+  const n=p.grip,lift=ramp(6,18,n),drop=ramp(21,29,n);
+  return [6+14*drop,0,.13-.25*lift+.23*drop];
+ }
+ if(id===2&&p.skill===0&&p.clean)return [18*(1-ramp(18,26,a)),0,0];
  switch(p.action){
   case 'idle':{
    const [,hold,,angle,sway]=stance[id];
@@ -588,6 +597,12 @@ function sprite(c,p,t,side,face,label,preview=false,opponent){
  const dir=p.dir||1;
  const [drive,lift,lean]=weight(p,t,side,frame,opponent);
  c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+ if(p.caught){
+  const n=p.caught,arc=ramp(6,20,n),drop=ramp(21,30,n);
+  c.translate(0,-85+drop*29);
+  c.rotate(-dir*(arc*1.52-drop*.26));
+  c.translate(0,85);
+ }
  c.scale(dir,1);
  if(lean)c.rotate(lean);
  c.translate(drive,-lift);c.scale(scale,scale);c.translate(-footX,-footY);
@@ -661,11 +676,15 @@ export function drawFighters(c,s,faces=[],labels=[],subtick=0,moment=null,screen
  const stopAge=held?Math.max(0,...s.effects.filter(e=>e.stop>e.age).map(e=>e.age)):0;
  const time=s.tick-(s.pausedTicks||0)+(moment?0:subtick)-stopAge;
  const camera=frameStage(c,s,s.tick+subtick,moment,screen);
+ const slam=s.effects.find(e=>e.kind==='slam');
+ if(slam&&slam.age<10&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
+  c.translate(0,5.4*Math.cos(slam.age*1.93)*(1-slam.age/10)**2);
+ }
  // The photograph includes a wide, lunging stance. Adjust its foot pivot
  // near the opponent, without changing collision or projectile positions.
  const [a,b]=s.players;
  const d=Math.abs(a.x-b.x);
- const space=in3D()||a.action==='phase'||b.action==='phase'?0:(1-ramp(60,130,d))*(1-ramp(25,92,Math.abs(a.y-b.y)))*19;
+ const space=in3D()||a.grip||b.grip||a.action==='down'||b.action==='down'||a.action==='phase'||b.action==='phase'?0:(1-ramp(60,130,d))*(1-ramp(25,92,Math.abs(a.y-b.y)))*19;
  const focus=moment&&!moment.both?moment.side:-1;
  const fade=focus<0?1:1-moment.zoom;
  const players=s.players.map((p,i)=>{
