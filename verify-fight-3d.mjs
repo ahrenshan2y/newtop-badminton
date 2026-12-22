@@ -24,15 +24,49 @@ for(const [id,kit] of styles.entries()){
  idleHeights.push(total/120);
  const m=kit.moves[2];
  if(m.interval){
-  const at=age=>poseFrame({...actor,action:m.action,skill:2,age},age);
+  const casting=age=>({...actor,action:m.action,skill:2,age});
+  const at=age=>poseFrame(casting(age),age);
+  const hands=age=>skeleton(casting(age),age).hands.flat();
   for(let i=0;i<m.hits;i++){
    const tick=m.start+i*m.interval;
    assert.notEqual(at(tick-1),at(tick),kit.name+' contact '+i);
+   // Each release must have its own arm motion, not just another projectile
+   // emitted from a held pose. Check the motion from wind-up to contact.
+   const before=hands(tick-m.interval/2);
+   const travel=Math.hypot(...hands(tick).map((v,j)=>v-before[j]));
+   assert.ok(travel>10,kit.name+' wind-up '+i);
   }
  }
 }
-assert.ok(Math.max(...idleHeights)-Math.min(...idleHeights)<6);
+assert.ok(Math.max(...idleHeights)-Math.min(...idleHeights)<4);
 console.log('PASS 九名角色的双待机姿势、3D 站姿高度和必杀各段出手');
+// Compare the active hand, foot or weapon tip with the actual attack lane
+// at every release, including a rising sword and the return shot of the bow.
+const hand=(pose,i)=>pose.hands[i][1];
+const tip=(pose,i,length)=>hand(pose,i)+pose.aim[i][1]*length;
+const contactLanes=[
+ [p=>tip(p,0,94),p=>p.ankles[1][1]],
+ [p=>hand(p,1),p=>hand(p,1)],
+ [(p,i)=>hand(p,1-i),p=>p.knees[1][1]],
+ [p=>hand(p,0),(p,i)=>hand(p,1-i)],
+ [p=>hand(p,1),p=>p.ankles[1][1]],
+ [p=>hand(p,1),p=>hand(p,0)],
+ [(p,i)=>tip(p,1-i,39),(p,i)=>p.ankles[1-i][1]],
+ [p=>tip(p,0,128),p=>tip(p,0,128)],
+ [p=>tip(p,0,88),p=>tip(p,0,88)]
+];
+for(const [id,pair] of contactLanes.entries())for(const [slot,lane] of pair.entries()){
+ const skill=slot+3,m=styles[id].moves[skill];
+ for(let i=0;i<(m.hits||1);i++){
+  const age=m.start+i*(m.interval||0);
+  const height=m.heights?.[i]??(i===m.hits-1?m.finish?.height:null)??m.height;
+  const actor={style:id,action:m.action,age,skill,y:['leap','rise'].includes(m.type)?55:0};
+  const pose=skeleton(actor,age);
+  assert.ok(Math.abs(lane(pose,i)-height)<6,m.name+' contact '+i);
+  if(m.type==='slide')assert.ok(pose.head[1]<105);
+ }
+}
+console.log('PASS 十八个方向技的手脚、武器和发射高度与判定同步');
 const signatures=new Set(),stances=[];
 let count=0;
 for(const [id,style] of styles.entries()){
@@ -43,7 +77,12 @@ for(const [id,style] of styles.entries()){
  stances.push(stance);
  for(let t=0;t<450;t+=2){
   const a=skeleton(p,t),b=skeleton(p,t+1);
-  assert.ok(a.ankles.some(foot=>foot[1]<14.5));
+  // At least one boot carries the weight. A flat sole needs both sockets
+  // aligned above the ground, including when the other foot is raised.
+  assert.ok(a.ankles.some((foot,i)=>Math.abs(foot[1]-9)<.001&&Math.abs(a.toes[i][1]-9)<.001));
+  assert.ok(a.toes.every(toe=>toe[1]>=9-1e-6));
+  assert.ok(a.ankles[0][0]<a.hip[0]&&a.hip[0]<a.ankles[1][0]);
+  if(id===2)assert.ok(a.hands[1][0]-a.hands[0][0]>10,'boxing guard');
   assert.ok(Math.hypot(...signaturePose(a).map((x,i)=>x-signaturePose(b)[i]))<6);
  }
  const meshes=()=>{
@@ -67,6 +106,9 @@ for(const [id,style] of styles.entries()){
    count++;
   }
  }
+ // Directional techniques can follow the finisher in the move list.
+ // Inspect the transformation in a neutral pose, independent of order.
+ model.update({...p,action:'idle',skill:-1,age:0,form:formTicks},0,null,false);
  const powered=meshes();
  assert.ok(powered.length>rest.length);
  for(const body of rest){

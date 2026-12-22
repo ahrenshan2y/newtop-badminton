@@ -73,9 +73,9 @@ function blade(short){
  ball(hilt-1,0,0,short?1.9:2.75,short?steel:patina);
  const trim=short?iron:brass;
  for(const d of [-1,1]){
-  const span=short?5:9;
-  rod([guard,0,0],[guard-1,span*d,0],2.65,trim,1.3);
-  ball(guard-1,span*d,0,1.6,short?steel:gold);
+  const span=short?6.7:10.7;
+  rod([guard,0,0],[guard-1,span*d,0],2.82,trim,1.58);
+  ball(guard-1,span*d,0,1.81,short?steel:gold);
  }
  band(guard,guard+2,2.75,short?steel:gold,2.3,8);
  // A diamond cross-section gives the spine two separately lit bevels.
@@ -83,10 +83,10 @@ function blade(short){
   return [[x,w,0],[x,w*.78,z*.66],[x,0,z],[x,-w*.78,z*.66],
    [x,-w,0],[x,-w*.78,-z*.66],[x,0,-z],[x,w*.78,-z*.66]];
  }
- let last=profile(guard+1,short?2.45:3.25,1.26);
- const facets=[edge,0xc0ccd6,steel,edge,edge,steel,0xbec5ce,edge];
- for(const next of [profile(length*.61,short?2.1:2.7,.95),
-  profile(length*.89,short?1.5:2.15,.84),profile(length,.035,.035)]){
+ let last=profile(guard+1,short?3.16:3.97,1.26);
+ const facets=[edge,0xc0ccd6,0x718496,edge,edge,0x718496,0xbec5ce,edge];
+ for(const next of [profile(length*.61,short?2.6:3.25,.95),
+  profile(length*.89,short?1.68:2.45,.84),profile(length,.035,.035)]){
   loft(last,next,facets);last=next;
  }
  for(const z of [-1,1]){
@@ -233,7 +233,7 @@ function equipBow(root){
   const firing=p.action==='punch'||p.action==='special',f=p.age;
   const shot=firing?moveFor(p.style===1?p:{...p,style:1}):null;
   // Return the string to the bow for four frames after every release,
-  // then pick up the next arrow in the low pair or the six-shot volley.
+  // then pick up the next arrow in the low pair or the full volley.
   const interval=shot?.interval||(shot?.type==='echo'?shot.end-shot.start:0);
   const next=interval&&f>=shot.start+4;
   const start=next?Math.min(shot.end,shot.start+interval*(1+Math.floor((f-shot.start-4)/interval))):shot?.start;

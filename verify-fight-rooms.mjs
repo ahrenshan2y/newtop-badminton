@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import worker from './server/worker.mjs';
 import {localDB} from './local-db.mjs';
-import {initial,step,formTicks,cutinTicks} from './web/fight-engine.mjs';
+import {initial,step,styles,formTicks,cutinTicks} from './web/fight-engine.mjs';
 import {initialState} from './web/engine.mjs';
 
 const DB=localDB(),tokens=[crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID()];
@@ -206,12 +206,12 @@ try{
   await checkFrame(950,[0,0]);await checkFrame(500,[0,0]);
   assert.equal(state.players[0].ultimateReady,false);
   assert.deepEqual(state.players.map(p=>p.form),[formTicks-89,0]);
-  // Reconnect mid-combo, then wait for the fifth strike and its stun.
-  assert.equal(state.players[0].contacts,3);
+  // Reconnect mid-combo, then wait for the seventh strike and its stun.
+  assert.equal(state.players[0].contacts,5);
   assert.equal(state.players[0].superArmor,true);
   assert.deepEqual((await enter(code)).state,state);
   await checkFrame(1000,[0,0]);
-  assert.equal(state.players[0].contacts,5);
+  assert.equal(state.players[0].contacts,7);
   assert.equal(state.players[0].superArmor,false);
   assert.ok(state.players[1].stun>0);
   await checkFrame(500,[0,0]);
@@ -249,6 +249,49 @@ try{
   assert.ok(over.state.players.every(p=>!p.form&&p.skill===-1));
   await call('again',0,code);
   assert.deepEqual((await call('again',1,code)).state,initial());
+ });
+ await check('九种必杀在双方房间逐击扣血，中途重连不漏击、不重复结算',async()=>{
+  const counts=[7,8,4,6,7,3,8,4,6];
+  const pauses={3:[7,7,11],4:[7,5,9,11],6:[7,5,9,5,9,11],7:[7,5,9,5,9,7,11],8:[7,5,9,5,9,5,9,11]};
+  for(const [style,expected] of counts.entries()){
+   const opponent=style===0?1:0;
+   const {code}=await call('create',0,null,entry(style));
+   await call('join',1,code,entry(opponent));
+   await ready(code);
+   const game=JSON.parse(DB.sqlite.prepare('SELECT data FROM duel_rooms WHERE code=?').get(code).data);
+   const [caster,target]=game.state.players;
+   Object.assign(caster,{form:formTicks,ultimateReady:true});
+   target.x=caster.x+150;
+   DB.sqlite.prepare('UPDATE duel_rooms SET data=? WHERE code=?').run(JSON.stringify(game),code);
+   const input={seq:1,mask:0,taps:64};
+   await sync(code,0,input);
+   let hits=0,hp=target.hp,firstHit;
+   // Each poll covers nine frames, shorter than even the fastest flurry.
+   // Count distinct contact events, not projectiles spawned or burn ticks.
+   for(let poll=0;poll<30;poll++){
+    now+=150;
+    const {state}=await sync(code,0);
+    assert.deepEqual((await sync(code,1)).state,state);
+    const fresh=state.effects.filter(e=>e.age<9&&e.kind==='hit'&&e.skill===2&&e.side===0);
+    const [a,b]=state.players;
+    if(fresh.length){
+     assert.equal(fresh.length,1);
+     assert.ok(b.hp<hp);
+     firstHit??=state.tick-fresh[0].age;
+     hits++;
+     assert.equal(a.combo,hits);
+     assert.equal(fresh[0].stop,pauses[expected][hits-1]);
+     if(hits===Math.ceil(expected/2)){
+      assert.equal(a.superArmor,true);
+      assert.deepEqual((await call('join',1,code,entry(opponent))).state,state);
+      assert.deepEqual((await sync(code,0,input)).state,state);
+     }
+    }
+    if(style===5&&hits)assert.equal(b.freeze,Math.max(0,180-(state.tick-firstHit)));
+    hp=b.hp;
+   }
+   assert.equal(hits,expected,'style '+style);
+  }
  });
  await check('联机同帧双必杀共用一个特写，重连可续播，特写中输入不缓存或伪造',async()=>{
   const {code}=await open();
@@ -326,6 +369,35 @@ try{
    assert.deepEqual(snapshot.state,state);
    assert.deepEqual(snapshot.taps,[0,0]);
    assert.equal(state.players[side].skill,side);assert.equal(state.players[side].y,0);
+  }
+ });
+ await check('九位选手联机搓招按朝向出招，跨包、重连和同帧合并均共享对应冷却',async()=>{
+  for(const skill of [3,4])for(let i=0;i<ids.length;i++){
+   const j=(i+1)%ids.length;
+   const {code}=await call('create',0,null,entry(i));
+   await call('join',1,code,entry(j));
+   const {state}=await ready(code);
+   // One stick reaches down in the previous packet. The other rolls
+   // through down and taps the attack between two network requests.
+   await sync(code,0,{seq:1,mask:0,taps:512});
+   now+=100;
+   for(let frame=0;frame<6;frame++)step(state,[frame?0:512,0]);
+   assert.deepEqual((await sync(code)).state,state);
+   assert.deepEqual((await call('join',1,code,entry(j))).state,state);
+   const directions=skill===3?[2,1]:[1,2],attack=skill===3?16:32;
+   const packets=directions.map((mask,side)=>({seq:2,mask,taps:attack|(side?512:0)}));
+   for(const side of [0,1])await sync(code,side,packets[side]);
+   now+=17;
+   step(state,packets.map(({mask,taps})=>mask|taps));
+   for(const [side,p] of state.players.entries()){
+    const snapshot=await sync(code,side,packets[side]);
+    assert.deepEqual(snapshot.state,state);
+    assert.deepEqual(snapshot.taps,[0,0]);
+    assert.equal(p.skill,skill);
+    const move=styles[p.style].moves[skill];
+    assert.equal(p.action,move.action);
+    assert.deepEqual(p.cool,skill===3?[move.cool,0]:[0,move.cool]);
+   }
   }
  });
  await check('联机虚化穿身换边和方向出招可重连，双端仍与本地一致',async()=>{

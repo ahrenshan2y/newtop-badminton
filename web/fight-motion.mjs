@@ -46,7 +46,7 @@ function stance(id,t,preview){
  const u=(t+id*57)%period/period;
  const settle=pulse(u,.25,.41,.5,.75),hand=pulse(u,.29,.45,.52,.78);
  const q={
-  x:sway*1.4,h:85+breath*1.34,lean:.1+.018*out,turn:preview?.54:.91,
+  x:sway*1.4,h:81+breath*1.34,lean:.1+.018*out,turn:preview?.54:.91,
   twist:(preview?.52:.94)+.049*sway,yaw:(preview?.42:1.26)+.035*sway,
   back:[-30,9,15],lead:[32,9,-14],
   rear:[12,-24,24],front:[37,-4,-12],
@@ -57,20 +57,20 @@ function stance(id,t,preview){
  switch(id){
   case 0:{
    // Sword held near the hip, testing the blade angle with a slow draw.
-   q.twist-=.13;q.turn-=.2;q.x-=5;q.h-=2;q.lean-=.047;
-   q.back=[-34,9,13];q.lead=[42,9,-16];
-   q.rear=[17+4*hand,-36+out*2+16*hand,22];
-   q.front=[32-13*settle,-14+14*settle+breath*2,-9];
-   q.blade=-.55+.47*hand+.044*out;q.depth=-.36;
+   q.twist-=.13+.14*settle;q.turn-=.2;q.x-=5-5*settle;q.lean+=.072*settle;
+   q.back=[-40,9,13];q.lead=[44,9,-16];
+   q.rear=[16+5*hand,-33+out*2+12*hand,22];
+   q.front=[40-8*settle,-8+11*settle+breath*2,-9];
+   q.blade=-.49+.44*hand+.044*out;q.depth=-.36;
    q.nod+=.086*settle;q.yaw-=.083*settle;
    break;
   }
   case 1:{
    // A narrow profile. Raise the bow, check the line and relax the string.
-   q.twist-=.29;q.turn-=.23;q.lean=.008+.03*out;
-   q.back=[-22,9,11];q.lead=[27,9,-12];
-   q.rear=[17+6*hand,6-8*hand+breath,16];
-   q.front=[37+10*settle,-38+out*2+15*settle,-6];
+   q.twist-=.29;q.turn-=.23;q.lean=.076+.03*out+.06*settle;
+   q.back=[-29,9,11];q.lead=[32,9,-12];
+   q.rear=[18+5*hand,3-7*hand+breath,16];
+   q.front=[43+10*settle,-30+out*2+15*settle,-6];
    q.bow=1.27+.28*hand+.04*sway;q.tip=.12;
    q.yaw+=.13*settle;q.nod+=.07*settle;
    break;
@@ -78,18 +78,18 @@ function stance(id,t,preview){
   case 2:{
    // High guard, rolling shoulders and a double bounce on the toes.
    const bob=Math.cos(phase*2+.45),slip=pulse(u,.32,.4,.44,.55);
-   q.x=3*sway+2*breath-4*slip;q.h=85+2.25*bob-4*slip;
-   q.lean=.255+.047*out+.11*slip;q.twist+=.109*breath;q.turn+=.18;
-   q.back=[-28,10+1.35*(1-bob),14];q.backToe=-.55;
-   q.lead=[25,9,-14];q.backOut=.44;
-   q.rear=[18+out*3,9+1.9*breath,14];q.front=[28+6*sway,8-3*breath,-3];
+   q.x=3*sway+2*breath-4*slip;q.h=82+2*bob-3*slip;
+   q.lean=.235+.047*out+.11*slip;q.twist+=.14*breath;q.turn+=.18;
+   q.back=[-33,10+1.35*(1-bob),14];q.backToe=-.55;
+   q.lead=[30,9,-14];q.backOut=.44;
+   q.rear=[15+out*2,9+1.9*breath,14];q.front=[36+4*sway+4*hand,6-3*breath,-3];
    q.nod+=.087;q.tilt=.08*breath-.13*slip;
    break;
   }
   case 3:{
    // Crane: carry the weight over the planted heel. One palm guards
    // the sternum as the other traces a slow, outward circle.
-   q.x=-9+1.2*sway;q.h=85+breath*.86;q.lean=-.048+.025*out;
+   q.x=-9+1.2*sway;q.h=81+breath*1.34;q.lean=-.048+.025*out;
    q.back=[-17,9,12];q.lead=[14+3*hand,47+3*breath+4*settle,-9];
    q.frontToe=-1.24;q.frontOut=-.3;
    q.rear=[17,-9+out*1.5,19];
@@ -99,10 +99,10 @@ function stance(id,t,preview){
   }
   case 4:{
    // Loose rear fist and an upturned hand, casually lifting a flame.
-   q.back=[-21,9,11];q.lead=[29,9,-15];
-   q.x-=5;q.twist+=.19;q.lean=-.11+.018*sway;
-   q.rear=[-5-3*sway,-53+3*breath,13+2*settle];
-   q.front=[37+out*3-5*hand,-12+3*breath+10*hand,-6];
+   q.back=[-34,9,11];q.lead=[36,9,-15];
+   q.x-=6-6*settle;q.twist+=.06-.18*settle;q.lean=-.04+.018*sway+.17*settle;
+   q.rear=[-1+14*hand,-35+3*breath+21*hand,19+2*settle];
+   q.front=[42+out*3-5*hand,-12+3*breath+10*hand,-6];
    q.yaw-=.19*settle;q.nod+=.16*settle;q.tilt+=.08*settle;
    q.open=1;
    break;
@@ -110,7 +110,7 @@ function stance(id,t,preview){
   case 5:{
    // Broad horse stance. The near forearm closes across the chest,
    // while the far hand pushes a crystal out over the leading knee.
-   q.x=3*breath+4*settle;q.h=82+1.75*out;q.lean=.057+.036*sway;
+   q.x=3*breath+4*settle;q.h=79+1.75*out;q.lean=.094+.036*sway;
    q.twist-=.16;q.turn-=.21;
    q.back=[-44,9,12];q.lead=[45,9,-15];q.backOut=1.16;
    q.rear=[18+2*sway,2-6*settle,17];
@@ -120,7 +120,7 @@ function stance(id,t,preview){
   }
   case 6:{
    // Coil low over a bent front knee; the reverse dagger clears the hip.
-   q.x=5+3*sway;q.h=84+1.65*breath+2*settle;q.lean=.31+.05*out-.1*settle;
+   q.x=5+3*sway;q.h=82+1.65*breath+2*settle;q.lean=.31+.05*out-.1*settle;
    q.twist-=.21;q.turn+=.11;q.yaw+=.14;q.nod-=.065;
    q.back=[-39,11,15];q.lead=[37,9,-12];q.backToe=-.86;
    q.rear=[-35+6*out,-39-6*hand,23];
@@ -132,22 +132,38 @@ function stance(id,t,preview){
   case 7:{
    // The hammer hangs forward. Roll it up a little, then let its
    // weight bring the shoulders back down before the next breath.
-   q.x-=4;q.h-=1;q.lean=.213+.019*breath-.09*settle;
+   q.x-=4;q.lean=.183+.019*breath-.09*settle;
    q.back=[-38,9,16];q.lead=[35,9,-12];
    q.twist-=.09;q.turn-=.16;
-   q.rear=[-15-5*hand,3+breath+10*settle,19];q.depth=-.09;
-   q.blade=-.928+.013*breath+.11*hand;q.nod+=.052;
+   q.rear=[-5-8*hand,4+breath+10*settle,19];q.depth=-.09;
+   q.blade=-.895+.013*breath+.16*hand;q.nod+=.052;
    break;
   }
   case 8:{
    // A near vertical staff, both grips stacked. A measured turn of
    // the wrists describes an arc with the sun disc.
-   q.x+=2;q.lean=-.045+.015*breath;
-   q.back=[-19,9,12];q.lead=[21,9,-14];q.twist+=.24;
-   q.rear=[27+3*sway,-60+3*breath,15];
+   q.x+=2+3*settle;q.lean=.028+.015*breath;
+   q.back=[-27,9,12];q.lead=[32,9,-14];q.twist+=.04;
+   q.rear=[29+3*sway,-49+3*breath,15];
    q.blade=1.19-.24*hand+.048*out;q.depth=-.04;
    q.yaw-=.12*settle;q.nod-=.073*settle;
    break;
+  }
+ }
+ // Shift over planted feet, then probe with the lead hand. The fist
+ // arrives after the shoulder and draws back before the weight settles.
+ // Keep two-handed weapon spacing under the control of the grip solver.
+ if(id!==3){
+  const load=(1-Math.cos(phase))*.5;
+  const probe=(1-Math.cos(phase-.58))*.5;
+  const amount=[.72,.75,1,.6,1,.96,.81,.55,.72][id];
+  q.x+=amount*4*(load-.5);
+  q.h-=amount*1.65*load;
+  q.twist-=.13*load*amount;
+  q.turn-=.05*probe;
+  if(id<7){
+   q.front[0]+=amount*(9*probe-3);
+   q.front[1]+=amount*2.7*Math.sin(phase-.58);
   }
  }
  return q;
@@ -179,7 +195,7 @@ function travel(q,p,id,a,air){
   };
   const b=foot(0),f=foot(1),step=ease(a,-.4,3);
   layer(q,step,{back:b.at,lead:f.at,backToe:b.toe,frontToe:f.toe,
-   h:82+2.4*bob,x:sign*(3+1.6*swing),
+   h:80+2.4*bob,x:sign*(3+1.6*swing),
    turn:.92+sign*.26*Math.cos(phase-.28),twist:1-sign*.23*Math.cos(phase-.7),
    lean:(backwards?.045:id===6?.3:.2)+.025*bob,nod:q.nod-.035*bob,
    rear:add(q.rear,[6*swing,2*Math.sin(phase*2),0]),
@@ -250,6 +266,15 @@ function volley(q,id,a,move,last,hit){
    rear:[12+34*near,38-70*near,18],front:[19+29*far,40-71*far,-16],
    open:1,prayer:1});
   layer(q,finish,{h:60,lean:.65,x:14,rear:[30,-47,10],front:[51,-40,-17]});
+ }else if(id===5){
+  // Drive the ice along the floor: one palm, both palms, then a low slam.
+  const second=hit*(1-side)*.5;
+  layer(q,hold,{x:3+10*hit,h:77-13*hit,lean:.16+.32*hit,
+   twist:1.04+.36*hit,turn:1.17,open:1,prayer:1,
+   rear:[4+48*second,-7-25*second,20-10*second],
+   front:[19+39*hit,-11-21*hit,-14+4*hit]});
+  layer(q,finish,{x:14,h:44,lean:.89,twist:1.19,turn:1.08,
+   rear:[-18,-16,26],front:[10,-62,-10],nod:.17});
  }else if(id===7){
   // The head of the maul hooks under the victim on the last upswing.
   layer(q,hold,{h:73-6*hit,x:3+12*hit,lean:.2+.32*hit,turn:1.36,
@@ -303,6 +328,16 @@ function strike(q,p,id,a,move,air){
 
  if(p.skill===2&&move.interval&&id!==6){
   volley(q,id,a,move,last,follow);
+ }else if(id===0&&move.interval){
+  // Cut low, collect under the opponent's guard, then turn the edge
+  // upward. The blade point crosses a different line on each contact.
+  layer(q,load,{rear:[0,14,24],front:[41,-5,-9],blade:1.04});
+  layer(q,reach,{h:62,lean:.53,twist:1.24,turn:1.04,rear:[9,-38,22],
+   front:[23,0,-12],blade:-.47,depth:-.32});
+  layer(q,follow,index===0?
+   {h:62,lean:.56,twist:2.11,turn:1.62,rear:[48,-18,9],blade:-.23,depth:-.12}:
+   {h:77,lean:.27,twist:1.78,turn:1.38,rear:[49,-34,11],blade:.15,depth:-.13});
+  layer(q,recover,{h:83,x:8,lean:-.06,twist:1.25,rear:[34,17,18],blade:1.08,depth:-.36});
  }else if(id===0){
   // The cut, thrust and rising edge finish on different sides of the body.
   const up=type==='rise',stab=type==='rush',low=first||up;
@@ -312,6 +347,23 @@ function strike(q,p,id,a,move,air){
   layer(q,snap,{rear:[55,up?-13:-8,8],blade:up?.13:stab?0:-.075,depth:-.085});
   layer(q,recover,{rear:low?[40,16,13]:stab?[31,-10,21]:[39,-27,10],
    blade:low?1.06:stab?.16:-.68,depth:stab?-.1:-.61,twist:stab?1.35:2.32});
+ }else if(id===8&&move.heights){
+  // The sun disc tips from above the head to below the belt. The
+  // second hand remains 26 units up the shaft during the transition.
+  layer(q,load,{rear:[-5,4,19],blade:1.31});
+  layer(q,reach,{h:74,lean:.26,twist:1.03,rear:[7,-31,17],blade:.76,depth:-.34});
+  const high=move.heights[index]>100;
+  layer(q,follow,{h:high?78:72,lean:high?.26:.42,twist:1.59,turn:1.37,
+   rear:[28,high?-20:-24,12],blade:high?.48:-.33,depth:-.09});
+ }else if(id===8&&type==='fade'){
+  layer(q,load,{x:-12,lean:-.29,back:[-48,18,14],rear:[-12,-19,23],blade:1.52});
+  layer(q,reach,{x:-9,h:75,lean:-.14,twist:1.58,turn:1.42,
+   back:[-39,9,13],lead:[28,9,-14],rear:[26,-31,11],blade:-.08,depth:-.05});
+ }else if(id===7&&type==='wave'){
+  layer(q,load,{h:83,lean:-.13,rear:[4,8,17],blade:1.59});
+  layer(q,reach,{x:11,h:59,lean:.67,twist:1.61,turn:1.52,
+   rear:[26,-15,14],blade:-.48,depth:-.12});
+  layer(q,recover,{lean:.58,rear:[14,-18,11],blade:-.21});
  }else if(id===7||id===8){
   // Offset shoulders counterbalance the head of the swinging weapon.
   const down=type==='slam',lift=type==='rise',grab=type==='grab';
@@ -319,20 +371,27 @@ function strike(q,p,id,a,move,air){
   layer(q,reach,{x:13,h:down?62:78,lean:down?.68:.39,twist:1.53,
    rear:[17,-13,16],blade:id===8?.84:.25});
   layer(q,follow,{rear:[34,down?-22:lift?-10:-14,10],twist:1.68,
-   blade:down?-.63:lift?.12:grab?1.34:id===7?-.18:.025,depth:grab?-.53:-.14});
+   blade:down?-.63:lift?.12:grab?1.34:type==='crush'?-.246:id===7?-.18:.025,depth:grab?-.53:-.14});
   layer(q,recover,{blade:lift?1.18:down?-.58:grab?.36:-.38,lean:down?.68:.45,
    depth:grab?-.85:-.57,rear:[16,down?-23:-16,17],twist:2.11});
- }else if(type==='armor'){
-  layer(q,reach,{x:16,h:68,lean:.73,turn:1.57,twist:2.24,rear:[20,-9,16],front:[16,4,-18]});
+ }else if(type==='armor'||id===4&&p.skill===3){
+  layer(q,reach,{x:16,h:type==='armor'?68:73,lean:.73,turn:1.57,twist:2.24,rear:[20,-9,16],front:[16,4,-18]});
   layer(q,recover,{lean:.3,twist:1.37,front:[31,6,-12]});
  }else if(type==='grab'){
-  layer(q,reach,{x:15,h:66,lean:.48,turn:1.36,twist:1.5,rear:[53,-19,8],front:[56,-10,-10]});
+  layer(q,reach,{x:15,h:66,lean:.48,turn:1.36,twist:1.5,rear:[53,-27,8],front:[56,-10,-10]});
   layer(q,recover,{rear:[13,-32,23],front:[25,-23,-10],twist:.56,x:-5});
+ }else if(type==='wave'&&move.interval){
+  layer(q,load,{rear:[-11,13,22],front:[29,16,-14]});
+  layer(q,reach,{x:9,h:58,lean:.46,twist:1.15,turn:1.04,
+   rear:[5,-18,24],front:[18,-11,-16],open:1,prayer:1});
+  layer(q,follow,{h:54,lean:.68,twist:jab?.63:2.09,turn:jab?.78:1.78,
+   rear:jab?[0,-13,23]:[30,-55,13],front:jab?[31,-55,-10]:[20,-6,-17]});
  }else if(type==='wave'){
   layer(q,load,{rear:[-11,13,22],front:[29,16,-14]});
   layer(q,reach,{x:10,h:54,lean:.68,twist:1.69,turn:1.17,
    rear:[41,-49,12],front:[29,-31,-16],lead:[48,9,-12],open:1,prayer:1});
   layer(q,snap,{rear:[43,-57,8],twist:1.9,lean:.78});
+  if(id===5&&p.skill===4)layer(q,snap,{h:43,lean:.82,rear:[26,-57,15]});
  }else if(type==='echo'||type==='blast'||type==='bolt'||type==='fade'){
   const second=type==='echo'?pulse(a,23,27,29,39):0;
   layer(q,load,{rear:[-6,-21,18],front:[15,-24,-10],blade:1.8,bow:.15});
@@ -340,15 +399,24 @@ function strike(q,p,id,a,move,air){
    twist:1.5,rear:[53,-32,7],front:[57,-23,-9],blade:.04,bow:.05,open:1,prayer:1});
   layer(q,recover,{lean:-.06,rear:[26,-20,12],front:[38,-9,-13],twist:1.74});
   layer(q,second,{x:9,h:79,lean:.28,twist:.8,front:[68,-26,-5],rear:[22,-9,12],open:1});
+ }else if(id===6&&type==='slide'){
+  // The entire head slips under the high attack lane, including the
+  // recovery between the two stabs. Alternate the blade in front.
+  layer(q,pulse(a,0,4,last+1,exit),{x:14,h:37,lean:.84,turn:.89,twist:1.27,
+   lead:[49,9,-13],back:[-41,13,14],nod:-.16,rear:[-8,-23,18],
+   front:[18,-7,-13],blade:-2.95,bow:.96});
+  layer(q,follow,jab?
+   {twist:.61,front:[55,-17,-8],bow:-.02,tip:.1}:
+   {twist:2.3,rear:[55,-17,8],front:[16,-27,-12],bow:-.61,blade:-.02,depth:-.1});
  }else{
   const knives=id===6,monk=id===3;
   layer(q,load,{rear:jab?[14,6,16]:[-8,-15,28],front:jab?[23,2,-13]:[39,-6,-16],
    blade:-1.98,bow:1.31,twist:jab?1.39:.55});
   if(knives)layer(q,reach,{h:73,x:15,lean:.42});
   if(monk)layer(q,reach,{x:20,lean:.48,open:1,prayer:1});
-  if(id===5)layer(q,reach,{h:72,lean:.25});
+  if(id===5)layer(q,reach,{h:72,lean:.25,open:p.skill===3?1:0});
   // Guard the jaw with the other hand between alternating strikes.
-  const height=id===5?-6:knives?(move.interval?-20:-5):jab?-12:-5;
+  const height=id===5?(p.skill===3?-29:-6):knives?(move.interval?-20:-5):move.interval?-14:jab?-12:-5;
   const hand=jab?{front:[knives?56:75,height,-4],rear:[15,5,20],bow:-.04,tip:.12}:
    {rear:[knives?56:74,height,7],front:[19,2,-17],blade:.02,depth:-.15};
   layer(q,follow,{...hand,twist:jab?.63:2.34,turn:jab?.7:1.68});
@@ -366,7 +434,7 @@ function strike(q,p,id,a,move,air){
   // between blows. Both feet are braced again on each contact frame.
   const lunge=pulse(a,0,start*.39,start*.67,start);
   const gather=a<start||a>=last?0:Math.sin(Math.PI*(a-start)/interval)**2;
-  layer(q,lunge,{back:[-46,19,14],backToe:-.96,lean:.49,h:66,x:11});
+  if(type!=='slide')layer(q,lunge,{back:[-46,19,14],backToe:-.96,lean:.49,h:66,x:11});
   layer(q,gather,{back:[-20,20,16],backToe:-.92});
  }
 }
@@ -383,16 +451,20 @@ function archery(q,a,move,variant){
   if(fan)height=mix(height,fan[i%fan.length],ease(a,at-interval+1,at-1));
  }
  const hold=pulse(a,0,release-2,last+4,last+14);
- const low=variant==='low',flying=variant==='air',retreat=variant==='back',rush=variant==='forward';
+ const low=variant==='low'||!fan&&height<=40,flying=variant==='air';
+ const retreat=variant==='back'||move.type==='fade',rush=variant==='forward';
  // On the low lane drop the hips and cant the bow clear of the floor.
  const level=fan?(height-96)/62:0;
- const h=fan?74+12*level:low?34:double?49:retreat?85:78;
+ const drop=fan&&retreat?ease(80-height,0,27):0;
+ const h=fan?74+12*level-10*drop:low?34:double?49:retreat?85:78;
  const lean=fan?.19-.16*level:low?.73:retreat?-.18:rush?.25:.04;
- const y=(fan?Math.max(69,height):height)-h-55*Math.cos(lean);
+ const y=(fan&&!retreat?Math.max(69,height):height)-h-55*Math.cos(lean);
  const grip=66-42*Math.sin(lean);
- if(low)layer(q,1-ease(a,release,release+10),{h:34,lean:.73,x:-6,back:[-42,14,16]});
- layer(q,hold,{x:-1,h,lean,turn:.75,twist:.37,yaw:1.38,
-  lead:flying?[30,63,-13]:[rush?46:36,9,-13],bow:1.57,tip:Math.min(level,0)*.56,
+ if(low)layer(q,hold,{h:34,lean:.73,x:-6,back:[-42,14,16]});
+ if(move.type==='fade')layer(q,pulse(a,0,5,8,release),
+  {back:[-45,17,14],backToe:-.86,lead:[23,9,-16]});
+ layer(q,hold,{x:retreat?-9:-1,h,lean,turn:.75,twist:.37,yaw:1.38,
+  lead:flying?[30,63,-13]:[rush?46:36,9,-13],bow:1.57,tip:low?-2.36:Math.min(level,0)*.56-1.18*drop,
   front:[grip,y,-2],rear:[grip-mix(22,65,pull),y,8]});
  if(variant)layer(q,hold,{back:flying?[-24,41,12]:[rush?-41:-26,retreat?9:15,12],
   backToe:retreat?-.38:-.78,nod:low?-.15:.07});
@@ -404,17 +476,17 @@ function archery(q,a,move,variant){
 // Separating the leg and trunk curves keeps the heel from drifting into range.
 function kick(q,id,a,move,air){
  const slide=move?.type==='slide',low=slide||move?.type==='sweep';
- const second=move?.type==='leap',last=second?16:9;
+ const start=move?.start??9,second=move?.type==='leap',last=second?start+(move.interval||7):start;
  const chamber=pulse(a,0,4,last+4,last+11);
- const extend=pulse(a,5.7,9,11.1,16.3);
- const pressure=pulse(a,3.8,8,last+2,last+8);
+ const extend=pulse(a,start-3.3,start,start+2.1,start+7.3);
+ const pressure=pulse(a,start-5.2,start-1,last+2,last+8);
  const load=pulse(a,-.3,2,2.4,6);
  const settle=pulse(a,last+6,last+10,last+11,last+17);
  layer(q,chamber,{x:-5,h:84,lean:.1,turn:1.04,twist:1.19,front:[32,3,-17],
   rear:[15,0,19],back:blend([-20,9,12],[-33,50,12],air),lead:[30,61,-13],frontToe:-1.05,
   blade:id===7?.91:id===6?-1.85:.94,bow:1.21});
  layer(q,load,{x:-8,h:71,lean:.25,front:[39,4,-12],twist:.56});
- const heel=low?[105,slide?24:35,-8]:[110-9*air,100-55*air,-8];
+ const heel=low?[105,slide?24:35,-8]:[110-9*air,move?.type==='rise'?move.height:100-55*air,-8];
  layer(q,pressure,{h:low?(slide?34:53):80,x:low?14:22,lean:slide?-.72:low?-.36:-.48,
   twist:1.33,turn:.41,front:[44,-11,-18],rear:id===7||id===8?[28,-18,13]:[-11,-38,27],
   back:low?[slide?-45:-22,10,14]:blend([-18,9,14],[-24,45,17],air),
@@ -422,9 +494,14 @@ function kick(q,id,a,move,air){
  layer(q,extend,{lead:heel,frontToe:low?-.06:-.14,frontOut:0,twist:1.67,
   lean:slide?-.72:low?-.49:-.58});
  if(second){
-  const echo=pulse(a,11.7,16,18,24);
+  const echo=pulse(a,last-4.3,last,last+2,last+8);
   layer(q,echo,{turn:2.08,twist:.64,back:[99,47,9],lead:[-18,39,-11],
    backToe:-.12,backOut:0,frontToe:-.91});
+ }
+ if(move?.type==='armor'){
+  // Keep the shin folded underneath the driving knee.
+  layer(q,extend,{h:86,x:20,lean:-.12,turn:.74,twist:1.93,lead:[44,59,-13],
+   frontToe:-1.19,rear:[16,4,19],front:[20,-7,-13]});
  }
  layer(q,settle,{x:6,h:73,lean:.23,nod:.15,lead:[38,9,-14],frontToe:-.39});
 }
@@ -441,7 +518,7 @@ function guard(q,p,id,a){
  }
  if(!covered)return;
  // A walk back retains the stride beneath a raised forearm guard.
- layer(q,1,{x:(low?-17:-7)-4*brace,h:low?q.h:(p.action==='walk'?83+sway:Math.min(q.h,76+sway))-4*brace,
+ layer(q,1,{x:(low?-17:-7)-4*brace,h:low?q.h:(p.action==='walk'?80+sway:Math.min(q.h,76+sway))-4*brace,
   lean:(low?.79:.19)-.18*brace,twist:1.34+.09*brace,nod:low?-.16:.18,
   rear:[21-5*brace,3,12],front:counter?[48,-5,-11]:[29-7*brace,9,-9],
   blade:1.42,bow:1.24,open:counter?1:0,prayer:counter?1:0});
@@ -498,6 +575,7 @@ function directionalKick(q,id,a,move,variant){
   layer(q,fire,{x:15,h:86,lean:-.68,twist:.73,turn:.38,
    back:[-18,9,16],lead:[91,height,-8],frontToe:.13,frontOut:.05,
    rear:long?[17,-24,18]:[-19,-35,17],front:[39,4,-15]});
+  if(id===0)layer(q,launch,{blade:2.69,depth:.14});
   layer(q,follow,{x:-8,lean:-.31,lead:[43,42,-10],twist:.67});
  }else{
   // Drive the knee first, unfolding the shin only in the follow-through.
@@ -565,7 +643,7 @@ function action(q,p,id,a,air){
   layer(q,ease(a,0,20),{x:0,h:92,lean:-.065,turn:.62,twist:.4,yaw:.43,
    rear:[-7,35,17],front:[31,46,-7],blade:.94,bow:1.14});
  }else if(name==='kick'&&move?.type!=='slam'){
-  if(variant&&move)directionalKick(q,id,a,move,variant);
+  if(move&&(variant||move.type==='retreat'))directionalKick(q,id,a,move,variant||'back');
   else kick(q,id,a,move,air);
  }else if(move&&(name==='punch'||name==='special')){
   if(id===1)archery(q,a,move,variant);
@@ -591,10 +669,11 @@ function solve(q,id){
  const hip=[x,h,0],hips=[add(hip,belt),sub(hip,belt)];
  const ankles=feet.map((f,i)=>limit(hips[i],f,87.7));
  const toes=ankles.map((ankle,i)=>{
-  const pitch=i?q.frontToe:q.backToe,out=i?q.frontOut:q.backOut;
-  const v=add(ankle,mul([Math.cos(pitch)*Math.cos(out),Math.sin(pitch),Math.cos(pitch)*Math.sin(out)],17));
-  v[1]=Math.max(3,v[1]);
-  return v;
+  // The ankle and toe sockets both sit nine units above the sole. Only
+  // tip the boot once the heel lifts, keeping its length constant.
+  const pitch=Math.max(i?q.frontToe:q.backToe,-Math.asin(sat((ankle[1]-9)/17)));
+  const out=i?q.frontOut:q.backOut;
+  return add(ankle,mul([Math.cos(pitch)*Math.cos(out),Math.sin(pitch),Math.cos(pitch)*Math.sin(out)],17));
  });
  const knees=hips.map((root,i)=>{
   const dx=ankles[i][0]-root[0];

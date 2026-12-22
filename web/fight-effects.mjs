@@ -172,6 +172,16 @@ export function energy(c,shot){
   line(c,-50,0,-31,0,4,'#352926');line(c,-36,-5,-36,5,2,'#ac9867');
   polygon(c,[-34,-4,10,0,-34,4],'#839098');
   polygon(c,[-34,-4,10,0,-34,0],silver);
+ }else if(style===7){
+  // A travelling ridge of rock, with the highest shard at the hit point.
+  for(let i=0;i<9;i++){
+   const u=frac(t*.09+rand(i)),x=-74*u,h=6+(1-u)*(18+rand(i+9)*28);
+   polygon(c,[x-13,28,x-3,24-h,x+6,30],'#503626');
+   polygon(c,[x-3,24-h,x+3,19-h*.72,x+6,30],'#c9945d');
+   line(c,x-7,35-h,x-3,24-h,1.3,'#ffdea0');
+  }
+  mist(c,-33,19,32,t,dust,.65);
+  scatter(c,1+t%7,9,38,amber,.8);
  }else if(style===8){
   haze(c,-14,0,85,11,'#ffd688',.7);
   const trail=c.createLinearGradient(-111,0,8,0);
@@ -286,12 +296,18 @@ export function impact(c,e){
  }else{
   const metal=block||[0,6,7,8].includes(e.style);
   const color=ice?frost:fire||metal?amber:silver;
-  if(fire)ignition(c,t,e,seed);
+  const finish=!block&&e.skill===2&&e.stop>=11;
+  if(fire){
+   c.save();
+   if(finish)c.scale(1.18,1.18);
+   ignition(c,t,e,seed);
+   c.restore();
+  }
   else contactFlash(c,t,e,seed,block,color);
   haze(c,0,0,24,17,ice?silver:'#fff1d4',unit(1-t*.23)*.86);
   mist(c,0,0,10+t*1.1,t,ice?frost:dust,.37);
-  scatter(c,t+1,block?10:17,seed,color,block?.68:1.04,.93);
-  if(ice)for(let i=0;i<7;i++){
+  scatter(c,t+1,block?10:finish?25:17,seed,color,block?.68:finish?1.48:1.04,finish?1.45:.93);
+  if(ice)for(let i=0;i<(finish?11:7);i++){
    const a=tau*rand(seed+i),r=(t+1)*(1+rand(seed-i)*2.1);
    splinter(c,Math.cos(a)*r,Math.sin(a)*r+t*t*.068,.25+rand(i)*.25,a+t*.15);
   }
@@ -361,11 +377,13 @@ export function accent(c,p,t,side,anchored=false){
   const pulse=!move?.interval&&move?.hits>1&&dt>=0?dt%7:dt;
   const on=unit((pulse+3)/3)*unit((5-pulse)/4);
   if(on>0&&dt<=(move?.end??contact)-contact+4){
-   const rise=move?.interval?(index===move.hits-1?style===7:index%2===1):
+   const last=move?.interval&&index===move.hits-1;
+   const rise=move?.interval?(last?style===7||!!move.finish?.launch:index%2===1):
     move?.type==='rise'||p.chain===2||p.variant==='back';
    const center=style===7?68:style===6?54:62;
    c.save();c.globalAlpha*=on;
-   sweep(c,center,-(move?.height??108),move.reach-center,pulse,rise,style===7||style===8?'#ffdda1':silver);
+   const height=last?move.finish?.height??move.height:move.height;
+   sweep(c,center,-(height??108),move.reach-center,pulse,rise,style===7||style===8?'#ffdda1':silver);
    c.restore();
   }
  }

@@ -1,5 +1,6 @@
 import {afterImpact} from './fight-after.mjs';
 import {poseLayers} from './fight-rig.mjs';
+import {lightPose} from './fight-light.mjs';
 import {pole} from './fight-poles.mjs';
 import {longbow} from './fight-bow.mjs';
 import {blades} from './fight-steel.mjs';
@@ -99,11 +100,21 @@ export function loadActor(id){
 // Pose numbers refer to whole, unwarped photos. The player plants a foot
 // to load, snaps to the strike on the collision tick and brings the guard
 // back up. The clock stops at contact, including between hits of a combo.
-const rhythm=[187,212,117,181,219,196,151,248,241];
+// Each style has its own resting beat, weight over the front leg, and
+// commitment to the strike. A bow is held drawn for much less time than a
+// boxer's high guard. The two photographs are held poses, never morphed.
+// [period, guard fraction, second pose, forward angle, sway, wind-up]
+const stance=[
+ [158,.65,1,.005,.012,1.08],[202,.78,6,.007,.008,.78],
+ [110,.57,0,.013,.018,1.28],[167,.56,1,-.002,.013,.94],
+ [127,.48,1,.011,.019,1.14],[186,.63,1,-.005,.011,.98],
+ [102,.72,0,.017,.021,.84],[193,.69,1,.002,.013,1.36],
+ [218,.64,1,-.008,.009,.92]
+];
+const cycle=(id,t)=>(t+id*34)%stance[id][0]/stance[id][0];
 const idle=(id,t)=>{
- const beat=(t+id*34)%rhythm[id];
- if(beat<rhythm[id]*.76)return ready[id];
- return [1,6,0,1,1,1,0,1,1][id];
+ const [,hold,other]=stance[id];
+ return cycle(id,t)<hold?ready[id]:other;
 };
 const retract=[1,5,1,0,1,0,1,0,1];
 const guard=[1,5,4,4,1,4,4,4,1];
@@ -111,8 +122,8 @@ const guard=[1,5,4,4,1,4,4,4,1];
 // Wind-up, alternating contacts, and a decisive finish. The engine is
 // the clock for both the pose and its impact, including pauses on hit.
 const flurries=[
- [5,6,7,6], [6,7,7,7], [5,6,13,6], [5,6,13,7], [5,12,12,12],
- null, [5,6,7,6], [5,6,13,7], [5,13,6,13]
+ [5,6,7,6], [6,7,7,7], [5,6,13,6], [5,6,13,7], [5,12,13,10],
+ [5,13,7,10], [5,6,7,6], [5,6,13,7], [5,13,6,13]
 ];
 function hitIndex(move,elapsed){
  return clamp(Math.floor(elapsed/(move?.interval||7)),0,(move?.hits||1)-1);
@@ -128,6 +139,29 @@ function flurryFrame(id,move,age){
  if(beat<Math.min(7,interval*.46))return index%2?b:a;
  if(beat>interval-4)return load;
  return id===1?5:retract[id];
+}
+
+// Forward and backward quarter turns per fighter. Each sequence is an
+// approach, wind-up and contact, optionally a reset and second contact.
+// The sword travels low while running, then flicks up on the launcher.
+const techniques=[
+ [[1,10,3,6,7],[4,8,9]],
+ [[5,6,12],[5,6,7,6,12]],
+ [[3,5,6,5,13],[4,10,8]],
+ [[1,5,13],[1,10,12,5,7]],
+ [[3,5,13],[1,8,9]],
+ [[1,5,13],[1,5,12]],
+ [[1,10,12,5,6],[3,8,9,11,9]],
+ [[1,5,6],[1,5,12]],
+ [[0,5,7,5,13],[0,5,6]]
+];
+function techniqueFrame(id,skill,move,age){
+ const [enter,wind,hit,reset,last]=techniques[id][skill-3];
+ const {start,interval,end}=move;
+ if(age<start)return age<start-4?enter:wind;
+ if(interval&&age<start+interval)return age<start+interval-4?hit:reset;
+ if(age<=end+3)return last??hit;
+ return age<=end+8?retract[id]:ready[id];
 }
 
 export function poseFrame(p,t){
@@ -157,6 +191,7 @@ export function poseFrame(p,t){
  const start=move?.start??9,end=move?.end??13,length=move?.length??29;
  const type=move?.type;
  if(skill===2&&move?.interval&&flurries[id])return flurryFrame(id,move,age);
+ if((skill===3||skill===4)&&move)return techniqueFrame(id,skill,move,age);
  if(p.variant&&type!=='arrow'){
   const high=p.variant==='back',air=p.variant==='air',low=p.variant==='low';
   const foot=action==='kick';
@@ -302,10 +337,17 @@ function weight(p,t,side,frame,opponent){
  const a=p.age;
  let drive=0,lift=0,lean=0;
  switch(p.action){
-  case 'idle':
-   lean=Math.sin(beat)*.008;
-   drive=Math.cos(beat*.52)*1.25;
+  case 'idle':{
+   const [,hold,,angle,sway]=stance[id];
+   const phase=cycle(id,t);
+   // Settle into a low guard, hold it, and breathe out onto the back leg.
+   // Rotate about the floor pivot to keep both feet grounded.
+   const reach=ramp(hold-.14,hold+.06,phase)*(1-ramp(.86,1,phase));
+   const breath=Math.sin(beat)+.26*Math.sin(2*beat+.75);
+   lean=angle+sway*(breath*.72+reach-.4);
+   drive=Math.cos(beat*.52)*.64;
    break;
+  }
   case 'walk':{
    const f=a*styles[id].stats.speed/100;
    const step=Math.sin(f*Math.PI/7.5);
@@ -338,6 +380,7 @@ function weight(p,t,side,frame,opponent){
    const impact=move?.type==='echo'&&!move.interval&&a>=21?27:start+index*gapTicks;
    const punch=p.action==='punch',kick=p.action==='kick';
    const pull=ramp(index?impact-3:0,impact-2,a)*(1-ramp(impact-2,impact,a));
+   const load=stance[id][5]*pull;
    const last=index===count-1;
    const release=last?Math.min(end+2,impact+6):impact+2;
    const extend=ramp(impact-2,impact,a)*(1-ramp(release,last?release+8:impact+Math.min(9,gapTicks-2),a));
@@ -345,8 +388,8 @@ function weight(p,t,side,frame,opponent){
    // At clinch distance the striker plants the rear leg farther back.
    const short=opponent&&p.action!=='special'&&gap>0?clamp((105-gap)/46):0;
    const committing=kick?12:p.skill>=0?9:6;
-   drive=-5*pull+(committing-short*15)*extend;
-   lean=-.026*pull+extend*(punch?.018:.013);
+   drive=-5.4*load+(committing-short*15)*extend;
+   lean=-.038*load+extend*(punch?.024:.016);
    if(p.variant==='forward')drive+=5*extend;
    if(p.variant==='back')lean-=.054*extend;
    if(p.variant==='air')lean+=.095*extend;
@@ -435,6 +478,24 @@ function frameStage(c,s,time,moment,screen){
  c.translate(-camera.x,-floor);
  return camera;
 }
+function paintPose(c,id,frame,sheet,rect,main){
+ const [x,y,w,h]=rect;
+ // At full reach the tip of the sword enters the adjoining cell above
+ // the other pose's trailing foot. Cut along the clear gap between them.
+ if(main&&id===0&&(frame===6||frame===7)){
+  c.beginPath();
+  const edge=frame===6?[[615,365],[980,365],[980,459],[950,459],[950,623],[615,623]]:
+   [[985,317],[1242,317],[1242,621],[956,621],[956,459],[985,459]];
+  for(const [a,b] of edge)c.lineTo(a,b);
+  c.closePath();c.clip();
+ }
+ const paint=()=>c.drawImage(sheet,x,y,w,h,x,y,w,h);
+ const body=()=>poseLayers(c,id,frame,rect,paint);
+ if(!main)paint();
+ else if(id===7||id===8)pole(c,sheet,id,frame,rect,body);
+ else if(id===1)longbow(c,sheet,id,frame,rect,body);
+ else body();
+}
 function sprite(c,p,t,side,face,label,preview=false,opponent){
  const id=p.style,entry=actors.get(id);
  c.save();c.translate(p.x,floor-p.y);
@@ -442,7 +503,7 @@ function sprite(c,p,t,side,face,label,preview=false,opponent){
   if(!entry)loadActor(id);
   fallback(c,face,label,entry?.error);c.restore();return;
  }
- const row=frames[id],frame=preview?ready[id]:poseFrame(p,t);
+ const row=frames[id],frame=poseFrame(p,t);
  let [x,y,w,h,footX,footY]=row[frame];
  let sheet=entry.sheet;
  let scale=poseScale(id,frame);
@@ -462,25 +523,10 @@ function sprite(c,p,t,side,face,label,preview=false,opponent){
  c.scale(dir,1);
  if(lean)c.rotate(lean);
  c.translate(drive,-lift);c.scale(scale,scale);c.translate(-footX,-footY);
- // At full reach the tip of the sword enters the adjoining cell above
- // the other pose's trailing foot. Cut along the clear gap between them.
- c.save();
- if(id===0&&(frame===6||frame===7)){
-  c.beginPath();
-  const edge=frame===6?[[615,365],[980,365],[980,459],[950,459],[950,623],[615,623]]:
-   [[985,317],[1242,317],[1242,621],[956,621],[956,459],[985,459]];
-  for(const [a,b] of edge)c.lineTo(a,b);
-  c.closePath();c.clip();
- }
  const main=sheet===entry.sheet,rect=[x,y,w,h];
- const tint=p.form>0?transformedSprite(sheet,id,x,y,w,h,t):null;
- const paint=()=>tint?c.drawImage(tint,0,0,w,h,x,y,w,h):c.drawImage(sheet,x,y,w,h,x,y,w,h);
- const body=()=>poseLayers(c,id,frame,rect,paint);
- if(!main)paint();
- else if(id===7||id===8)pole(c,sheet,id,frame,rect,body);
- else if(id===1)longbow(c,sheet,id,frame,rect,body);
- else body();
- c.restore();
+ const lit=lightPose(id,frame,rect,main,ctx=>paintPose(ctx,id,frame,sheet,rect,main));
+ const image=p.form>0?transformedSprite(lit.image,id,0,0,lit.w,lit.h,t):lit.image;
+ c.drawImage(image,0,0,lit.w,lit.h,lit.x,lit.y,lit.w,lit.h);
  if(main&&(id===0||id===6))blades(c,id,frame,footY,t,p.form>0);
  if(id===4){
   const move=moveFor(p);

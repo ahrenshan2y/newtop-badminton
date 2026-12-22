@@ -4,7 +4,11 @@ import {roster} from './duel-roles.mjs';
 import {avatar} from './chess-players.mjs';
 
 export const palette=['#ead0a4','#b9cebb','#d8c5ac','#a8c6ce','#edb18e','#bfd4df','#cebdc7','#dbb490','#ebce96'];
-export const movesFor=second=>second?['4','7','5']:['U','H','I'];
+// Relative directions work on both sides, including immediately after a cross-up.
+export function movesFor(second){
+ const strike=globalThis.matchMedia?.('(pointer:coarse)').matches?['拳','腿']:second?['1','2']:['J','K'];
+ return [...(second?['4','7','5']:['U','H','I']),'下 › 前+'+strike[0],'下 › 后+'+strike[1]];
+}
 const attributes=[['hp','体力'],['attack','攻击'],['defense','防御'],['speed','移速']];
 
 function profileCard(seat,mode){
@@ -74,7 +78,7 @@ function profileCard(seat,mode){
    return `<div><span>${title}</span><i style="--level:${value/maximum*100}%"></i><b>${key==='hp'?value+'×'+barCount:value}</b></div>`;
   }).join('');
   const second=seat&&mode==='local';
-  const [first,other,finish]=movesFor(second);
+  const [first,other,finish,...commands]=movesFor(second);
   const keys=[first,other,second?'6':'O',finish];
   const basic=(second?['1','2','3']:['J','K','L']).map((key,i)=>
    `<span title="${[model.basic.hint,'配合前后、跳跃或下蹲出腿','向前或向后短移，可穿过对手'][i]}"><kbd>${key}</kbd><b>${['拳','腿','虚化'][i]}</b>${i===0?'<small>'+model.basic.name+'</small>':''}</span>`
@@ -82,7 +86,9 @@ function profileCard(seat,mode){
   const form={name:'变身',hint:'满怒开启，解锁一次必杀'};
   slot.querySelector('.fp-moves').innerHTML='<div class="fp-basics">'+basic+'</div>'+
    [model.moves[0],model.moves[1],form,model.moves[2]].map((move,i)=>
-   `<div><kbd>${keys[i]}</kbd><b>${move.name}</b><small>${move.hint}</small></div>`
+   `<div${i===3?' class="fp-finisher"':''}><kbd>${keys[i]}</kbd><b>${move.name}</b><small>${move.hint}</small></div>`
+  ).join('')+model.moves.slice(3,5).map((move,i)=>
+   `<div class="fp-command" title="${move.hint} · 与${model.moves[i].name}共用冷却"><kbd>${commands[i]}</kbd><b>${move.name}</b></div>`
   ).join('');
   face=role.face;
   draw(0);
@@ -124,6 +130,7 @@ export function chooseFighters(root,submit,mode,seat=0){
    selection.push(rest.find(p=>p.id===saved[selection.length])||rest.find(p=>fighterIndex(p.id)===(side?5:4))||rest[0]);
   }
   root.innerHTML=`<div class="fp-versus"></div>
+   <small class="fp-input-tip">先下蹲，0.3 秒内接前＋拳或后＋腿。前为角色面朝方向。</small>
    <div class="fp-team"><div class="fp-note">
     <div class="fp-hint" aria-live="polite"></div>
     <small>变身 ${formTicks/60} 秒 · 必杀一次<span> · 技能冷却双倍速</span></small>

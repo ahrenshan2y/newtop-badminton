@@ -8,6 +8,7 @@ import {available,avatar} from './chess-players.mjs';
 export {initial};
 
 export const rules=[
+ '<span class="ft-input-tip"><strong>地面指令</strong>　先下蹲，0.3 秒内接前＋拳或后＋腿。摇杆可从下滑到斜前或斜后。前为角色面朝方向，换边后相反。</span>',
  `每局 ${roundSeconds} 秒，三局两胜。每人 ${barCount} 条体力，全部耗尽即倒地。时间到时剩余体力比例较高者胜，三局胜场相同则平局。`,
  '<strong>1P / 联机</strong>　A D 移动，W 上跳，S 下蹲。J 拳击，K 腿击，L 虚化，U / H 技能，O 变身，I 必杀。',
  '<strong>同屏 2P</strong>　← → 移动，↑ 上跳，↓ 下蹲。1 拳击，2 腿击，3 虚化，4 / 7 技能，6 变身，5 必杀。支持小键盘。',
@@ -23,10 +24,16 @@ export function guide(g){
  const info=(g?.styles||[]).map((id,i)=>{
   const style=styles[id],second=g.mode==='local'&&i;
   const keys=[second?'1':'J',...movesFor(second)];
-  return '<strong>'+(i?'蓝方':'红方')+' · '+style.name+' → '+formNames[id]+'</strong><br>'+
-   [style.basic,...style.moves].map((m,j)=>keys[j]+'　'+m.name+' · '+m.hint).join('<br>');
+  const rows=[style.basic,...style.moves].map((move,j)=>{
+   const shares=j>=4?'<em>与'+style.moves[j-4].name+'共用冷却</em>':'';
+   return `<span class="ft-move-row"><kbd>${keys[j]}</kbd>
+    <span><b>${move.name}</b>${shares}<small>${move.hint}</small></span></span>`;
+  });
+  return `<span class="ft-move-card ft-p${i}">
+   <strong>${i?'蓝方':'红方'} · ${style.name}<small>${formNames[id]}</small></strong>
+   ${rows.slice(4).join('')}${rows.slice(0,4).join('')}</span>`;
  });
- return [...info,...rules];
+ return info.length?['<span class="ft-move-book">'+info.join('')+'</span>',...rules]:rules;
 }
 
 // Bit 8 remains reserved for older clients. Walking back now guards.
@@ -134,7 +141,8 @@ function gauge(parent,side,g,faces,hero){
   const mark=p.finisherTicks>0?styles[p.finisherBy]?.moves[2]?.name:'';
   if(hitName.hidden===!!mark)hitName.hidden=!mark;
   if(mark)say(hitName,'必杀 · '+mark);
-  const attack=commandNames[p.variant]?.[p.action==='punch'?0:p.action==='kick'?1:-1];
+  const attack=p.skill===3||p.skill===4?styles[p.style].moves[p.skill]?.name:
+   commandNames[p.variant]?.[p.action==='punch'?0:p.action==='kick'?1:-1];
   const pending=p.action==='jump'&&((p.queued&(128|256))||(p.queued&64&&p.ultimateReady));
   const nextPose=s.phase!=='fight'||p.freeze?'':pending?'落地出招':p.action==='phase'?'虚化':p.superArmor?'霸体':attack||
    (p.crouch?(p.guard?'蹲防':'下蹲'):p.guard?(p.action==='walk'?'后撤防守':'防守'):'');

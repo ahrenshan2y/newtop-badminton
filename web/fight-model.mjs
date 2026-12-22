@@ -20,7 +20,7 @@ const outfits=[
  ['#563241','#653d39','#7a4957','#f2bf57','#462928','#9f5c3e']
 ];
 const tape=['#ece4d0','#744029','#80271e','#2a3444','#ff7431','#95dcf8','#602025','#62332b','#e2af55'];
-const sizes=[1,.98,1.12,1,1.02,1.08,.94,.89,1.01];
+const sizes=[1.06,1.02,1.13,1.04,1.09,1.1,.99,.96,1.04];
 const V=(a=[0,0,0])=>new T.Vector3(...a),Y=V([0,1,0]),Z=V([0,0,1]),pi=Math.PI;
 const color=t=>new T.Color(t);
 
@@ -46,7 +46,9 @@ function tailor(){
     }
    }
   }
-  for(const [j,l] of [[0,0],[rows.length-1,1]]){
+  // Sections run from wrist to shoulder (low to high in local space).
+  // Wind the first cap outward too: it faces the camera on a hook.
+  for(const [j,l] of [[0,1],[rows.length-1,0]]){
    const start=first+j*n;
    for(let i=1;i<n-1;i++)indices.push(start,start+i+l,start+i+1-l);
   }
@@ -82,11 +84,11 @@ function tailor(){
 function tunic(id,mat){
  const [coat,pants,lapel,gold,hide,skin]=outfits[id],b=tailor(),female=id===7;
  const vest=id===2||id===4||id===3,base=id===4?'#252429':id===3?skin:coat;
- const depth=female?10.3:11.2;
+ const depth=female?10.9:12.25;
  b.cloth([[-9,12,8.6,0,.65],[0,16,10.1],[6,16.3,10.3]],id===2?pants:[1,5,7,8].includes(id)?coat:pants,.021);
  b.cloth([[5.1,15.2,9.7,0,.8],[7,15,10],[13,13.8,9.7],
-  [17,14.7,10,0,.81],[23,14.1,10.2],[32,16.3,depth],[39,18.3,depth+.7,.4],
-  [46,19,depth+1,.7],[51,19.5,depth,.2],[55,20,9],[59,13,7.8],[62,7.5,6.6]],
+  [15,16,10.9,0,.67],[18,15,10.1],[23,14.4,10.2],[32,17.4,depth-.8],[39,19.45,depth,.4],
+  [46,20.2,depth+.6,.7],[51,20.6,depth,.2],[55,21,10],[59,15.6,8.5],[62,7.5,6.6]],
   base,vest?.019:.042,30);
  if(!vest){
   // Bound diagonal edges of a wrap jacket.
@@ -141,9 +143,12 @@ function tunic(id,mat){
   b.band(55,10,9,7,id===0?'#eadcc5':lapel);
   b.band(58,10.4,9.4,2.1,id===0?'#fff0d6':gold);
  }
- const sash=id===6?'#9b1f26':id===2?lapel:hide;
+ const sash=id===6?'#b82e27':id===2?'#842326':hide;
  b.band(5,16.95,11.6,8.3,sash);
- if(id!==2){
+ if(id===2){
+  b.band(7.5,17.1,11.7,2.1,lapel);
+  b.band(11,17.1,11.7,1,lapel);
+ }else{
   b.band(6,17.1,11.72,.9,id===6?'#6a1016':gold);b.band(12,17.1,11.72,.85,id===6?sash:gold);
   b.ball([0,9.2,11.4],3.7,3.6,1.55,gold);
   b.ball([0,9.2,12.2],2.65,2.65,1.2,hide);
@@ -157,11 +162,13 @@ function limb(id,mat,part,side){
  const fill=id===2||id===3?skin:coat;
  if(part==='upper'){
   const bare=id===2||id===3;
-  b.cloth([[-4.8,1.9],[-2,5.6],[2,5.94],[7,6.34],[13,7.12],[19,7.22],[24,8.25],[30,8.46],[34,7.2],[37,3]],fill,bare?0:.058);
+  b.cloth([[-4.8,1.9],[-2,5.6],[2,6.2],[7,6.62],[13,7.78],[19,8.52],[23,8.8],
+   [28,9.54],[32,9],[36,7],[39,3]],fill,bare?0:.058);
   b.ball([0,.4,0],6.21,6.03,6.11,fill);
   if(bare){
-   b.ball([0,24,0],8.5,12.25,9.45,skin);
-   b.ball([0,14,2],7.3,10.6,6.4,skin);
+   b.ball([0,27,0],9.51,12,10.15,skin);
+   b.ball([0,15,2.3],8.1,11.25,7.37,skin);
+   if(id===3)b.band(18,9.45,9.9,3.8,coat);
   }else if(id===7||id===1||id===8){
    for(let j=0;j<3;j++){
     const d=9.9+j*.56;
@@ -170,21 +177,28 @@ function limb(id,mat,part,side){
    }
    b.ball([0,31,0],10.75,7.4,11,lapel);
   }else{
-   b.band(3,7.5,7.3,4,lapel);
-   if(wrapped)b.band(6,7.7,7.6,1.2,gold);
-   if(id===6)b.band(19,8.4,8.4,2.4,tape[id]);
+   // Wide folded sleeve narrowing at the armpit. A dark inner fold
+   // separates the bent forearm from the elbow in the side view.
+   b.cloth([[3,8.4,8.3,0,.53],[7,9.3],[9,8.72,8.74,0,.68],[11,9.68],
+    [16,9.14],[23,8.45]],coat,.067);
+   b.band(3,9.32,9.31,4,lapel);
+   if(wrapped)b.band(6,9.5,9.5,1.35,gold);
+   if(id===6)b.band(19,9.73,9.73,2.9,'#a0322c');
   }
  }
  if(part==='fore'){
   const flesh=id===2||id===3||id===4;
-  b.cloth([[1,4],[7,4.7],[12,5],[19,6],[24,6.8],[29,6.3],[32,5.9],[35,3.8]],flesh?skin:lapel,flesh?0:.05);
+  b.cloth([[1,4.8],[7,5.2],[12,5.77],[19,7.68],[24,8.14],[29,7.05],[32,6.1],[35,3.8]],flesh?skin:lapel,flesh?0:.05);
   const c=id===5?'#b8e4ed':id===4?'#b93c1e':hide;
-  if(id===2)b.band(5,6.8,6.8,9.7,'#682127');
-  else if(id===3)b.band(4,5.7,5.7,7.5,'#c7af91');
+  if(id===2)b.band(5,7.55,7.55,9.7,'#682127');
+  else if(id===3){
+   b.band(2,6.72,6.72,11.6,'#ddc9aa');
+   b.band(12,7.17,7.17,2,hide);
+  }
   else{
-   b.cloth([[3.5,5],[6,5.6],[11,5.9],[17,6.85],[21,7.45]],c,.04);
+   b.cloth([[2,5.42],[6,6.47],[11,7.25],[17,8.25],[21,8.8]],c,.04);
    for(let j=0;j<(wrapped?5:3);j++){
-    const d=6.03+j*(wrapped?.36:.71);
+    const d=6.75+j*(wrapped?.55:1.08);
     b.band(5+j*(wrapped?3.43:7),d,d,1.5,wrapped?tape[id]:j===1?lapel:gold);
    }
    if(id===5){
@@ -195,13 +209,17 @@ function limb(id,mat,part,side){
    }
   }
   if(id===2){
-   b.ball([0,.6,0],8.6,9.7,8.1,'#812324');
-   b.ball([4.3*side,2.8,4.1],4,6.4,3.9,'#752222',.5*side);
-   b.band(8,7.8,7.8,2,'#efe5d2');
+   // Padded knuckles, rolled palm and a tucked thumb, with the cuff
+   // visibly breaking the silhouette at the wrist.
+   b.cloth([[-10.5,4.5,4.8],[-9,7.8,7.5],[-5,9.7,8.7],[1,9.9,8.9],
+    [5.4,8.4,8.25],[8,6.72,6.9,0,.66]],'#aa2624',0,16);
+   b.ball([4.9*side,2.8,5.4],4.52,6.9,4.35,'#8a211d',.5*side);
+   b.band(7,8.21,8.21,2.65,'#efe5d2');
+   b.band(12.4,7.88,7.88,1.22,'#bb342a');
   }else if(![3,4,5].includes(id)){
    const hand=wrapped?tape[id]:[0,3,8].includes(id)?skin:hide;
-   b.ball([0,0,0],5.42,5.8,4.7,hand);
-   for(let i=0;i<4;i++)b.ball([i*2.35-3.52,-2.36,2.25],1.45,3.6,2.25,hand,0,8);
+   b.ball([0,0,0],5.87,6.21,5.18,hand);
+   for(let i=0;i<4;i++)b.ball([i*2.5-3.75,-2.36,2.25],1.59,3.96,2.67,hand,0,8);
    b.ball([side*3.1,.8,3.7],2.15,4,1.98,hand,side*.73);
   }
  }
@@ -209,13 +227,13 @@ function limb(id,mat,part,side){
   const ragged=[0,1,3,5,8].includes(id);
   const leg=id===2?skin:pants;
   const skirt=[0,1,5,7,8].includes(id);
-  if(skirt)b.cloth([[-6,4.4],[-3,6.8],[2,7.4],[8,8.1],[15,9.2],[23,9.8]],leg,.053);
-  else b.cloth([[-6,4.4],[-3,6.8],[2,7.4],[7,8.1],[10,ragged?10:8.6],
-   [15,ragged?10.9:9],[26,ragged?12.4:10.4],[36,11.1],[43,10.7],[49,8.5]],leg,id===2?0:ragged?.075:.03);
+  if(skirt)b.cloth([[-6,5.2],[-3,7.8],[2,8.7],[6,9.9],[9,9,9,0,.71],[15,10.9],[23,11.8]],leg,.053);
+  else b.cloth([[-6,5.1],[-3,7.2],[2,8.5],[7,9.3],[10,ragged?11:9.6],
+   [15,ragged?12.9:10.87],[26,ragged?14.1:12.4],[36,12.38],[43,11.5],[49,8.9]],leg,id===2?0:ragged?.075:.03);
   if(id===2){
-   b.cloth([[12,11,11],[13,11.8,11.8],[24,12.5,12.5],[38,11.5,11.8],[48,10.2,10.3]],pants,.061);
-   b.band(12,11.9,11.9,1.4,lapel);
-   b.piping([[side*9,13,7.45],[side*9,30,8.1],[side*8,43,7.7]],.86,lapel);
+   b.cloth([[12,12,12],[13,13,13],[24,13.7,13.7],[38,12.8,12.8],[48,11.2,11.2]],pants,.061);
+   b.band(12,13.5,13.5,2.35,lapel);
+   b.piping([[side*9,13,9.6],[side*9,30,10.2],[side*8,43,9.5]],1.54,'#b73027');
   }
   if(skirt){
    const level=id===0||id===5?4:11;
@@ -227,8 +245,8 @@ function limb(id,mat,part,side){
  }
  if(part==='leg'){
   const calf=id===2?skin:id===3?'#dac9ad':id===4?pants:hide;
-  b.cloth([[-1,4.7],[6,5.5],[12,5.6,6,-.6],[19,6.25,7,-.85],[28,7.6,8.5,-1.1],
-   [34,7.9,8.2,-.55],[40,7,7],[44,6.9,7],[49,3]],calf,id===2?0:.031);
+  b.cloth([[-1,5.1],[6,5.5],[12,5.6,6,-.6],[19,6.6,7.3,-.85],[28,8.38,9.6,-1.4],
+   [34,8.18,8.9,-.85],[40,7.2,7.6],[44,7.12,7.24],[49,3]],calf,id===2?0:.031);
   if(id===3){
    for(let i=0;i<4;i++){
     const y=4+i*8,r=5.8+i*.75;
@@ -245,16 +263,17 @@ function limb(id,mat,part,side){
     b.ball([0,26,6.1],6.42,15.2,3.35,lapel);
     b.piping([[0,11,6.7],[0,26,9.64],[0,40,7.4]],.65,gold);
    }
-   const d=id===2?7.4:8.4;
-   b.band(top-2,d,d,2.7,id===2?'#dac9b9':hide);b.band(top,d+.13,d+.1,.9,gold);
+   const d=id===2?7.66:8.85;
+   b.band(top-3,d,d+.78,3.5,id===2?'#dac9b9':hide,-.57);b.band(top,d+.13,d+.81,1.42,gold,-.57);
   }
  }
  if(part==='shoe'){
   const leather=id===3?'#28242a':id===2?'#231d20':hide;
-  b.ball([0,-3.6,4.6],6.45,5.34,12.4,leather);
-  b.ball([0,.65,.3],5.95,6.55,7.35,leather);
-  b.cloth([[-9,6.4,12.7,4.74,.65],[-7,6.8,13.5,4.74],[-6.3,6.5,13.2,4.74]],id===2||id===3?'#bfaf92':'#1f1b1b');
-  for(let i=0;i<3;i++)b.piping([[-3.4,1.2-i*.47,5.8+i*2],[0,2.2-i*.55,6+i*2],[3.4,1.2-i*.47,5.8+i*2]],.48,id===2?'#efe3c9':'#8c725b');
+  b.cloth([[-9,6.5,13.6,4.8,.58],[-8,7.2,14.1,4.8],[-6,7.21,14.1,4.8]],'#211d20');
+  b.band(-6.5,7.26,14.18,1.26,id===2||id===3?'#e1cfb5':'#917255',4.8);
+  b.cloth([[-5.7,6.97,13.94,4.8],[-2,7.1,13.27,4.95],[.34,6.82,11.65,4.1],
+   [1.32,6.4,9.91,2.89],[4,6.24,7.13,.53],[7,5.94,6.51,.1]],leather);
+  for(let i=0;i<3;i++)b.piping([[-3.9,3.2-i*.98,5.8+i*2],[0,4.3-i*1.04,6+i*2],[3.9,3.2-i*.98,5.8+i*2]],.51,id===2?'#efe3c9':'#8c725b');
  }
  return b.make(mat);
 }
