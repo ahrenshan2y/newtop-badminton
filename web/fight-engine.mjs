@@ -62,13 +62,13 @@ export const styles=[
    punch('奔雷刺','突进长剑直刺','rush',14,{speed:17,reach:162}),
    punch('弧光斩','挑剑击飞，截击跳跃','rise',15,{height:122,reach:154,speed:6,launch:10,cool:108}),
    superMove(punch('极电剑浪','突进七连斩，末剑击退','rush',3,{start:15,reach:162,height:96,speed:18,chip:1,push:2}),7,11,{damage:6,chip:2,stun:34,push:12})]},
- {name:'疾风弓手',stats:stats(96,100,105,122),
+ {name:'疾风弓手',stats:stats(96,100,108,122),
   closeMoves:[
-   sequence(punch('穿风撞','踏步弓撞，反手横扫击退','bowRush',6,{start:7,reach:132,height:96,speed:14,chip:1,push:1,gain:8}),2,10,{damage:9,push:9,height:114}),
+   sequence(punch('穿风撞','踏步弓撞，反手横扫击退','bowRush',6,{start:7,reach:132,height:96,speed:14,chip:1,push:1,gain:8}),2,10,{damage:10,push:9,height:114}),
    punch('弦月挑','压低弓梢上挑，浮空可接拳追击','bowRise',13,{start:9,end:14,length:36,reach:148,height:107,speed:5,launch:10,cool:110})],
-  basic:basic('射箭','平射可穿透普通火弹或冰弹，破弹冷却 1 秒',{type:'arrow',speed:27,height:106,start:9,end:9,length:22,damage:10,chip:2,stun:16,push:10,gain:10,stop:3}),
+  basic:basic('射箭','平射可穿透普通火弹或冰弹，破弹冷却 1 秒',{type:'arrow',speed:29,height:106,start:9,end:9,length:22,damage:10,chip:2,stun:16,push:10,gain:10,stop:3}),
   moves:[
-   shot('破风箭','高速破防，可穿透普通火弹或冰弹','arrow',13,{start:10,end:10,height:114,speed:29,push:12,stun:21,breaks:true}),
+   shot('破风箭','高速破防，可穿透普通火弹或冰弹','arrow',14,{start:10,end:10,height:114,speed:29,push:12,stun:21,breaks:true}),
    shot('双弦','低位双箭，截击前进','echo',7,{height:68,speed:24,end:27,length:40,stun:10,gain:9,push:4,cool:110}),
    superMove(shot('千羽阵','三路交替，八箭连发','fan',3,{speed:21,heights:[35,95,158],push:1,chip:1}),8,11,{damage:6,push:6,stun:25})]},
  {name:'铁拳斗士',stats:stats(108,105,110,98),
@@ -107,11 +107,11 @@ export const styles=[
    punch('断层','举锤挑飞，震退对手','rise',11,{height:122,reach:146,speed:9,launch:7,push:11,length:42,cool:132}),
    kick('裂台','锤击地面，震荡前方','slam',11,{height:24,reach:258,stun:22,length:46}),
    superMove(punch('撼山擒','破防连擒，第四击抛飞','grab',5,{start:13,speed:24,reach:106,breaks:true,push:0,height:96,stun:23}),4,17,{damage:8,launch:12,push:13,stun:25})]},
- {name:'星辉法师',stats:stats(92,108,106,108),
+ {name:'星辉法师',stats:stats(92,108,109,108),
   basic:basic('法击','法杖横击，中距离牵制',{reach:152,damage:7,start:7,end:10,push:7,length:28,link:17,stop:5}),
   moves:[
-   punch('折光','法杖双击，挥杖挡开普通冰火弹','flurry',8,{speed:13,hits:2,end:15,push:3,gain:9,length:23,reach:152,deflect:true}),
-   kick('日轮','腾空两次连击','leap',9,{speed:10,hits:2,end:19,height:48,push:3,gain:11,cool:105,length:40}),
+   punch('折光','法杖双击，挥杖挡开普通冰火弹','flurry',9,{speed:13,hits:2,end:15,push:3,gain:9,length:23,reach:152,deflect:true}),
+   kick('日轮','腾空两次连击','leap',9,{speed:10,hits:2,end:19,height:48,push:3,gain:11,cool:96,length:40}),
    superMove(shot('晨光破幕','六道光束，穿透防守','pierce',3,{speed:27,push:3,breaks:true,stun:20}),6,11,{damage:7,push:10,stun:32})]}
 ];
 // ↓ then forward + punch / ↓ then back + kick. Share U / H resources so

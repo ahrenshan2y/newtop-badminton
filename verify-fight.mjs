@@ -797,7 +797,8 @@ test('打空、格挡、装甲和上一箭残留不能触发命中接招',()=>{
   step(s,[512,0]);step(s,[2|16,0]);run(s,10);
   assert.equal(p.skill,-1);assert.equal(p.cool[0],0);
  }
- const s=ready(730,[1,0]),p=s.players[0];
+ // The first arrow must still be airborne when the second draw begins.
+ const s=ready(109+24*styles[1].basic.speed,[1,0]),p=s.players[0];
  step(s,[16,0]);run(s,31);step(s,[16,0]);
  for(let i=0;i<13&&!s.hitstop;i++)step(s);
  assert.ok(s.hitstop>0&&p.action==='punch');

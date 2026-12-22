@@ -466,7 +466,7 @@ try{
    assert.deepEqual(heights,guarded?[]:[118,69,110]);
    assert.equal(a.combo,guarded?0:3);
    assert.equal(a.cool[0]>0,!guarded);
-   if(!guarded)assert.equal(b.maxHp-b.hp,21);
+   if(!guarded)assert.equal(b.maxHp-b.hp,20); // 6 + 6 + 8 against 108 defense
   }
  });
  await check('联机虚化穿身换边和方向出招可重连，双端仍与本地一致',async()=>{
