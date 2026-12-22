@@ -122,7 +122,7 @@ test('加宽后的两端都能碰撞、射击和反向移动，出生点不变',
   const edge=dir===1?arenaRight:arenaLeft;
   b.x=edge;a.x=edge-dir*186;
   step(s,[16,0]);run(s,24);
-  assert.equal(b.hp,b.maxHp-7);assert.equal(b.x,edge);
+  assert.equal(b.hp,b.maxHp-8);assert.equal(b.x,edge);
   run(s,60,[dir===1?2:1,0]);
   assert.equal(b.x,edge);assert.equal(a.x,edge-dir*62);
   run(s,14,[dir===1?1:2,dir===1?1:2]);
@@ -285,7 +285,7 @@ test('武器与招式决定命中停顿，格挡 2 帧，双方与飞行物同�
    assert.equal(a.form,Math.max(0,form-i));assert.equal(b.burn,30+stop-i);
   }
   assert.equal(b.hp,life-1);
-  step(s);assert.equal(s.shots[0].x,828);assert.equal(a.age,before[0][6]+1);
+  step(s);assert.equal(s.shots[0].x,810+styles[1].basic.speed);assert.equal(a.age,before[0][6]+1);
  }
  const s=ready(450);run(s,19,[16,0]);assert.equal(s.hitstop,0);
 });
@@ -527,7 +527,7 @@ test('必杀特写只走网络帧，冻住双方姿态、时钟、冷却、状�
  step(s,[64,0]);
  assert.equal(s.cutin,null);assert.equal(s.clock,frozen.clock);
  assert.deepEqual(s.players,frozen.players);
- assert.equal(s.shots[0].x,528);assert.equal(s.shots[0].age,2);
+ assert.equal(s.shots[0].x,510+styles[1].basic.speed);assert.equal(s.shots[0].age,2);
  step(s);
  assert.equal(s.clock,frozen.clock-1);assert.equal(a.age,1);
  assert.equal(a.combo,2);assert.equal(a.burn,97);assert.equal(b.freeze,21);
@@ -796,7 +796,7 @@ test('打空、格挡、装甲和上一箭残留不能触发命中接招',()=>{
   step(s,[512,0]);step(s,[2|16,0]);run(s,10);
   assert.equal(p.skill,-1);assert.equal(p.cool[0],0);
  }
- const s=ready(590,[1,0]),p=s.players[0];
+ const s=ready(730,[1,0]),p=s.players[0];
  step(s,[16,0]);run(s,31);step(s,[16,0]);
  for(let i=0;i<13&&!s.hitstop;i++)step(s);
  assert.ok(s.hitstop>0&&p.action==='punch');
@@ -1193,5 +1193,29 @@ test('火拳冲击七段近战无弹体，末击爆燃击飞',()=>{
   step(s);assert.equal(s.shots.length,0);
  }
  assert.equal(p.combo,7);assert.ok(q.flight.wall&&q.burn>0);
+});
+test('弓手双向破弹，箭继续命中，冷却期间双方弹体各自生效',()=>{
+ for(const side of [0,1])for(const id of [4,5]){
+  const s=ready(460,side?[id,1]:[1,id]),a=s.players[side],b=s.players[1-side];
+  const keys=side?[id===4?128:256,16]:[16,id===4?128:256];
+  step(s,keys);
+  for(let i=0;i<30&&!a.pierceCd;i++)step(s);
+  assert.equal(a.pierceCd,120);assert.equal(s.shots.length,1);
+  assert.ok(s.shots[0].pierced);assert.equal(s.effects.at(-1).kind,'pierce');
+  const copy=JSON.parse(JSON.stringify(s));
+  run(s,40);run(copy,40);assert.deepEqual(s,copy);
+  assert.equal(a.hp,a.maxHp);assert.ok(b.hp<b.maxHp);
+  const before=b.hp;
+  step(s,keys);run(s,48);assert.ok(a.hp<a.maxHp&&b.hp<before);
+  run(s,45);assert.equal(a.pierceCd,0);
+ }
+});
+test('平射不能抵消冰川涌，错开高度的低箭不破火弹',()=>{
+ for(const [id,key] of [[4,528],[5,16]]){
+  const s=ready(460,[1,id]),[a,b]=s.players;
+  b.form=480;b.ultimateReady=true;
+  step(s,[key,id===4?128:64]);run(s,65+(id===5?cutinTicks:0));
+  assert.ok(!a.pierceCd&&a.hp<a.maxHp);
+ }
 });
 console.log('Verified '+n+' fighting groups.');

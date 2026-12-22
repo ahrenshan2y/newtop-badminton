@@ -66,7 +66,7 @@ export const styles=[
   closeMoves:[
    sequence(punch('穿风撞','踏步弓撞，反手横扫击退','bowRush',6,{start:7,reach:132,height:96,speed:14,chip:1,push:1,gain:8,cool:108}),2,10,{damage:9,push:9,height:114}),
    punch('弦月挑','压低弓梢上挑，浮空可接拳追击','bowRise',13,{start:9,end:14,length:36,reach:148,height:107,speed:4,launch:10,cool:138})],
-  basic:basic('射箭','远程射箭，可在空中释放',{type:'arrow',speed:18,height:106,start:10,end:10,length:31,damage:7,stun:13,push:6,gain:10,stop:3}),
+  basic:basic('射箭','平射可穿透普通火弹或冰弹，破弹冷却 2 秒',{type:'arrow',speed:23,height:106,start:9,end:9,length:30,damage:8,stun:13,push:6,gain:10,stop:3}),
   moves:[
    shot('破风箭','高速破防，击退敌人','arrow',11,{height:114,speed:25,push:9,breaks:true,cool:108}),
    shot('双弦','低位双箭，截击前进','echo',7,{height:68,speed:24,end:27,length:40,stun:10,gain:9,push:4,cool:138}),
@@ -156,7 +156,7 @@ const commandSets=styles.map(({basic:b},id)=>{
    start:start+delay,end:end+delay,length:length+delay,damage:b.damage+damage,...extra};
   if(b.type==='arrow'){
    const [release,duration,speed]={
-    forward:[11,34,22],back:[12,35,19],air:[9,28,18],low:[9,30,17]
+    forward:[11,34,24],back:[12,35,22],air:[9,28,18],low:[9,30,17]
    }[variant];
    return {...m,reach:undefined,start:release,end:release,length:duration,speed,height:variant==='air'?106:height};
   }
@@ -666,8 +666,38 @@ function strike(s,side,hits){
   p.landed=p.contacts===move.hits;
  }else {p.landed=true;p.contactAt=p.age}
 }
+// Resolve crossing paths before fighter contacts, independent of shot order.
+function pierceBolts(s){
+ if(s.shots.length<2)return;
+ for(const arrow of s.shots){
+  if(arrow.style!==1||arrow.type!=='arrow'||arrow.skill!==-1||
+     arrow.variant==='air'||arrow.variant==='low'||arrow.pierced)continue;
+  const owner=s.players[arrow.side];
+  if(owner.pierceCd)continue;
+  const move=arrow.variant?commandSets[1][arrow.variant].punch:styles[1].basic;
+  const speed=arrow.age?move.speed:0;
+  let first=null,time=Infinity;
+  for(const bolt of s.shots){
+   if(bolt.piercedAway||bolt.type!=='bolt'||bolt.side===arrow.side||bolt.dir!==-arrow.dir||
+      !(bolt.style===4&&bolt.skill===0||bolt.style===5&&bolt.skill===1)||
+      Math.abs(bolt.y-arrow.y)>18)continue;
+   const gap=(bolt.x-arrow.x)*arrow.dir;
+   const approach=speed+(bolt.age?styles[bolt.style].moves[bolt.skill].speed:0);
+   if(gap<0||gap>approach+10)continue;
+   const at=Math.max(0,gap-10)/Math.max(1,approach);
+   if(at<time){first=bolt;time=at}
+  }
+  if(first){
+   owner.pierceCd=120;arrow.pierced=true;
+   first.piercedAway=true;
+   effect(s,arrow.side,'pierce',arrow.x+arrow.dir*speed*time,arrow.y,-1);
+  }
+ }
+}
 function projectiles(s,hits){
+ pierceBolts(s);
  s.shots=s.shots.filter(shot=>{
+  if(shot.piercedAway)return false;
   const target=s.players[1-shot.side];
   const kit=styles[shot.style??0];
   const move=kit===styles[0]&&shot.type==='bolt'?legacyBlade:
@@ -850,6 +880,7 @@ export function step(s,masks=[0,0]){
   p.variant??='';p.phaseCd??=0;p.ultimateReady??=false;
   p.lastPress??=-100;p.finisherTicks??=0;p.finisherBy??=-1;
   if(p.phaseCd>0)p.phaseCd--;
+  if(p.pierceCd>0)p.pierceCd--;
   if(!s.hitstop)p.age++;
   // Charge elapsed time to the previous tick's form, even in hit stun.
   const rate=p.form>0?2:1;

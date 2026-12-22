@@ -72,7 +72,7 @@ function gauges(i){
    <div class="ft-life" role="meter" aria-label="${i+1}P 体力" aria-valuemin="0">
     ${'<div class="ft-bar"><span></span><i></i></div>'.repeat(barCount)}<b></b>
    </div>
-   <div class="ft-status"><span class="ft-hitname" hidden></span><span class="ft-stance" hidden></span><span class="ft-chill" hidden></span><span class="ft-freeze" hidden></span><span class="ft-burn" hidden></span></div>
+   <div class="ft-status"><span class="ft-hitname" hidden></span><span class="ft-stance" hidden></span><span class="ft-pierceCd" hidden></span><span class="ft-chill" hidden></span><span class="ft-freeze" hidden></span><span class="ft-burn" hidden></span></div>
   </div>
   <div class="ft-combo"></div>
   <div class="ft-power" role="meter" aria-label="${i+1}P 怒气" aria-valuemin="0" aria-valuemax="100"><b>怒气</b><i></i></div>
@@ -83,7 +83,7 @@ function gauge(parent,side,g,faces,hero){
  const root=parent.querySelector('.ft-person.ft-p'+side);
  const hp=root.querySelector('.ft-life'),power=root.querySelector('.ft-power'),combo=root.querySelector('.ft-combo');
  const bars=[...hp.querySelectorAll('.ft-bar')],total=hp.querySelector('b');
- const status=[['chill','寒霜减速'],['freeze','冰冻'],['burn','灼烧']].map(([key,title])=>{
+ const status=[['pierceCd','破弹冷却'],['chill','寒霜减速'],['freeze','冰冻'],['burn','灼烧']].map(([key,title])=>{
   const badge=root.querySelector('.ft-'+key);
   let prev=0;
   return p=>{

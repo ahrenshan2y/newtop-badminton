@@ -164,6 +164,10 @@ export function energy(c,shot){
  c.save();c.translate(shot.x,floor-shot.y);c.scale(shot.dir||1,1);c.lineCap='round';
  if(style===1||type==='arrow'){
   if(shot.variant==='air')c.rotate(Math.atan2(26,18));
+  if(shot.pierced){
+   haze(c,-36,0,66,8,'#ffb741',.85);
+   line(c,-101,0,0,0,2,'#ffdb85');
+  }
   arrow(c,shot.skill>=0);
  }
  else if(style===4||type==='meteor')cinder(c,t,type==='meteor');
@@ -318,6 +322,12 @@ export function impact(c,e){
  const block=e.kind==='guard',fire=e.style===4,ice=e.style===5;
  c.save();c.translate(e.x,floor-e.y);c.lineCap='round';
  c.globalAlpha*=1-age*age;
+ if(e.kind==='pierce'){
+  haze(c,0,0,27+t,13+t,'#ffc053',1-age);
+  scatter(c,t,21,seed,'#ffdb85',1.45,.35);
+  line(c,-28,-2,28,2,2*(1-age),'#fff9cf');
+  c.restore();return;
+ }
  if(e.kind==='launch'){
   c.scale(e.dir||1,1);rising(c,e.style,t);c.restore();return;
  }
