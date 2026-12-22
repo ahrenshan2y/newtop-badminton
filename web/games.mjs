@@ -128,12 +128,37 @@ function select(kind){
  $('#how').onclick=()=>rules(kind,true);
 }
 for(const btn of document.querySelectorAll('.poster[data-game]'))btn.onclick=()=>select(btn.dataset.game);
+const arenas={roof:'城市天台',forest:'竹林飞瀑',beach:'落日海滩'};
+function arenaPicker(){
+ const row=document.createElement('div');
+ row.className='fp-arenas';
+ row.setAttribute('role','group');row.setAttribute('aria-label','选择场地');
+ const pick=content.querySelector('.fp-pick');
+ pick.after(row);
+ let selected='roof';
+ try{const saved=localStorage.getItem('fight-arena');if(Object.hasOwn(arenas,saved))selected=saved}catch{}
+ function preview(){
+  pick.dataset.arena=selected;
+  for(const btn of row.children)btn.setAttribute('aria-pressed',String(btn.dataset.arena===selected));
+ }
+ for(const [id,name] of Object.entries(arenas)){
+  const btn=document.createElement('button');
+  btn.type='button';btn.dataset.arena=id;btn.textContent=name;
+  btn.onclick=()=>{
+   selected=id;preview();
+   try{localStorage.setItem('fight-arena',id)}catch{}
+  };
+  row.append(btn);
+ }
+ preview();
+ return ()=>selected;
+}
 function chooseSeats(mode,kind){
  const title=mode==='solo'?'选择选手与陪练':'选择双方选手';
  if(kind==='fight'){
   box('roles',title,'<div class="fp-pick"></div><div class="fp-bottom">'+button('back-modes','其他模式','minor')+button('start-fight','开始格斗')+'</div>');
-  const start=$('#start-fight'),read=chooseFighters(content.querySelector('.fp-pick'),start,mode);
-  start.onclick=async()=>{const selected=read();if(selected&&await beginWide()&&start.isConnected)startLocal(kind,mode,selected)};
+  const arena=arenaPicker(),start=$('#start-fight'),read=chooseFighters(content.querySelector('.fp-pick'),start,mode);
+  start.onclick=async()=>{const selected=read();if(selected&&await beginWide()&&start.isConnected)startLocal(kind,mode,{...selected,arena:arena()})};
  }else{
   box('roles',title,'<div class="q-choice"><div class="q-slots"></div><div class="q-grid">正在读取选手…</div>'+
    button('start-chess','开始对局')+button('back-modes','其他模式','minor')+'</div>');
@@ -468,6 +493,7 @@ function roomForm(kind,op,invite=''){
  }
  if(!combat)try{form.elements.nickname.value=localStorage.getItem('table-name')||''}catch{}
  $('#other-mode').onclick=()=>select(kind);
+ const arena=combat&&!joining?arenaPicker():null;
  const fighters=combat?chooseFighters(form.querySelector('.fp-pick'),submit,'online',joining?1:0):null;
  const selected=kind==='chess'?onlineRole(form):null;
  if(kind==='pool')roster().then(players=>{
@@ -486,7 +512,7 @@ function roomForm(kind,op,invite=''){
   if(combat&&(!await beginWide()||!form.isConnected))return;
   submit.disabled=true;submit.textContent='连接中…';alertText('');
   try{
-   const data=await request(g,op,{name,playerId:combat?role.id:selected?.()});
+   const data=await request(g,op,{name,playerId:combat?role.id:selected?.(),...(arena?{arena:arena()}:{})});
    g.code=data.code;
    if(!form.isConnected){request(g,'leave').catch(()=>{});return}
    if(!combat)try{localStorage.setItem('table-name',name)}catch{}
@@ -512,7 +538,7 @@ async function copyInvite(){
 }
 $('#room-id').onclick=copyInvite;
 function waiting(g){
- box('waiting',titles[g.kind]+' · 邀请对手',`<p class="room-number"></p>
+ box('waiting',(g.kind==='fight'?arenas[g.arena]:titles[g.kind])+' · 邀请对手',`<p class="room-number"></p>
   <p class="muted">分享房间号或邀请链接，等待对方加入</p>
   ${button('invite',icon('copy')+'复制邀请链接')}
   <input id="copy-field" readonly aria-label="邀请链接" hidden>
@@ -543,7 +569,10 @@ async function receive(g,data,decision){
  const previous=g.phase,sequential=g.rev+1===data.rev;
  const xq=g.kind==='chess';
  const wasUndo=g.undoBy,wasRestart=g.restartBy;
- if(g.kind==='fight')g.playerIds=data.playerIds;
+ if(g.kind==='fight'){
+  g.playerIds=data.playerIds;
+  g.arena=Object.hasOwn(arenas,data.arena)?data.arena:'roof';
+ }
  if(xq){
   if(modal==='proposal')closeSheet();
   g.restartBy=data.restartBy??null;

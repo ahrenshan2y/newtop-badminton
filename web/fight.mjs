@@ -314,7 +314,7 @@ export function mount(parent,g,{tone,getAudio,finish,blocked,poke}){
  prepare3D();
  const local=g.mode==='local';
  parent.innerHTML=`<div class="ft-stage">
-  <canvas width="1920" height="972" role="img" aria-label="屋顶格斗擂台"></canvas>
+  <canvas width="1920" height="972" role="img" aria-label="格斗擂台"></canvas>
   ${gauges(0)}${gauges(1)}
   <div class="ft-time"><b>${roundSeconds}</b><span>ROUND 1</span></div>
   ${g.online?'<div class="ft-net" hidden></div>':''}
@@ -322,6 +322,7 @@ export function mount(parent,g,{tone,getAudio,finish,blocked,poke}){
  </div>
  <div class="ft-keys${local?' duo':''}">${local?deck(0,true,g.styles[0])+deck(1,true,g.styles[1]):deck(g.side,false,g.styles[g.side])}</div>`;
  const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ parent.querySelector('.ft-stage').dataset.arena=g.arena||'roof';
  const cut=introHUD(parent.querySelector('.ft-stage'),g,tone,still);
  const faces=[null,null],gaugesUI=[0,1].map(i=>gauge(parent,i,g,faces,cut.portraits[i]));
  const canvas=parent.querySelector('.ft-stage>canvas'),c=canvas.getContext('2d');

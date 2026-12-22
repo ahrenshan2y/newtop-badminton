@@ -50,6 +50,19 @@ async function ready(code){
  return r;
 }
 try{
+ await check('房主选场地，加入、重连和再战保持一致，拒绝无效场地',async()=>{
+  await call('create',0,null,{...entry(0),arena:'unknown'},400);
+  for(const arena of ['forest','beach','roof']){
+   const {code}=await call('create',0,null,{...entry(0),arena});
+   await call('join',1,code,{...entry(1),arena:'roof'},400);
+   const game=await enter(code);
+   assert.equal(game.arena,arena);
+   assert.equal((await sync(code)).arena,arena);
+   await call('resign',0,code,{rev:game.rev});
+   await call('again',0,code);
+   assert.equal((await call('again',1,code)).arena,arena);
+  }
+ });
  await check('双方头像编号与房间绑定，重连保留，第三人不可控制',async()=>{
   const room=await host(),{code}=room;
   assert.deepEqual(room.playerIds,[ids[0],null]);

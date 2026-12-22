@@ -39,15 +39,15 @@ async function duelPayload(req){
 // Games share room codes and seat authentication, never match state.
 const tableEngine=kind=>kind==='chess'?chessEngine:poolEngine;
 const fixedFighters=ids=>fightEngine.initial(ids.map(fightEngine.fighterIndex));
-const tableState=(kind,names,playerIds)=>({
+const tableState=(kind,names,playerIds,arena="roof")=>({
  kind,names,phase:names[1]?'playing':'waiting',action:null,again:[false,false],
  state:kind==='fight'?fixedFighters(playerIds):tableEngine(kind).initial(),
- ...(kind==='fight'?{playerIds,inputs:[0,0],taps:[0,0]}:{}),
+ ...(kind==='fight'?{arena,playerIds,inputs:[0,0],taps:[0,0]}:{}),
  ...(kind==='chess'?{playerIds,restartBy:null,undoBy:null,undoDepth:0}:{})
 });
-async function createDuel(DB,name,host,playerId,kind){
+async function createDuel(DB,name,host,playerId,kind,arena){
  const names=[name,''],playerIds=[playerId??null,null];
- const game=kind?tableState(kind,names,playerIds):duelState(names,playerIds),now=Date.now();
+ const game=kind?tableState(kind,names,playerIds,arena):duelState(names,playerIds),now=Date.now();
  for(let attempt=0;attempt<5;attempt++){
   const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const code=Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>alphabet[n&31]).join('');
@@ -266,6 +266,7 @@ async function duelApi(req,DB,table=false){
  if(table&&!['chess','pool','fight'].includes(kind))return duelError('请选择有效的游戏。');
  if(kind==='fight'&&op==='sync'&&!validControls(input))return duelError('格斗操作无效。');
  if(kind==='fight'){
+  if(input.arena!==undefined&&(op!=='create'||!['roof','forest','beach'].includes(input.arena)))return duelError('请由房主在创建房间时选择场地。');
   if(input.style!==undefined||input.styles!==undefined)return duelError('每位选手的角色和技能固定，请刷新后重新选人。');
   if(op==='create'||op==='join'){
    if(fightEngine.fighterIndex(playerId)<0)return duelError('请选择一位可参战的选手。');
@@ -308,7 +309,7 @@ async function duelApi(req,DB,table=false){
  if(op==='create'){
   const selected=kind==='fight'?await fighterName(DB,playerId,name):name;
   if(selected instanceof Response)return selected;
-  return createDuel(DB,selected,key,playerId,kind);
+  return createDuel(DB,selected,key,playerId,kind,input.arena);
  }
 
  // Retry independent actions (e.g. simultaneous rematch votes), never replay a shot.
@@ -386,7 +387,7 @@ async function duelApi(req,DB,table=false){
      if(count>game.undoDepth)return duelConflict();
      if(decision==='accept')game.state=rewindChess(undoLog,count);
     }else if(decision==='accept'){
-     game=tableState(kind,game.names,game.playerIds);
+     game=tableState(kind,game.names,game.playerIds,game.arena);
     }
     game[field]=decision==='offer'?side:null;
     game.action=null;
@@ -399,7 +400,7 @@ async function duelApi(req,DB,table=false){
     game.again[side]=true;
     game.action=null;
     if(game.again[1-side]){
-     game=tableState(kind,game.names,game.playerIds);
+     game=tableState(kind,game.names,game.playerIds,game.arena);
      if(kind==='fight')timing=fightClock(timing);
     }
    }else if(op==='again'){
