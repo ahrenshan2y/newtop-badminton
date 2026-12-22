@@ -260,12 +260,14 @@ function volley(q,id,a,move,last,hit){
   layer(q,finish,{x:19,h:68,lean:.52,twist:1.46,turn:1.31,
    rear:[57,-19,11],front:[57,-19,-11]});
  }else if(id===4){
-  // Cast from overhead, pulling one hand down as the other gathers heat.
   const near=hit*(1+side)*.5,far=hit-near;
-  layer(q,hold,{x:9*hit,h:86-14*hit,lean:-.14+.54*hit,twist:1.36+.55*(near-far),
-   rear:[12+34*near,38-70*near,18],front:[19+29*far,40-71*far,-16],
-   open:1,prayer:1});
-  layer(q,finish,{h:60,lean:.65,x:14,rear:[30,-47,10],front:[51,-40,-17]});
+  layer(q,hold,{x:17*hit-4,h:73+5*hit,lean:.19+.29*hit,turn:1.24+.54*(near-far),
+   twist:1.2+1.04*(near-far),rear:[5+63*near,-4-17*near,24-17*near],
+   front:[13+55*far,-4-20*far,-20+12*far],open:0,prayer:0});
+  layer(q,pulse(a,0,4,start-5,start),{h:63,lean:.61,rear:[-31,-24,24],front:[25,8,-14],back:[-51,13,14]});
+  layer(q,pulse(a,last-10,last-5,last-4,last),{x:-9,h:59,lean:-.15,twist:.31,rear:[-31,-33,24]});
+  layer(q,finish,{h:76,lean:.53,x:23,twist:2.45,turn:1.79,lead:[56,9,-14],
+   rear:[66,-12,6],front:[-16,-21,-21]});
  }else if(id===5){
   // Drive the ice along the floor: one palm, both palms, then a low slam.
   const second=hit*(1-side)*.5;
@@ -730,7 +732,15 @@ function action(q,p,id,a,air){
   if(move&&(variant||move.type==='retreat'))directionalKick(q,id,a,move,variant||'back');
   else kick(q,id,a,move,air);
  }else if(move&&(name==='punch'||name==='special')){
-  if(move.type==='bowStrike'){
+  if(move.type==='bowRise'){
+   layer(q,pulse(a,0,5,6,10),{x:-5,h:45,lean:.56,twist:1.83,front:[31,-58,-13],bow:-.31});
+   layer(q,pulse(a,6,10,14,30),{x:14,h:86,lean:-.16,turn:.54,twist:.48,front:[56,10,-10],rear:[-29,-22,19],bow:1.1});
+  }else if(move.type==='bowRush'){
+   const beat=a-move.start;
+   layer(q,pulse(beat,-7,-3,13,26),{h:68,lean:.4,back:[-49,13,15],front:[15,-32,-21],bow:1.86});
+   layer(q,pulse(beat,-3,0,2,6),{x:14,twist:.37,front:[61,-23,-7],rear:[-14,4,18],bow:.47});
+   layer(q,pulse(beat,6,10,12,24),{x:12,twist:1.94,turn:1.76,front:[54,-9,16],rear:[8,2,31],bow:2.68});
+  }else if(move.type==='bowStrike'){
    const low=variant==='low',up=variant==='back',airborne=variant==='air';
    const f=a-move.start;
    layer(q,pulse(f,-9,-3,-2,1),{turn:1.55,twist:1.84,front:[6,6,-29],rear:[-32,15,12],bow:up?-.33:2.4});

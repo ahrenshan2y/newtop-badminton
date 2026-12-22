@@ -169,7 +169,7 @@ try{
   assert.equal(next.state.clock,9000);
   assert.deepEqual(next.state.players.map(p=>[p.maxHp,p.hp]),[[363,363],[378,378]]);
  });
- await check('联机冰冻与灼烧跨轮询持续并消退，和本地逐帧判定一致',async()=>{
+ await check('联机寒霜减速与灼烧跨轮询持续并消退，和本地逐帧判定一致',async()=>{
   const {code}=await call('create',0,null,entry(4));
   await call('join',1,code,entry(5));
   const {state}=await ready(code);
@@ -180,7 +180,7 @@ try{
    for(let j=0;j<elapsed*60/1000;j++)step(state,i===0&&j===0?[128,256]:[0,0]);
    const result=await sync(code,i%2);
    assert.deepEqual(result.state,state);
-   assert.equal(state.players[0].freeze>0,i===0);
+   assert.equal(state.players[0].freeze,0);assert.equal(state.players[0].chill>0,i<2);
    assert.equal(state.players[1].burn>0,i<2);
   }
  });

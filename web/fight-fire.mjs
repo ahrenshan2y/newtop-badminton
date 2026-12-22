@@ -53,6 +53,35 @@ export function embers(c,t,x,y,size,travel=0,n=17){
  }
  c.restore();
 }
+// Compressed flames collect at the rear fist, trail the dash and flare
+// with each contact. The last strike opens a much wider exhaust cone.
+export function fireRush(c,t,age,move,index,dt,hit){
+ const last=index===move.hits-1,life=clamp((move.end+10-age)/9);
+ if(!life)return;
+ c.save();c.globalAlpha*=life;
+ const charge=clamp(age/5)*clamp((move.start-age)/7);
+ if(charge>0){
+  glow(c,-9,-85,74,57,.8*charge,true);
+  for(let i=0;i<12;i++){
+   const a=i*2.4+age*.24,r=(94-age*5)*(i%3+2)*.34;
+   const x=-9+r*Math.cos(a),y=-85+r*Math.sin(a);
+   c.beginPath();c.moveTo(x,y);c.lineTo(x+Math.cos(a-.57)*19,y+Math.sin(a-.57)*19);
+   c.lineWidth=1+i%3;c.strokeStyle=i%2?'#ff8b20':'#ffeeb1';c.stroke();
+  }
+ }
+ if(age>4&&age<move.start+4){
+  const speed=clamp((age-4)/4)*clamp((move.start+4-age)/5);
+  for(let i=0;i<3;i++)plume(c,t+i*8,6,-34-i*32,41,194-i*23,.72*speed,-1.47,i%2?1:-1);
+  embers(c,t,2,-9,1.36,171,29);
+ }
+ if(hit>0){
+  const x=44+hit*(last?75:57),y=-move.height;
+  glow(c,x,y,last?89:57,last?63:36,hit*.69,true);
+  for(const d of [-1,1])plume(c,t+5*d,x,y+d*10,last?66:34,last?164:83,hit*.71,-1.57+d*.34,d);
+  embers(c,t,x,y+21,last?1.32:.78,96,19);
+ }
+ c.restore();
+}
 export function fist(c,t,x,y,force=0,form=false,trail=true){
  const power=force+(form?.57:0),r=18+power*16;
  glow(c,x,y,r*1.6,r*1.4,.51+power*.22,true);

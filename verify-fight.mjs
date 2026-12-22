@@ -254,7 +254,7 @@ test('下蹲闪过高拳和高箭，低扫能打中，蹲防减伤且不受冰�
   run(s,10,[128,key]);
   assert.equal(q.guard,guard);assert.equal(q.crouch,guard);
   assert.equal(q.action,guard?'crouch':'hurt');assert.equal(q.hitHeight,35);
-  assert.equal(q.hp,q.maxHp-(guard?2:11));assert.equal(q.freeze,guard?0:28);
+  assert.equal(q.hp,q.maxHp-(guard?2:11));assert.equal(q.freeze,0);assert.equal(!!q.flight,!guard);
  }
  for(const key of [4,16,32,128,256]){
   const s=ready(),p=s.players[0];
@@ -455,10 +455,10 @@ test('各流派多段必杀命中后不受冰冻、击退或抢招影响，末�
   }
   // The final projectile still lands when its caster is hit in recovery.
   ice();
-  assert.equal(p.skill,-1);assert.equal(p.freeze,23);assert.equal(p.action,'hurt');
+  assert.equal(p.skill,-1);assert.equal(p.freeze,0);assert.equal(p.chill,90);assert.equal(p.action,'hurt');
   run(s,180);
   assert.equal(s.shots.length,0);
-  // The next meteor refreshes burn before its first periodic tick.
+  // The next flaming punch refreshes burn before its first periodic tick.
   assert.equal(q.maxHp-q.hp,[24,27,30,24,36,21,28,23,23][id]);
  }
 });
@@ -619,7 +619,7 @@ test('格挡、受击和冻结不暂停形态倒计时，也不增加怒气',()=
  a.energy=100;step(s,[2048,0]);step(s,[64,0]);run(s,165+cutinTicks);
  b.x=a.x+80;
  run(s,8,[8,16]);assert.equal(a.energy,0);assert.equal(a.hp,a.maxHp);
- run(s,28);step(s,[0,128]);run(s,10);
+ run(s,28);b.energy=100;step(s,[0,2048]);step(s,[0,64]);run(s,cutinTicks+16);
  assert.ok(a.hp<a.maxHp&&a.freeze>0);assert.equal(a.energy,0);
  const before=a.form;
  run(s,15);assert.ok(a.freeze>0);assert.equal(a.form,before-15);
@@ -627,8 +627,8 @@ test('格挡、受击和冻结不暂停形态倒计时，也不增加怒气',()=
  assert.ok(s.players.every(p=>p.form===0));
  run(s,s.wait);assert.ok(s.players.every(p=>p.form===0&&p.energy===0));
 });
-test('Ahrens 三招冰冻与硬直同步，解冻后可行动',()=>{
- for(const [j,duration] of [28,23,180].entries()){
+test('Ahrens 冰川涌冰冻与硬直同步，解冻后可行动',()=>{
+ { const j=2,duration=180;
   const s=cast(fighterIndex('p-4'),j),q=s.players[1];
   for(let i=0;i<60&&!q.freeze;i++)step(s);
   assert.equal(q.freeze,duration);assert.equal(q.stun,duration);
@@ -939,8 +939,8 @@ test('射程、落点与追击不同，命中变化不依赖绘制或设备',()=
  assert.equal(lost(1,2,430),27);
  assert.equal(lost(3,2,430),24);
  assert.equal(lost(4,2,430),31+1);
- const escape=cast(4,2,230);run(escape,52,[0,2]);assert.equal(escape.players[1].hp,escape.players[1].maxHp);
- const freeze=cast(5,1,202);run(freeze,18);assert.ok(freeze.players[1].stun>0&&freeze.players[1].freeze>0);
+ const escape=cast(4,2,840);run(escape,52,[0,2]);assert.equal(escape.players[1].hp,escape.players[1].maxHp);
+ const freeze=cast(5,1,202);run(freeze,18);assert.ok(freeze.players[1].stun>0&&freeze.players[1].chill>0&&!freeze.players[1].freeze);
 });
 test('电脑使用技能，九种流派均可在联机快照间继续模拟',()=>{
  for(let i=0;i<styles.length;i++){
@@ -963,8 +963,8 @@ test('按档案编号锁定职业，未知编号不分配角色',()=>{
  assert.deepEqual(ids.map(id=>styles[fighterIndex(id)].name),names);
  // Roster order: Ahrens belongs to the ice kit, Claudio to the fire kit.
  const ice=styles[fighterIndex('p-4')],fire=styles[fighterIndex('p-13')];
- assert.deepEqual([ice.basic.name,...ice.moves.map(m=>m.name)],['冰拳','白刃扫','霜晶','冰川涌','冰裂掌','霜径']);
- assert.deepEqual([fire.basic.name,...fire.moves.map(m=>m.name)],['火拳','焰星','燃芯','星火坠','燎原突','焚空旋']);
+ assert.deepEqual([ice.basic.name,...ice.moves.map(m=>m.name)],['冰拳','冰刃扫','霜晶','冰川涌','冰裂掌','冰棱破']);
+ assert.deepEqual([fire.basic.name,...fire.moves.map(m=>m.name)],['火拳','焰星','燃芯','火拳冲击','燎原突','焚空旋']);
  for(const id of ['','p-8','p-13 ','雷霆剑客',null,0])assert.equal(fighterIndex(id),-1);
  assert.equal(new Set(styles.map(r=>r.basic.name)).size,9);
  assert.equal(new Set(styles.map(r=>JSON.stringify(r.stats))).size,9);
@@ -1030,7 +1030,7 @@ test('技能、出手帧、格挡和倒地使用对应姿势',()=>{
   }
  }
  assert.equal(poseFrame({style:fighterIndex('p-4'),action:'kick',skill:0,age:10},10),12);
- assert.equal(poseFrame({style:fighterIndex('p-13'),action:'special',skill:2,age:15},15),12);
+ assert.equal(poseFrame({style:fighterIndex('p-13'),action:'punch',skill:2,age:16},16),6);
 });
 test('九人双向挑空、追击、击飞及撞墙补击，落地后保护至站稳',()=>{
  assert.equal(new Set(styles.flatMap(k=>k.airMoves.map(m=>m.name))).size,18);
@@ -1146,12 +1146,52 @@ test('弓手五种近身攻击不发箭，切换不改已出手的箭',()=>{
  assert.equal(s.shots[0].type,'arrow');assert.ok(p.closeBow);
  run(s,30);step(s,[16384|16,0]);assert.equal(moveFor(p).type,'arrow');
 });
-test('焰星和霜晶起手略慢于普攻，冰冻短于连发间隔',()=>{
+test('焰星和霜晶起手略慢于普攻，硬直短于连发间隔',()=>{
  for(const id of [4,5]){
   const s=ready(420,[id,1]),style=styles[id],m=style.moves[id-4];
   assert.equal(m.start,style.basic.start+2);assert.ok(m.cool<=style.basic.length+8);
   step(s,[id===4?128:256,0]);run(s,m.start-1);assert.equal(s.shots.length,0);
   step(s);assert.equal(s.shots.length,1);assert.ok(m.length>m.stun);
  }
+});
+test('弓手近战 U 两段、H 挑空，切换不改出手招式及冷却',()=>{
+ for(const [j,key] of [128,256].entries()){
+  const s=ready(100,[1,0]),[p,q]=s.players;
+  step(s,[16384|key,0]);
+  const move=styles[1].closeMoves[j];
+  assert.equal(moveFor(p),move);
+  step(s);step(s,[16384,0]);assert.equal(p.closeBow,false);
+  assert.equal(moveFor(p),move);assert.ok(p.cool[j]>0);
+  let hits=0;
+  for(let i=0;i<32;i++){
+   step(s);assert.equal(s.shots.length,0);
+   if(s.effects.some(e=>e.age===0&&e.kind==='hit'))hits++;
+  }
+  assert.equal(hits,j?1:2);if(j)assert.ok(q.flight);
+  run(s,25);step(s,[key,0]);assert.equal(p.skill,-1);
+  run(s,150);step(s,[key,0]);assert.equal(moveFor(p),styles[1].moves[j]);
+ }
+});
+test('冰人仅大招冻结，霜晶只减速且能还手，冰棱挑空',()=>{
+ for(const slot of [0,1,3,4]){
+  const s=cast(5,slot,90),q=s.players[1];
+  for(let n=0;n<40&&q.hp===q.maxHp;n++)step(s);
+  assert.ok(q.hp<q.maxHp);assert.equal(q.freeze,0);
+  if(slot===4)assert.ok(q.flight&&q.vy>0);
+  if(slot===3)assert.ok(q.push>10);
+  if(slot===1){
+   assert.equal(q.chill,90);run(s,25);
+   const x=q.x;run(s,10,[0,2]);assert.ok(q.x-x>=40&&q.x-x<=41);
+   step(s,[0,16]);assert.equal(q.action,'punch');run(s,60);assert.equal(q.chill,0);
+  }
+ }
+});
+test('火拳冲击七段近战无弹体，末击爆燃击飞',()=>{
+ const s=cast(4,2,380),[p,q]=s.players;
+ assert.equal(styles[4].stats.defense,101);
+ for(let i=0;i<170&&p.combo<7;i++){
+  step(s);assert.equal(s.shots.length,0);
+ }
+ assert.equal(p.combo,7);assert.ok(q.flight.wall&&q.burn>0);
 });
 console.log('Verified '+n+' fighting groups.');

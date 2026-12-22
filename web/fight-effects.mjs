@@ -1,5 +1,5 @@
 import {winter,ice,cold,frozen,splinter} from './fight-ice.mjs';
-import {inferno,embers,fist,cinder,burning,ignition} from './fight-fire.mjs';
+import {fireRush,inferno,embers,fist,cinder,burning,ignition} from './fight-fire.mjs';
 import {formTicks,moveFor,phaseTicks} from './fight-engine.mjs';
 
 // Match coordinates, fixed 60 Hz. Particles are reconstructed from the event's
@@ -359,7 +359,17 @@ export function impact(c,e){
   const finish=!block&&e.skill===2&&e.stop>=11;
   if(fire){
    c.save();
-   if(finish)c.scale(1.18,1.18);
+   if(finish){
+    const r=14+119*(1-(1-age)**3);
+    c.save();c.globalCompositeOperation='lighter';
+    c.globalAlpha*=(1-age)**2;
+    for(const dir of [-1,1]){
+     c.beginPath();c.ellipse(0,0,r*(dir<0?.42:.72),r,dir*.41,0,tau);
+     c.strokeStyle=dir<0?'#ff7614':'#ffdd83';c.lineWidth=2+5*(1-age);c.stroke();
+    }
+    scatter(c,t,31,seed,'#ff912a',2.24,.62);c.restore();
+    c.scale(1.18,1.18);
+   }
    ignition(c,t,e,seed);
    c.restore();
   }
@@ -424,11 +434,35 @@ export function accent(c,p,t,side,anchored=false){
    c.restore();
   }
  }
+ if(move?.type==='fireRush')fireRush(c,t,f,move,index,dt,hit);
+ if(alive&&p.chill>0&&!p.freeze){
+  c.save();c.globalAlpha*=unit(p.chill/15);
+  haze(c,0,-12,56,16,'#57d6ff',.47);
+  for(let i=0;i<7;i++){
+   const a=i*2.4+t*.074;
+   splinter(c,Math.sin(a)*39,-13+Math.cos(a)*7,4+i%3,a);
+  }
+  c.restore();
+ }
+ if(style===5&&hit>0&&(move?.trip||p.skill===3)){
+  c.save();c.globalAlpha*=hit;
+  const low=move.trip;
+  sweep(c,low?48:20,low?-28:-90,low?103:99,dt,false,'#97eeff');
+  for(let i=0;i<5;i++)splinter(c,94+i*11+dt*2,low?-18-i*5:-80-i*9,6+i,.92+i*.12);
+  c.restore();
+ }
  if(alive&&p.burn>0&&!p.freeze)burning(c,t,p);
  if(alive&&p.freeze>0){
   c.save();
   c.scale(1.13,1.1);
   frozen(c,t,p.freeze,p);
+  c.restore();
+ }
+ if((move?.type==='bowRush'||move?.type==='bowRise')&&hit>0){
+  const rise=move.type==='bowRise';
+  c.save();c.globalAlpha*=hit;
+  sweep(c,22,rise?-87:index?-114:-96,move.reach-17,dt,rise||index===1,'#ffd989');
+  if(rise)sweep(c,25,-95,112,dt-1,true,'#fff4d8');
   c.restore();
  }
  if(move?.type==='bowStrike'&&hit>0){

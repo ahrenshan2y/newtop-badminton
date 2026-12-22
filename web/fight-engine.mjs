@@ -63,6 +63,9 @@ export const styles=[
    punch('弧光斩','挑剑击飞，截击跳跃','rise',14,{height:122,reach:154,launch:10,cool:120}),
    superMove(punch('极电剑浪','突进七连斩，末剑击退','rush',3,{start:15,reach:162,height:96,speed:18,chip:1,push:2}),7,11,{damage:6,chip:2,stun:34,push:12})]},
  {name:'疾风弓手',stats:stats(96,100,96,118),
+  closeMoves:[
+   sequence(punch('穿风撞','踏步弓撞，反手横扫击退','bowRush',6,{start:7,reach:132,height:96,speed:14,chip:1,push:1,gain:8,cool:108}),2,10,{damage:9,push:9,height:114}),
+   punch('弦月挑','压低弓梢上挑，浮空可接拳追击','bowRise',13,{start:9,end:14,length:36,reach:148,height:107,speed:4,launch:10,cool:138})],
   basic:basic('射箭','远程射箭，可在空中释放',{type:'arrow',speed:18,height:106,start:10,end:10,length:31,damage:7,stun:13,push:6,gain:10,stop:3}),
   moves:[
    shot('破风箭','高速破防，击退敌人','arrow',11,{height:114,speed:25,push:9,breaks:true,cool:108}),
@@ -80,17 +83,17 @@ export const styles=[
    punch('借浪','架招后反击近身攻击','counter',16,{action:'block',reach:182,length:24,cool:136}),
    shot('退潮线','贴地慢波封路','wave',12,{height:28,speed:7}),
    superMove(shot('潮汐叠浪','六重浪涌，逐浪击退','echo',4,{chip:1,push:3,stun:24}),6,11,{chip:2,push:9})]},
- {name:'烈焰火人',stats:stats(101,116,96,103),
+ {name:'烈焰火人',stats:stats(101,116,101,103),
   basic:basic('火拳','格挡仍受少量伤害',{chip:2,start:6,end:9,length:24,link:15,stop:4}),
   moves:[
    shot('焰星','破防火弹，命中点燃','bolt',10,{start:8,end:8,length:28,speed:20,cool:31,breaks:true,burn:burnDuration}),
    punch('燃芯','突进两连拳，刷新灼烧','rush',8,{hits:2,end:15,speed:10,push:4,gain:10,length:34,cool:126,burn:burnDuration}),
-   superMove(shot('星火坠','七颗陨星，连续点燃','meteor',3.5,{push:2,chip:1,burn:150,stun:21}),7,12,{damage:6,push:9})]},
+   superMove(punch('火拳冲击','聚火突进，六拳连打后爆燃击飞','fireRush',3.5,{start:16,speed:30,reach:147,height:104,push:2,chip:1,burn:150,stun:21}),7,12,{damage:6,heavy:true,launch:10,force:17,push:9})]},
  {name:'极寒冰人',stats:stats(105,92,110,90),
   basic:basic('冰拳','命中延长硬直',{stun:17,push:4,damage:5,start:6,end:9,length:27,link:17,stop:5}),
   moves:[
-   kick('白刃扫','低位扫腿，短暂冰冻','sweep',12,{height:35,reach:167,stun:28,freeze:true}),
-   shot('霜晶','冰弹命中后冻结','bolt',9,{start:8,end:8,length:31,speed:16,stun:23,push:2,cool:35,freeze:true}),
+   kick('冰刃扫','弧形冰刃扫腿，击倒对手','sweep',12,{height:35,reach:167,stun:16,trip:true}),
+   shot('霜晶','减速 25%，持续 1.5 秒，不影响出招','bolt',9,{start:8,end:8,length:31,speed:16,stun:14,push:2,cool:35,chill:90}),
    superMove(shot('冰川涌','三重冰浪，冻结 3 秒','wave',7,{height:28,speed:21,chip:1,stun:180,push:1,freeze:true}),3,18,{damage:10,chip:3})]},
  {name:'暗影刺客',stats:stats(92,108,90,132),
   basic:basic('双刃','短刀快斩，可连三击',{reach:124,start:4,end:7,length:19,link:11,stop:4,damage:5,push:3,stun:9,gain:10}),
@@ -124,8 +127,8 @@ const techniques=[
   sequence(shot('回澜','近身双浪，第二浪击退','wave',7,{height:41,speed:15,range:435,push:2,gain:9,cool:145}),2,12,{damage:9,push:10})],
  [punch('燎原突','突肩破防，近身点燃','rush',10,{start:10,end:13,speed:16,reach:106,breaks:true,burn:burnDuration,push:8,cool:142,length:40}),
   kick('焚空旋','腾空踢飞，点燃对手','rise',11,{height:104,speed:5,launch:11,burn:burnDuration,cool:134})],
- [punch('冰裂掌','踏步出掌，近身冰封','rush',13,{speed:10,reach:137,height:96,stun:33,freeze:true,push:2,cool:138}),
-  shot('霜径','地面冰刺，拦截追击','wave',11,{height:24,range:545,speed:18,stun:42,freeze:true,push:1,cool:168})],
+ [punch('冰裂掌','踏步出掌，寒气震退近敌','rush',13,{speed:10,reach:137,height:96,stun:17,push:13,cool:138}),
+  shot('冰棱破','冰棱沿地刺出，挑空对手','wave',11,{height:24,range:545,speed:18,stun:16,launch:8,push:1,cool:168})],
  [sequence(punch('掠影刃','伏身掠过高拳，连刺两刀','slide',5,{speed:18,start:7,reach:122,height:56,push:1,gain:8,cool:115}),2,8,{damage:8,push:6}),
   sequence(kick('夜隼','跃起连踢，二段击退','leap',6,{start:8,height:50,speed:6,push:2,gain:9,cool:131}),2,9,{damage:8,push:9})],
  [punch('崩岳','蓄力破防，重锤砸退','crush',18,{start:18,end:22,length:51,height:86,reach:197,push:14,breaks:true,cool:172}),
@@ -236,7 +239,7 @@ export function moveFor(p){
  if(p.style===1&&p.bash&&p.action==='punch'&&p.skill<0&&Object.hasOwn(bowBlows,p.variant))return bowBlows[p.variant];
  if(p.variant==='launcher'||p.variant==='back'&&p.action==='kick')return styles[p.style].launcher;
  if(p.style===0&&p.action==='special'&&p.skill===2)return legacyBlade;
- if(p.skill>=0)return styles[p.style].moves[p.skill];
+ if(p.skill>=0)return (p.closeCast&&styles[p.style].closeMoves?.[p.skill])||styles[p.style].moves[p.skill];
  if(p.variant==='throw')return toss;
  if(p.variant==='lift'||p.variant==='drive')return styles[p.style].airMoves[Number(p.variant==='drive')];
  if(p.variant)return commandSets[p.style][p.variant]?.[p.action];
@@ -248,7 +251,7 @@ const recharge=(p,n)=>{if(!p.form)p.energy=Math.min(100,p.energy+n)};
 
 function fighter(x,dir,style){
  const maxHp=barCount*styles[style].stats.hp;
- return {x,y:0,dir,vx:0,vy:0,pace:0,maxHp,hp:maxHp,energy:0,form:0,freeze:0,burn:0,finisherTicks:0,finisherBy:-1,action:'idle',age:0,combo:0,
+ return {x,y:0,dir,vx:0,vy:0,pace:0,maxHp,hp:maxHp,energy:0,form:0,freeze:0,chill:0,burn:0,finisherTicks:0,finisherBy:-1,action:'idle',age:0,combo:0,
   style,skill:-1,cool:[0,0],tap:0,tapUntil:0,dash:0,contacts:0,contactAt:0,
   guard:false,crouch:false,hitHeight:100,buffered:0,variant:'',phaseCd:0,ultimateReady:false,superArmor:false,
   lastHit:-100,lastPress:-100,keys:0,queued:0,until:0,stun:0,push:0,landed:false,chain:0};
@@ -313,7 +316,7 @@ function motion(p,m,target){
  }else if(m.action!=='special'&&m.interval){
   // Dash up to striking distance, then step in with each swing. Never
   // shove the opponent simply by advancing, or chase a successful cross-up.
-  if(!t||t>end||p.landed)return;
+  if(!t||t>end||p.landed||type==='fireRush'&&t<5)return;
   const pace=t<=m.start?speed:(t-m.start)%m.interval>=m.interval-3?5:0;
   const gap=(target.x-p.x)*p.dir;
   const space=gap-Math.round(m.reach*.7);
@@ -501,7 +504,8 @@ function control(s,side,keys){
  }
  const airborne=p.y>0||p.vy>0;
  const index=airborne?-1:route;
- const skill=styles[p.style].moves[index];
+ const closeMove=p.closeBow&&styles[p.style].closeMoves?.[index];
+ const skill=closeMove||styles[p.style].moves[index];
  const grab=!airborne&&!skill&&!pursuit&&steer===p.dir&&(intent&48)===48;
  const launcher=!airborne&&!skill&&!pursuit&&steer===-p.dir&&!!(intent&KICK)&&!((keys|p.queued)&CROUCH);
  const action=launcher?'punch':pursuit?styles[p.style].airMoves[Number(intent===KICK)].action:
@@ -517,6 +521,7 @@ function control(s,side,keys){
   p.queued=0;p.landed=p.clean=false;p.contacts=0;p.contactAt=0;p.linkAt=0;
   if(skill){
    p.skill=index;
+   if(p.style===1)p.closeCast=!!closeMove;
    p.guard=action==='block';
    if(index===2){
     p.superArmor=true;
@@ -532,10 +537,10 @@ function control(s,side,keys){
  }
  // A dash can be cancelled by jumping, guarding or attacking.
  p.guard=dx===-p.dir;
- if(p.action==='dash'&&p.age<9&&!airborne){p.vx=p.dash*13;return}
+ if(p.action==='dash'&&p.age<9&&!airborne){p.vx=p.dash*(p.chill?10:13);return}
  if(!airborne&&dx&&(pressed&(LEFT|RIGHT))){
   if(dx===p.tap&&now<=p.tapUntil){
-   p.tap=0;p.dash=dx;p.vx=dx*13;
+   p.tap=0;p.dash=dx;p.vx=dx*(p.chill?10:13);
    pose(p,'dash');effect(s,side,'dash',p.x,4);return;
   }
   p.tap=dx;p.tapUntil=now+13;
@@ -544,7 +549,7 @@ function control(s,side,keys){
  // translates to real distance without introducing floating-point drift.
  if(airborne)p.vx=dx*4;
  else if(dx){
-  p.pace+=5*styles[p.style].stats.speed;
+  p.pace+=Math.round(5*styles[p.style].stats.speed*(p.chill?.75:1));
   p.vx=dx*Math.floor(p.pace/100);
   p.pace%=100;
  }
@@ -754,6 +759,7 @@ function hit(s,{side,dir,y,move,skill=-1,last,blocked,armor,index,released,age})
    const hold=Math.max(1,Math.min(3,move.stun-next.start-flight-1));
    attacker.linkAt=attacker.age+hold;
   }
+  if(move.chill)target.chill=move.chill;
   if(move.freeze)target.freeze=Math.max(target.freeze,move.stun);
   // Give the defender an opening after a long uninterrupted string. At a wall
   // the striker absorbs some recoil rather than pinning the defender in place.
@@ -764,7 +770,7 @@ function hit(s,{side,dir,y,move,skill=-1,last,blocked,armor,index,released,age})
   target.guard=target.crouch=false;
   target.action='hurt';target.age=0;target.vx=0;target.skill=-1;target.variant='';
   const f=target.flight;
-  const sweep=move===commandSets[attacker.style].low.kick;
+  const sweep=move.trip||move===commandSets[attacker.style].low.kick;
   if(f&&skill===2){
    target.flight=null;target.vy=0;
   }else if(f||move.launch||sweep){
@@ -809,7 +815,7 @@ function finishRound(s){
  s.shots=[];s.hitstop=0;s.cutin=null;
  s.players.forEach((p,i)=>{
   p.flight=p.reply=null;
-  p.vx=p.push=p.stun=p.freeze=p.burn=p.form=0;p.skill=-1;
+  p.vx=p.push=p.stun=p.freeze=p.chill=p.burn=p.form=0;p.skill=-1;
   p.finisherTicks=0;p.finisherBy=-1;
   p.guard=p.crouch=false;p.keys=p.buffered=p.queued=0;
   p.variant='';p.phaseCd=0;p.ultimateReady=p.superArmor=false;
@@ -839,7 +845,7 @@ export function step(s,masks=[0,0]){
  for(const p of s.players){
   // Rooms opened before the styles update still use the original inputs.
   if(!p.cool)Object.assign(p,{style:s.players.indexOf(p),skill:p.action==='special'?2:-1,cool:[0,0]});
-  p.maxHp??=100;p.pace??=0;p.burn??=0;p.freeze??=0;p.form??=0;
+  p.maxHp??=100;p.pace??=0;p.burn??=0;p.freeze??=0;p.chill??=0;p.form??=0;
   p.hitHeight??=100;p.buffered??=0;p.guard??=p.action==='block';p.crouch??=false;
   p.variant??='';p.phaseCd??=0;p.ultimateReady??=false;
   p.lastPress??=-100;p.finisherTicks??=0;p.finisherBy??=-1;
@@ -871,6 +877,7 @@ export function step(s,masks=[0,0]){
   // refreshes one timer. A weaker burn cannot shorten an existing one.
   for(const p of s.players){
    if(p.finisherTicks>0&&--p.finisherTicks===0)p.finisherBy=-1;
+   if(p.chill>0)p.chill--;
    if(p.freeze>0){
     p.freeze--;
     if(s.hitstop&&p.stun>0)p.stun--;

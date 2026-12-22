@@ -17,11 +17,11 @@ export const rules=[
  '<strong>1P / 联机</strong>　A D 移动，W 上跳，S 下蹲。J 拳击，K 腿击，L 虚化，U / H 技能，O 变身，I 必杀。',
  '<strong>同屏 2P</strong>　← → 移动，↑ 上跳，↓ 下蹲。1 拳击，2 腿击，3 虚化，4 / 7 技能，6 变身，5 必杀。支持小键盘。',
  '攻击键每按一次出一招，松开再按可衔接下一招。后退自动防守，下蹲加后退可蹲防。也可用 Ctrl 下蹲，同屏时 1P 用左 Ctrl，2P 用右 Ctrl。',
- '<strong>方向招式</strong>　配合方向按拳或腿，弓手按 P（同屏 2P 按 8）切换射箭与弓击，技能仍可射箭。<br>'+
+ '<strong>方向招式</strong>　配合方向按拳或腿，弓手按 P（同屏 2P 按 8）切换射箭与弓击，U、H 随形态切换并共用冷却。<br>'+
   [['前进','forward'],['后退','back'],['空中','air'],['下蹲','low']].map(([label,key])=>label+'　'+commandNames[key].join(' / ')).join('<br>'),
  '双击左或右快速冲刺。在地面按 L 虚化，配合左右键短距离移动，可穿过对手。换边后防守方向随之改变。',
  `命中、受击和格挡积攒怒气。满怒后在地面按 O 变身 ${formTicks/60} 秒，期间按 I 可释放一次必杀。必杀出招前有 0.9 秒特写，期间双方计时暂停。变身结束，未用的必杀失效。变身时 U / H 冷却速度翻倍，不再积攒怒气。`,
- `必杀从起手至末击全程霸体，仍会扣血。受击时可预输入技能，连续受击可按 L 虚化脱身。末次命中后特效持续 ${finisherDuration/60} 秒。冰川涌冻结 ${styles[5].moves[2].stun/60} 秒。星火坠点燃 ${styles[4].moves[2].burn/60} 秒，普通点燃 2 秒，每半秒扣 1 点体力。`,
+ `必杀从起手至末击全程霸体，仍会扣血。受击时可预输入技能，连续受击可按 L 虚化脱身。末次命中后特效持续 ${finisherDuration/60} 秒。冰川涌冻结 ${styles[5].moves[2].stun/60} 秒。火拳冲击点燃 ${styles[4].moves[2].burn/60} 秒，普通点燃 2 秒，每半秒扣 1 点体力。`,
  '手机横放即可对战。左手摇杆移动、上跳或下蹲，右手同时点招。斜上和技能同时按，优先放技能。已经跳起时点可用的 U、H 或 I，落地出招。联机按 Enter 聊天，对战继续。娱乐对局不计入赛事积分。'
 ];
 export function guide(g){
@@ -37,7 +37,7 @@ export function guide(g){
    <strong>${i?'蓝方':'红方'} · ${style.name}<small>${formNames[id]}</small></strong>
    <span class="ft-link"><b>近身连招</b>${keys[0]} 命中 → ${keys[style.follow+1]}　${style.moves[style.follow].name}</span>
    <span class="ft-link"><b>浮空连招</b>后＋腿 · ${style.launcher.name} → 拳 · ${style.airMoves[0].name} → 腿 · ${style.airMoves[1].name}</span>
-   ${rows.slice(4).join('')}${rows.slice(0,4).join('')}</span>`;
+   ${(style.closeMoves||[]).map((m,j)=>`<span class="ft-move-row"><kbd>${keys[j+1]}</kbd><span><b>近战 · ${m.name}</b><small>${m.hint} · 与${style.moves[j].name}共用冷却</small></span></span>`).join('')}${rows.slice(4).join('')}${rows.slice(0,4).join('')}</span>`;
  });
  return info.length?['<span class="ft-move-book">'+info.join('')+'</span>',...rules]:rules;
 }
@@ -72,7 +72,7 @@ function gauges(i){
    <div class="ft-life" role="meter" aria-label="${i+1}P 体力" aria-valuemin="0">
     ${'<div class="ft-bar"><span></span><i></i></div>'.repeat(barCount)}<b></b>
    </div>
-   <div class="ft-status"><span class="ft-hitname" hidden></span><span class="ft-stance" hidden></span><span class="ft-freeze" hidden></span><span class="ft-burn" hidden></span></div>
+   <div class="ft-status"><span class="ft-hitname" hidden></span><span class="ft-stance" hidden></span><span class="ft-chill" hidden></span><span class="ft-freeze" hidden></span><span class="ft-burn" hidden></span></div>
   </div>
   <div class="ft-combo"></div>
   <div class="ft-power" role="meter" aria-label="${i+1}P 怒气" aria-valuemin="0" aria-valuemax="100"><b>怒气</b><i></i></div>
@@ -83,7 +83,7 @@ function gauge(parent,side,g,faces,hero){
  const root=parent.querySelector('.ft-person.ft-p'+side);
  const hp=root.querySelector('.ft-life'),power=root.querySelector('.ft-power'),combo=root.querySelector('.ft-combo');
  const bars=[...hp.querySelectorAll('.ft-bar')],total=hp.querySelector('b');
- const status=[['freeze','冰冻'],['burn','灼烧']].map(([key,title])=>{
+ const status=[['chill','寒霜减速'],['freeze','冰冻'],['burn','灼烧']].map(([key,title])=>{
   const badge=root.querySelector('.ft-'+key);
   let prev=0;
   return p=>{
@@ -125,6 +125,13 @@ function gauge(parent,side,g,faces,hero){
   const p=s.players[side];
   if(swap&&lastBow!==!!p.closeBow){
    lastBow=!!p.closeBow;
+   const pair=lastBow?styles[1].closeMoves:styles[1].moves;
+   for(const j of [0,1]){
+    const button=skills[j],m=pair[j];
+    say(button.querySelector('span'),m.name);
+    button.title=keySet[7+j]+' · '+m.hint;
+    button.setAttribute('aria-label',(side+1)+'P 技能'+(j?'二':'一')+' · '+m.name);
+   }
    const mode=lastBow?'切远程':'切近战',hit=lastBow?'弓击':'射箭';
    for(const [button,label] of [[swap,mode],[jab,hit]]){
     say(button.querySelector('span'),label);
@@ -160,7 +167,7 @@ function gauge(parent,side,g,faces,hero){
   const mark=p.finisherTicks>0?styles[p.finisherBy]?.moves[2]?.name:'';
   if(hitName.hidden===!!mark)hitName.hidden=!mark;
   if(mark)say(hitName,'必杀 · '+mark);
-  const attack=moveFor(p)?.type==='bowStrike'?moveFor(p).name:['launcher','drive','lift','throw'].includes(p.variant)?moveFor(p)?.name:
+  const attack=(p.closeCast&&p.skill>=0||moveFor(p)?.type==='bowStrike')?moveFor(p).name:['launcher','drive','lift','throw'].includes(p.variant)?moveFor(p)?.name:
    p.skill===3||p.skill===4?styles[p.style].moves[p.skill]?.name:
    commandNames[p.variant]?.[p.action==='punch'?0:p.action==='kick'?1:-1];
   const pending=p.action==='jump'&&((p.queued&(128|256))||(p.queued&64&&p.ultimateReady));

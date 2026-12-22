@@ -122,7 +122,7 @@ const guard=[1,5,4,4,1,4,4,4,1];
 // Wind-up, alternating contacts, and a decisive finish. The engine is
 // the clock for both the pose and its impact, including pauses on hit.
 const flurries=[
- [5,6,7,6], [6,7,7,7], [5,6,13,6], [5,6,13,7], [5,12,13,10],
+ [5,6,7,6], [6,7,7,7], [5,6,13,6], [5,6,13,7], [5,6,7,13],
  [5,13,7,10], [5,6,7,6], [5,6,13,7], [5,13,6,13]
 ];
 function hitIndex(move,elapsed){
@@ -207,6 +207,9 @@ export function poseFrame(p,t){
  const move=moveFor(p);
  const start=move?.start??9,end=move?.end??13,length=move?.length??29;
  const type=move?.type;
+ if(type==='bowRush')return age<4?3:age<start?5:age<start+5?7:age<start+9?4:age<=end+4?7:5;
+ if(type==='bowRise')return age<4?1:age<start?10:age<end+5?7:5;
+ if(type==='fireRush'&&age<start-4)return age<5?10:3;
  if(type==='bowStrike')return age<start-2?4:age<start?5:age<end+3?7:age<end+7?5:rest;
  if(id===1&&(type==='arrow'||action==='special')){
   const interval=move.interval||(type==='echo'?end-start:0);
@@ -415,8 +418,17 @@ function weight(p,t,side,frame,opponent){
    const committing=kick?12:p.skill>=0?9:6;
    drive=-5.4*load+(committing-short*15)*extend;
    lean=-.038*load+extend*(punch?.024:.016);
-   if(id===1&&move?.type==='bowStrike'){
-    const swing=ramp(start-4,start+2,a)*(1-ramp(end,end+8,a));
+   if(move?.type==='fireRush'){
+    const final=impact===start+6*gapTicks;
+    drive+=(final?20:11)*extend-8*load;
+    lean+=(final?.23:.12)*extend-.12*load;
+    lift+=final?7*extend:0;
+   }
+   if(move?.type==='bowRise'){
+    lean+=.22*load-.37*extend;lift+=10*extend;drive+=12*extend;
+   }
+   if(id===1&&(move?.type==='bowStrike'||move?.type==='bowRush')){
+    const swing=move.interval?(index?-.9:1)*extend:ramp(start-4,start+2,a)*(1-ramp(end,end+8,a));
     lean+=swing*(p.variant==='back'?-.42:.32)-.14*load;
     drive+=swing*17;
    }else if(id===1&&(move?.type==='arrow'||move?.action==='special')){
