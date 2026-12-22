@@ -1278,4 +1278,21 @@ test('冰墙拦截九种必杀及破防投技，无伤害、位移和控制，�
  step(late,[64,0]);run(late,cutinTicks+20);assert.equal(ice.hp,ice.maxHp);
  run(late,14);assert.ok(ice.hp<ice.maxHp&&ice.burn>0);
 });
+test('铁拳 H 抗打突进双向贴身，命中可接 U，贴墙不越位',()=>{
+ assert.equal(styles[2].stats.defense,110);
+ for(const side of [0,1])for(const distance of [65,390,620]){
+  const s=ready(distance,side?[0,2]:[2,0]),p=s.players[side],q=s.players[1-side];
+  const input=k=>side?[0,k]:[k,0];
+  if(distance===65){
+   q.x=side?arenaLeft:arenaRight;p.x=q.x-distance*p.dir;
+  }
+  step(s,input(256));
+  for(let i=0;i<12&&!p.landed;i++)step(s);
+  assert.ok(p.clean&&p.landed);
+  assert.ok((q.x-p.x)*p.dir>=62&&(q.x-p.x)*p.dir<=92);
+  step(s,input(128));run(s,14);
+  assert.equal(p.skill,0);assert.equal(p.combo,2);
+  assert.ok(p.cool[1]>0);
+ }
+});
 console.log('Verified '+n+' fighting groups.');

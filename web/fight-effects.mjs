@@ -1,4 +1,4 @@
-import {winter,ice,cold,frozen,splinter} from './fight-ice.mjs';
+import {winter,ice,cold,frozen,splinter,iceGuard,iceSpire,iceImpact} from './fight-ice.mjs';
 import {fireRush,inferno,embers,fist,cinder,burning,ignition} from './fight-fire.mjs';
 import {formTicks,moveFor,phaseTicks} from './fight-engine.mjs';
 
@@ -278,15 +278,10 @@ function rising(c,id,t){
  if(id===5){
   haze(c,0,-13,72,24,'#78dfff',.78);
   for(const d of [-1,1,0]){
-   const x=d*18,y=-h*(d?.62:1),u=x+d*14+4;
-   polygon(c,[x-16,0,x-11,y*.71,u,y,x+12,y*.61,x+15,0],'#3177b6dc');
-   polygon(c,[x-16,0,u,y,x+3,y*.49,x+5,0],'#95ecffdf');
-   polygon(c,[x-11,y*.71,u,y,x+3,y*.49],'#f0ffff');
-   line(c,u,y,x+12,y*.61,1.8,'#ceffff');
-   line(c,x+3,y*.49,x-7,y*.31,1,'#eaffff');
+   iceSpire(c,d*17,0,15,h*(d?.69:1),d*.32+.05);
   }
   cold(c,0,-h*.7,t,10,1);
-  for(let i=0;i<8;i++)splinter(c,(i%2?-1:1)*(9+i*5)*a,-h*(.4+i*.1)+t*t*.14,5+i%4,i+t*.2);
+  for(let i=0;i<8;i++)splinter(c,(i%2?-1:1)*(9+i*5)*a,-h*(.4+i*.1)+t*t*.14,.38+.19*(i%4),i+t*.2);
  }else if(id===4){
   const x=-52+54*a,y=-48-h;
   fist(c,t,x,y,1,true,true);embers(c,t,x,y,29,1,18);
@@ -323,9 +318,7 @@ export function impact(c,e){
  c.save();c.translate(e.x,floor-e.y);c.lineCap='round';
  c.globalAlpha*=1-age*age;
  if(e.kind==='shield'){
-  haze(c,0,0,34,56,'#9bfcff',1-age);
-  scatter(c,t,16,seed,'#81deff',1.25,1.1);
-  for(let i=0;i<6;i++)splinter(c,t*3*Math.cos(i),t*3*Math.sin(i),10*(1-age),i+t*.17);
+  iceImpact(c,t,seed);
   c.restore();return;
  }
  if(e.kind==='pierce'){
@@ -416,26 +409,6 @@ function quake(c,age,reach){
  }
 }
 
-function iceGuard(c,p,t){
- const left=p.shield;
- const grow=unit((181-left)/8),scale=.78+.22*grow;
- c.save();c.globalAlpha*=unit(left/19);
- c.translate(0,p.crouch?-57:-91);c.scale(scale,scale*(p.crouch?.65:1));
- const points=[0,-104,45,-84,65,-32,61,42,38,86,0,103,-38,86,-61,42,-65,-32,-45,-84];
- const g=c.createLinearGradient(-61,-82,65,56);
- g.addColorStop(0,'#defdff9c');g.addColorStop(.33,'#389aff25');
- g.addColorStop(.63,'#7cdaff0c');g.addColorStop(1,'#83ecff80');
- polygon(c,points,g);c.strokeStyle='#c2fbffe3';c.lineWidth=1.6;c.stroke();
- for(let i=0;i<20;i+=2){
-  const j=(i+2)%20,x=points[i],y=points[i+1],u=points[j],v=points[j+1];
-  const pulse=.5+.5*Math.cos(t*.11+i);
-  polygon(c,[x,y,u,v,(x+u)*.36,(y+v)*.37],i%4?'#51beff3c':'#dfffff49');
-  line(c,x,y,u,v,1+pulse*2,'#deffff'+hex(.25+.68*pulse));
-  line(c,x*.88,y*.88,u*.88,v*.88,.8,'#99ecff99');
- }
- for(let i=0;i<6;i++)splinter(c,65*Math.cos(t*.039+i),98*Math.sin(t*.039+i),7,i-t*.025);
- c.restore();
-}
 export function accent(c,p,t,side,anchored=false){
  const {style,action}=p,f=p.age||0;
  const move=moveFor(p);
@@ -471,6 +444,13 @@ export function accent(c,p,t,side,anchored=false){
   }
  }
  if(alive&&p.shield>0)iceGuard(c,p,t);
+ if(move?.approach&&Math.abs(p.vx)>9){
+  mist(c,-46,-9,45,f,dust,.81);
+  for(let i=0;i<8;i++){
+   const k=rand(i+20),y=-23-k*106;
+   line(c,-21,y,-47-69*frac(t*.16+k),y+5,1.3,'#fee4b68c');
+  }
+ }
  if(move?.type==='powerPunch'){
   const d=f-move.start,last=d-move.interval;
   if(d<0&&f>4||p.clean&&d>7&&d<21){
@@ -501,14 +481,14 @@ export function accent(c,p,t,side,anchored=false){
   haze(c,0,-12,56,16,'#57d6ff',.47);
   for(let i=0;i<7;i++){
    const a=i*2.4+t*.074;
-   splinter(c,Math.sin(a)*39,-13+Math.cos(a)*7,4+i%3,a);
+   splinter(c,Math.sin(a)*39,-13+Math.cos(a)*7,.17+.08*(i%3),a);
   }
   c.restore();
  }
  if(style===5&&hit>0&&p.skill===3){
   c.save();c.globalAlpha*=hit;
   sweep(c,20,-90,99,dt,false,'#97eeff');
-  for(let i=0;i<5;i++)splinter(c,94+i*11+dt*2,-80-i*9,6+i,.92+i*.12);
+  for(let i=0;i<5;i++)splinter(c,94+i*11+dt*2,-80-i*9,.29+.11*i,.92+i*.12);
   c.restore();
  }
  if(alive&&p.burn>0&&!p.freeze)burning(c,t,p);
@@ -627,9 +607,7 @@ function releaseForm(c,id,t,tint){
    const h=unit((t-i*1.7)/8)*(158-i*19+17*rand(i));
    if(!h)continue;
    const u=27+i*16,v=u+h*(.12+i*.1);
-   polygon(c,[u-14,0,v,-h,u+13,0],'#8cddff68');
-   polygon(c,[u-14,0,v,-h,u-4,-h*.21],'#e9ffffbc');
-   line(c,u+13,0,v,-h,1.5,silver);
+   iceSpire(c,u,0,13,Math.hypot(v-u,h),Math.atan2(v-u,h));
    splinter(c,v+t*.45,-h-t*.8,.7+rand(i),i+t*.12);
   }
   cold(c,x,-10,t,14,-51);

@@ -26,13 +26,14 @@ function surface(w,h,sample){
  ctx.putImageData(pixels,0,0);
  return canvas;
 }
-let cloud,glass,chip,waiting=false;
+let cloud,glass,chip,waiting=false,wall,prism,refraction;
 // Load the larger ice sheet in idle time when the ice fighter first enters
 // the arena. A direct load into an ongoing freeze still draws immediately.
-function prepareGlass(){
- if(glass||waiting||typeof requestIdleCallback!=='function')return;
+export function prepareGlass(){
+ if(waiting||typeof document==='undefined')return;
  waiting=true;
- requestIdleCallback(()=>{glass??=frozenSurface()});
+ const idle=globalThis.requestIdleCallback||((fn)=>setTimeout(fn,30));
+ idle(()=>{wall??=iceSheet();idle(()=>{glass??=frozenSurface();idle(()=>{prism??=growPrism()})})});
 }
 function fog(c,x,y,width,height,opacity,angle=0){
  if(opacity<=0)return;
@@ -74,6 +75,94 @@ function frozenSurface(){
  });
 }
 
+// Distances to two neighbouring ice grains give irregular internal seams.
+// Bake the facets once. Thin ice transmits the fighter, thicker rims scatter
+// the light from the roof and the warm horizon.
+function iceSheet(){
+ const cells=Array.from({length:120},(_,i)=>[rand(i+27),rand(i+152),rand(i+309)]);
+ return surface(288,424,(u,v,out,k)=>{
+  const x=u/2-72,y=v/2-106;
+  const grit=grain(u*.37,v*.37),cloudy=grain(u*.041,v*.037);
+  const drift=grain(x*.026,y*.034);
+  const a=(x+96+drift*4)/22,b=(y+160+x*.27+cloudy*3)/37;
+  let d=10,next=10,normal=0;
+  for(let i=Math.floor(a)-1;i<=a+1;i++)for(let j=Math.floor(b)-1;j<=b+1;j++){
+   const cell=cells[i+j*11],dx=a-i-cell[0],dy=b-j-cell[1],z=dx*dx+dy*dy;
+   if(z<d){next=d;d=z;normal=cell[2]}else if(z<next)next=z;
+  }
+  const radius=(Math.abs(x/68)**2.4+Math.abs((y+1)/101)**2.4)**(1/2.4);
+  const depth=1-radius+.068*(drift-.5)+.047*(normal-.5)+.012*(grit-.5);
+  if(depth<=0)return;
+  const rim=fade(1-depth/.31),edge=fade(1-depth/.047);
+  const crack=fade(1-(next-d)*35)*(.24+.76*cloudy);
+  const streak=grain((u+v*.49)*.089,v*.008);
+  const vein=fade(1-Math.abs(streak-.55)*26);
+  const air=grit>.87&&cloudy>.4?1:0;
+  const snow=fade((cloudy+grit*.45-.83)*3.2);
+  const shine=unit(.04+normal*.42+crack*.62+edge*.72+vein*.29+snow*.45+air+.2*streak-.12*x/68);
+  out[k]=19+235*shine;out[k+1]=85+170*Math.sqrt(shine);out[k+2]=139+116*Math.sqrt(shine);
+  out[k+3]=255*fade(depth*75)*unit(.03+rim*(.29+snow*.37+normal*.25+vein*.3)+
+   .25*edge+.34*air+.06*normal+crack*(.12+rim*.58)+.05*streak);
+ });
+}
+// Refract narrow bands of the live scene through the bevels. One small GPU
+// copy per active shield, with no CPU pixel reads or feedback between facets.
+function bevel(c){
+ if(typeof c.getTransform!=='function'||!c.canvas)return;
+ const m=c.getTransform();
+ if(!m?.inverse||!m.a||!m.d)return;
+ if(!refraction){
+  const panel=document.createElement('canvas');panel.width=288;panel.height=424;
+  refraction=panel.getContext('2d');
+ }
+ const b=refraction;
+ const r=m.inverse();
+ b.setTransform(1,0,0,1,0,0);b.clearRect(0,0,288,424);
+ b.setTransform(2*r.a,2*r.b,2*r.c,2*r.d,144+2*r.e,212+2*r.f);
+ const w=74*Math.abs(m.a)+108*Math.abs(m.c),h=108*Math.abs(m.d)+74*Math.abs(m.b);
+ b.drawImage(c.canvas,m.e-w,m.f-h,2*w,2*h,m.e-w,m.f-h,2*w,2*h);
+ c.save();c.globalAlpha*=.72;
+ c.beginPath();c.ellipse(0,0,66,99,0,0,2*Math.PI);
+ c.ellipse(0,0,46,76,0,0,2*Math.PI);c.clip('evenodd');
+ c.drawImage(b.canvas,-77,-111,154,222);
+ c.restore();
+}
+export function iceGuard(c,p,t){
+ const age=180-p.shield,appear=fade((age+1)/12),thaw=fade((17-p.shield)/17);
+ const h=p.crouch?61:97;
+ c.save();
+ if(!p.y)contact(c,86);
+ c.translate(0,-h);c.scale(1,h/99);
+ wall??=iceSheet();
+ c.save();
+ if(appear<1){
+  c.beginPath();c.rect(-74,101-212*appear,148,220);c.clip();
+ }
+ c.globalAlpha*=1-thaw*.93;
+ bevel(c);c.drawImage(wall,-72,-106,144,212);
+ // Reflected strip light travels across the outer facets, away from the face.
+ c.save();c.beginPath();c.ellipse(0,0,66,99,0,0,Math.PI*2);c.clip();
+ const x=150-300*frac(age/101);
+ const sheen=c.createLinearGradient(x-36,-16,x+28,14);
+ for(const [stop,color] of [[0,'#e4faff00'],[.47,'#d9faff10'],[.54,'#ffffff50'],[.59,'#cbf3ff18'],[1,'#e4faff00']])sheen.addColorStop(stop,color);
+ c.fillStyle=sheen;c.fillRect(-70,-104,140,208);
+ for(let i=0;i<12;i++){
+  const a=i*2.4;
+  fracture(c,65*Math.cos(a),99*Math.sin(a),a+Math.PI+.36,6+rand(i+4)*15+thaw*35,70*i,false);
+ }
+ c.restore();c.restore();
+ for(let i=0;i<20;i++){
+  const a=i*2.4,f=frac(t*.017+rand(61+i)),spin=i+thaw*4;
+  const x=(64+thaw*(15+rand(i)*30))*Math.cos(a);
+  const y=95*Math.sin(a)+thaw*thaw*49-thaw*14;
+  if(y>99||y<100-210*appear)continue;
+  c.save();c.globalAlpha*=(1-thaw)*(.32+.68*Math.sin(f*Math.PI));
+  splinter(c,x,y,.09+rand(i+12)*(.24+thaw*1.14),spin);c.restore();
+ }
+ fog(c,0,92,190,43,.62);
+ if(appear<1)fog(c,0,95-186*appear,155,42,.96);
+ c.restore();
+}
 export function splinter(c,x,y,size,angle){
  if(size<=0)return;
  chip??=surface(64,36,(u,v,out,k)=>{
@@ -125,11 +214,17 @@ export function frozen(c,t,remaining,p){
   fracture(c,x,-y,a,(9+rand(i+41)*17)*(1+thaw*.91),i*17,i%3===1);
  }
  for(let i=0;i<22;i++){
-  const size=.49+1.24*rand(i+31);
+  const size=.22+.78*rand(i+31);
   splinter(c,(rand(i+4)-.5)*105,-size*4,size,i*3.41);
  }
  c.restore();
- if(grounded)fog(c,0,-12,171,55,.8);
+ if(grounded){
+  for(let i=0;i<11;i++){
+   const k=i-5;
+   iceSpire(c,k*9,-3,6+rand(i)*6,(11+rand(i+90)*34)*(1-thaw),k*.063);
+  }
+  fog(c,0,-12,171,55,.8);
+ }
  for(let i=0;i<5;i++){
   const f=frac(.023*t+rand(i));
   fog(c,(i%2?1:-1)*(41+9*f),-143+120*f,58,87,.43*Math.sin(Math.PI*f),i);
@@ -158,24 +253,62 @@ export function cold(c,x,y,t,n,wind){
   }
  }
 }
+function growPrism(){
+ const sheet=surface(84,248,(x,y,out,k)=>{
+  const u=x/42-1,v=y/248;
+  const a=grain(x*.17,y*.13),b=grain(x*.11+y*.026,y*.018);
+  const w=Math.min(v*3.1,1-v*.16,3.8*(1-v)+.23)+.064*(a-.5);
+  const r=w-Math.abs(u+.12*(1-v));
+  if(r<0)return;
+  const edge=fade(1-r/.085);
+  const grainLine=fade(1-Math.abs(b-.51)*21);
+  const glint=unit((u<.12-v*.37?.63:.18)+.21*a+.14*b+edge*.65+grainLine*.27);
+  out[k]=19+236*glint;out[k+1]=88+166*Math.sqrt(glint);out[k+2]=148+107*Math.sqrt(glint);
+  out[k+3]=fade(r*24)*(144+80*edge+23*b+34*a);
+ });
+ const c=sheet.getContext('2d');
+ for(let i=0;i<8;i++)fracture(c,42,38+25*i,i%2?1.13:2.13,32+25*rand(i),i*6);
+ return sheet;
+}
+export function iceSpire(c,x,y,width,height,angle){
+ if(height<1)return;
+ prism??=growPrism();
+ c.save();c.translate(x,y);c.rotate(angle);
+ c.drawImage(prism,-width,-height,width*2,height);c.restore();
+}
+export function iceImpact(c,t,seed){
+ const age=t/18;
+ fog(c,0,0,79+4*t,63+4*t,.9*(1-age));
+ for(let i=0;i<9;i++){
+  const a=i*2.4+rand(i+seed);
+  fracture(c,0,0,a,(15+rand(seed+i+5)*27)*fade((t+1)/4),seed+i*3);
+ }
+ for(let i=0;i<19;i++){
+  const a=rand(seed+i+5)*6.28,r=(t+1)*(1.2+rand(i+71)*3.2);
+  splinter(c,r*Math.cos(a),r*Math.sin(a)-t*1.6+t*t*.19,
+   (.16+rand(i+57)*.65)*(1-age),a+t*.23);
+ }
+}
 export function ice(c,t,ground){
  cold(c,-4,0,t,16,ground?111:74);
  if(ground){
-  // A crest rolls through the floor. Individual fragments move backwards
-  // after their launch, away from the head of the wave.
-  for(let i=0;i<21;i++){
-   const f=frac(t*.074+rand(i)),x=-f*94;
-   const size=(.45+1.61*rand(i+20))*(1-f*.62);
-   const y=26-size*4-f*(1-f)*(64+100*rand(i+11));
-   splinter(c,x,y,size,i+.9*f);
-   if(i%4===0)fog(c,x,y,81,56,.48*(1-f),f+i);
+  c.save();
+  c.beginPath();c.rect(-147,-130,216,157);c.clip();
+  for(let i=0;i<8;i++){
+   const f=frac(t*.071+i/8),x=6-f*119;
+   const h=Math.sin(f*Math.PI)*(44+66*rand(i+12));
+   iceSpire(c,x-4,38,10+rand(i+7)*8,h+13,.14+.33*rand(i+42));
+   iceSpire(c,x+3,33,6+rand(i)*4,h*.58+8,-.25+rand(i+4)*.53);
+   splinter(c,x,23,.32+rand(i+6)*.52,i+f);
+   splinter(c,x,-h+16,.24+.43*rand(i+20),i+f*3);
+   if(i%3===0)fog(c,x,14,81,56,.48*(1-f),f+i);
   }
-  fog(c,-38,17,161,46,.86);
+  c.restore();fog(c,-43,19,201,58,.93);
  }else{
-  splinter(c,-8,0,2.1,0);
-  splinter(c,-17,4,1.22,-.3);
-  splinter(c,-10,-6,1.18,.3);
-  fog(c,-8,2,53,36,.58,t*.043);
+  iceSpire(c,-41,1,5,40,1.32);
+  iceSpire(c,-38,0,5,39,1.8);
+  iceSpire(c,-43,0,8,57,1.57+.046*Math.sin(t*.61));
+  fog(c,-29,2,68,31,.54,t*.043);
  }
 }
 

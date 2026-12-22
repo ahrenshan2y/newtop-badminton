@@ -71,11 +71,11 @@ export const styles=[
    shot('破风箭','高速破防，击退敌人','arrow',11,{height:114,speed:25,push:9,breaks:true,cool:108}),
    shot('双弦','低位双箭，截击前进','echo',7,{height:68,speed:24,end:27,length:40,stun:10,gain:9,push:4,cool:138}),
    superMove(shot('千羽阵','三路交替，八箭连发','fan',3,{speed:21,heights:[35,95,158],push:1,chip:1}),8,11,{damage:6,push:6,stun:25})]},
- {name:'铁拳斗士',stats:stats(108,105,104,96),
+ {name:'铁拳斗士',stats:stats(108,105,110,96),
   basic:basic('重拳','近身重拳，迅速收招',{damage:7,length:21,link:13,stop:5}),
   moves:[
    punch('锁肘','近身擒拿，穿透防守','grab',15,{reach:94,height:96,breaks:true,push:10,cool:126}),
-   punch('铆肩','硬扛来袭向前撞击','armor',13,{speed:8,push:9,length:39,cool:150}),
+   punch('铆肩','抗打突进到对手面前，肩撞后可接锁肘','armor',13,{speed:55,reach:92,end:11,height:103,push:3,length:29,cool:150,approach:true}),
    superMove(punch('大力冲拳','全场冲刺挑空，落下时重拳轰飞','powerPunch',12,{start:23,speed:82,reach:146,height:96,chip:2,push:0,launch:15,stun:21}),2,36,{damage:17,height:101,heavy:true,force:24,stun:28})]},
  {name:'潮汐武僧',stats:stats(104,96,108,102),
   basic:basic('掌击','将对手推开',{reach:130,push:8,length:23,link:15,stop:4}),
@@ -305,6 +305,11 @@ function air(p){
 function motion(p,m,target){
  const {type,end,speed}=m;
  const t=p.age;
+ if(m.approach){
+  const gap=(target.x-p.x)*p.dir;
+  if(!p.landed&&t<=end&&gap>73)p.vx=p.dir*Math.min(speed,gap-73);
+  return;
+ }
  if(type==='powerPunch'){
   const gap=(target.x-p.x)*p.dir;
   if(t>=5&&t<=m.start)p.vx=p.dir*Math.min(speed,Math.max(0,Math.ceil((gap-96)/(m.start-t+1))))||0;
@@ -463,7 +468,8 @@ function control(s,side,keys){
   (!move||p.age>=move.length||p.landed&&p.age>=p.contactAt+2);
  const superCancel=route===2&&p.skill!==2&&p.clean&&p.landed&&!p.y&&move&&p.age>=p.contactAt+2;
  const flourishCancel=move?.flourish&&p.age>=move.length-move.flourish&&(intent||p.queued&JUMP);
- const cancel=flourishCancel||superCancel||p.skill===-1&&!p.variant&&p.action==='punch'&&p.age<move.length&&
+ const shoulderLink=move?.approach&&p.clean&&p.landed&&route===0&&p.age>=p.contactAt+5;
+ const cancel=shoulderLink||flourishCancel||superCancel||p.skill===-1&&!p.variant&&p.action==='punch'&&p.age<move.length&&
   (route===styles[p.style].follow?p.linkAt>0&&p.age>=p.linkAt:
    p.landed&&p.age>=move.link&&((intent&(KICK|GROUND_SKILLS))||(intent&PUNCH&&p.chain<(p.style===6?3:2))));
  const missed=move?.type==='powerPunch'&&!p.clean&&p.age>=move.start+19;

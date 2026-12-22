@@ -4,6 +4,7 @@ import {lightPose} from './fight-light.mjs';
 import {pole} from './fight-poles.mjs';
 import {longbow} from './fight-bow.mjs';
 import {blades} from './fight-steel.mjs';
+import {prepareGlass} from './fight-ice.mjs';
 import {prepareFire,fireHands} from './fight-fire.mjs';
 import {styles,moveFor,poseAge,arenaLeft,arenaRight} from './fight-engine.mjs';
 import {frames} from './fight-frames.mjs';
@@ -76,6 +77,7 @@ export function loadActor(id){
  if(cached)return cached.promise;
  if(typeof Image==='undefined'||!frames[id])return Promise.resolve(null);
  if(id===4)prepareFire();
+ if(id===5)prepareGlass();
  prepareLow();
  const sheet=new Image();
  const entry={sheet:null,promise:null};
@@ -213,6 +215,7 @@ export function poseFrame(p,t){
   if(!p.clean&&d>5)return 4;
   return d<7?13:d<20?3:f< -6?4:f<0?5:f<9?6:4;
  }
+ if(move?.approach)return !p.landed&&age<end?3:age<end+5?13:4;
  if(type==='bowRush')return age<4?3:age<start?5:age<start+5?7:age<start+9?4:age<=end+4?7:5;
  if(type==='bowRise')return age<4?1:age<start?10:age<end+5?7:5;
  if(type==='fireRush'&&age<start-4)return age<5?10:3;
