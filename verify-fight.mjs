@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {initial,step,bot,styles,fighterIndex,barCount,roundSeconds,formTicks,formNames,cutinTicks,
- moveFor,commandNames,phaseTicks,phaseCooldown,arenaLeft,arenaRight,finisherDuration} from './web/fight-engine.mjs';
+ moveFor,commandNames,phaseTicks,recoveryCooldown,arenaLeft,arenaRight,finisherDuration} from './web/fight-engine.mjs';
 import {readFileSync} from 'node:fs';
 import {frames} from './web/fight-frames.mjs';
 import {poseFrame} from './web/fight-art.mjs';
@@ -869,12 +869,12 @@ test('先按 W 再出拳脚和先按 S 再出低招，低箭能打中蹲姿',()=
  run(arrow,18,[0,512]);run(copy,18,[0,512]);
  assert.deepEqual(copy,arrow);assert.ok(arrow.players[1].hp<arrow.players[1].maxHp);
 });
-test('L 短暂虚化穿身换边，后闪、冷却、按住不连发和墙边不推人',()=>{
- assert.equal(phaseTicks,10);assert.equal(phaseCooldown,72);
+test('L 短暂虚化穿身换边，后闪、无冷却、按住不连发和墙边不推人',()=>{
+ assert.equal(phaseTicks,10);assert.equal(recoveryCooldown,72);
  for(const side of [0,1]){
   const s=ready(),p=s.players[side],q=s.players[1-side],x=p.x,y=q.x,dir=p.dir;
   const keys=side?[0,1025]:[1024,0];
-  step(s,keys);assert.equal(p.action,'phase');assert.equal(p.phaseCd,phaseCooldown);
+  step(s,keys);assert.equal(p.action,'phase');assert.equal(p.phaseCd,0);
   assert.ok(s.effects.some(e=>e.kind==='phase'));
   run(s,phaseTicks-1,keys);
   assert.equal(p.x,x+180*dir);assert.equal(q.x,y);
@@ -887,12 +887,24 @@ test('L 短暂虚化穿身换边，后闪、冷却、按住不连发和墙边不
  const wall=ready(),[p,q]=wall.players;p.x=arenaRight-104;q.x=arenaRight;
  run(wall,11,[1024,0]);assert.equal(q.x,arenaRight);assert.equal(p.x,arenaRight-62);
  assert.equal(p.dir,1);assert.equal(q.dir,-1);
- step(wall);step(wall,[1024,0]);assert.equal(p.action,'idle');
+ step(wall);step(wall,[1025,0]);assert.equal(p.action,'phase');assert.equal(p.dash,-1);
 });
-test('虚化能避拳脚和箭，落位后恢复碰撞，形态不缩短 L 冷却',()=>{
+test('九人左右两侧连续点 L，每段完整移动，受身计时不锁虚化',()=>{
+ for(const id of styles.keys())for(const side of [0,1]){
+  const s=ready(640,[id,id]),p=s.players[side],x=p.x;
+  p.phaseCd=72;
+  for(const key of [1026,1025,1026,1025]){
+   step(s,side?[0,key]:[key,0]);
+   assert.equal(p.action,'phase');assert.equal(p.age,0);
+   run(s,phaseTicks-1);assert.equal(p.x,x+(key===1026?180:0));
+  }
+  assert.equal(p.phaseCd,32);
+ }
+});
+test('虚化能避拳脚和箭，落位后恢复碰撞，变身期间也无冷却',()=>{
  const s=ready(),[a,b]=s.players;
  a.energy=100;step(s,[2048,0]);run(s,10,[1024,16]);
- assert.equal(a.hp,a.maxHp);assert.equal(a.phaseCd,phaseCooldown-9);
+ assert.equal(a.hp,a.maxHp);assert.equal(a.phaseCd,0);
  assert.equal(s.hitstop,0);assert.equal(b.combo,0);
  run(s,16);run(s,7,[0,16]);assert.ok(a.hp<a.maxHp);
  const arrows=ready(180,[1,0]);
@@ -1071,7 +1083,7 @@ test('贴身摔可破防并越肩换边，远距离落空，低扫可防，站�
  const fall=ready();run(fall,26,[544,0]);assert.equal(fall.players[1].action,'down');
  run(fall,34);step(fall,[0,16]);assert.equal(fall.players[1].action,'punch');
 });
-test('二段跳限一次，空中后退防守，受身与虚化共享冷却',()=>{
+test('二段跳限一次，空中后退防守，受身独立冷却',()=>{
  const s=ready(330),[p]=s.players;
  step(s,[4,0]);run(s,26);assert.ok(p.vy<0);
  step(s,[5,0]);assert.ok(p.doubleJump&&p.vy>0&&p.guard);
@@ -1080,7 +1092,7 @@ test('二段跳限一次，空中后退防守，受身与虚化共享冷却',()=
  for(const key of [1024,48]){
   const game=ready(),victim=game.players[1];step(game,[33,0]);
   run(game,28);assert.ok(victim.flight&&victim.vy<0);
-  step(game,[0,key|2]);assert.equal(victim.action,'recover');assert.equal(victim.phaseCd,phaseCooldown);
+  step(game,[0,key|2]);assert.equal(victim.action,'recover');assert.equal(victim.phaseCd,recoveryCooldown);
   assert.ok(!victim.flight&&victim.vx>0);run(game,30);assert.equal(victim.action,'idle');
  }
  const quick=ready();run(quick,26,[544,0]);step(quick,[0,1024]);

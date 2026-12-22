@@ -9,7 +9,7 @@ export {initial};
 
 export const rules=[
  '<strong>浮空连击</strong>　后＋腿挑空，松开后按拳追击，再按腿击飞。靠墙反弹时再按拳可补一击。一次浮空最多追击三次、反弹一次。',
- '<strong>空中防守</strong>　跳起后再按上可二段跳，空中按后防守。被挑空后下落时或倒地时按 L 或拳＋腿受身，可配合方向移动。受身与虚化共用冷却，冰冻、强制击飞及追击耗尽时须等落地。',
+ '<strong>空中防守</strong>　跳起后再按上可二段跳，空中按后防守。被挑空后下落时或倒地时按 L 或拳＋腿受身，可配合方向移动。受身单独冷却 1.2 秒，冰冻、强制击飞及追击耗尽时须等落地。',
  '<strong>必杀衔接</strong>　变身期间近战招式完整命中后，可按必杀跳过收招。每次变身仍限一次。',
  '<strong>投技与倒地</strong>　贴身向前同时按拳、腿可过肩摔。下＋腿扫倒对手。倒地和起身时短暂无敌，站稳后可以行动。',
  '<span class="ft-input-tip"><strong>地面指令</strong>　先下蹲，0.3 秒内接前＋拳或后＋腿。摇杆可从下滑到斜前或斜后。前为角色面朝方向，换边后相反。</span>',
@@ -19,7 +19,7 @@ export const rules=[
  '攻击键每按一次出一招，松开再按可衔接下一招。后退自动防守，下蹲加后退可蹲防。也可用 Ctrl 下蹲，同屏时 1P 用左 Ctrl，2P 用右 Ctrl。',
  '<strong>方向招式</strong>　配合方向按拳或腿，弓手按 P（同屏 2P 按 8）切换射箭与弓击，U、H 随形态切换并共用冷却。<br>'+
   [['前进','forward'],['后退','back'],['空中','air'],['下蹲','low']].map(([label,key])=>label+'　'+commandNames[key].join(' / ')).join('<br>'),
- '双击左或右快速冲刺。在地面按 L 虚化，配合左右键短距离移动，可穿过对手。换边后防守方向随之改变。',
+ '双击左或右快速冲刺。地面按 L 虚化，无冷却，每按一次移动一段，配合左右键短距离移动，可穿过对手。换边后防守方向随之改变。',
  `命中、受击和格挡积攒怒气。满怒后在地面按 O 变身 ${formTicks/60} 秒，期间按 I 可释放一次必杀。必杀出招前有 0.9 秒特写，期间双方计时暂停。变身结束，未用的必杀失效。变身时 U / H 冷却速度翻倍，不再积攒怒气。`,
  `必杀从起手至末击全程霸体，仍会扣血。受击时可预输入技能，连续受击可按 L 虚化脱身。末次命中后特效持续 ${finisherDuration/60} 秒。冰川涌冻结 ${styles[5].moves[2].stun/60} 秒。火拳冲击点燃 ${styles[4].moves[2].burn/60} 秒，普通点燃 2 秒，每半秒扣 1 点体力。`,
  '手机横放即可对战。左手摇杆移动、上跳或下蹲，右手同时点招。斜上和技能同时按，优先放技能。已经跳起时点可用的 U、H 或 I，落地出招。联机按 Enter 聊天，对战继续。娱乐对局不计入赛事积分。'
@@ -55,7 +55,7 @@ function deck(side,local,id){
   const skill=style.moves[[7,8,6].indexOf(i)],name=skill?.name||labels[i];
   const key=secondSeat?digits[i]:keys[i];
   const hint=i<2?'后退自动防守':i===4?style.basic.name+' · 可配合方向出招':i===5?'配合前后、跳跃或下蹲出腿':
-   i===6?'变身后可用一次 · '+skill.hint:i===9?'配合后退蹲防':i===10?'配合左右键虚化穿过对手':
+   i===6?'变身后可用一次 · '+skill.hint:i===9?'配合后退蹲防':i===10?'配合左右键虚化穿过对手，无冷却':
    i===11?'满怒变身 '+formTicks/60+' 秒，解锁一次必杀':skill?.hint||name;
   const caption=i===6?`<span class="ft-finisher"><b>${name}</b><small>冷却中</small></span>`:`<span>${name}</span>`;
   return `<button data-bit="${1<<i}" data-side="${side}" title="${key} · ${i===6?name+' · ':''}${hint}" aria-label="${side+1}P ${labels[i]}${skill?' · '+name:''}"${i===6?' disabled':''}><kbd>${key}</kbd>${caption}${i===7||i===8||i===10?'<em></em>':''}</button>`;
@@ -115,7 +115,7 @@ function gauge(parent,side,g,faces,hero){
  let lastBow;
  const ultimateKey=pad?.querySelector('[data-bit="64"]');
  const stance=root.querySelector('.ft-stance'),hitName=root.querySelector('.ft-hitname');
- const skills=[128,256,1024].map(bit=>pad?.querySelector('[data-bit="'+bit+'"]'));
+ const skills=[128,256].map(bit=>pad?.querySelector('[data-bit="'+bit+'"]'));
  const keySet=g.mode==='local'&&side?digits:keys;
  const touch=matchMedia('(pointer:coarse)').matches;
  const readyLabel=pad?'满怒 · '+(touch?'变身':keySet[11]+' 变身'):'满怒';
@@ -144,7 +144,7 @@ function gauge(parent,side,g,faces,hero){
   skills.forEach((button,j)=>{
    if(!button)return;
    // Only the part of a cooldown covered by the transformation is accelerated.
-   const frames=j===2?(p.phaseCd||0):p.cool[j]-Math.min(remaining,Math.floor(p.cool[j]/2));
+   const frames=p.cool[j]-Math.min(remaining,Math.floor(p.cool[j]/2));
    const text=frames?(Math.ceil(frames/6)/10).toFixed(1)+'s':'';
    say(button.lastElementChild,text);
    button.classList.toggle('cooling',frames>0);

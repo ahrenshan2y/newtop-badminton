@@ -81,7 +81,7 @@ function profileCard(seat,mode){
   const [first,other,finish,...commands]=movesFor(second);
   const keys=[first,other,second?'6':'O',finish];
   const basic=(second?['1','2','3']:['J','K','L']).map((key,i)=>
-   `<span title="${[model.basic.hint,'配合前后、跳跃或下蹲出腿','向前或向后短移，可穿过对手'][i]}"><kbd>${key}</kbd><b>${['拳','腿','虚化'][i]}</b>${i===0?'<small>'+model.basic.name+'</small>':''}</span>`
+   `<span title="${[model.basic.hint,'配合前后、跳跃或下蹲出腿','前后短移，无冷却，可穿过对手'][i]}"><kbd>${key}</kbd><b>${['拳','腿','虚化'][i]}</b>${i===0?'<small>'+model.basic.name+'</small>':''}</span>`
   ).join('');
   const form={name:'变身',hint:'满怒开启，解锁一次必杀'};
   slot.querySelector('.fp-moves').innerHTML='<div class="fp-basics">'+basic+'</div>'+

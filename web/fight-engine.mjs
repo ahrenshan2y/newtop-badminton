@@ -7,7 +7,7 @@ const QUARTER_F=4096,QUARTER_B=8192;
 const GROUND_SKILLS=128|256|SPECIAL|QUARTER_F|QUARTER_B;
 const GROUND_KEYS=GROUND_SKILLS|FORM|PHASE;
 export const arenaLeft=-242,arenaRight=1202;
-export const phaseTicks=10,phaseCooldown=72;
+export const phaseTicks=10,recoveryCooldown=72;
 export const airCeiling=210;
 const verticalSpeed=(y,v)=>Math.min(v,Math.floor((Math.sqrt(1+8*Math.max(0,airCeiling-y))-1)/2));
 const phaseSpeed=18;
@@ -404,19 +404,18 @@ function control(s,side,keys){
   if(ready&&p.freeze<=30)p.reply={key:ready&SPECIAL?SPECIAL:ready&128?128:256,until:now+42};
   if(tech)p.reply=null;
  }
- // Escape a grounded pressure string at the cost of the normal phase
- // cooldown. A cinematic, a frozen victim or an ultimate still takes priority.
+ // Ground phase is free. Only aerial and knockdown recovery use the legacy phaseCd timer.
  const foe=s.players[1-side];
- if(p.stun&&!p.flight&&!p.y&&!p.freeze&&!p.phaseCd&&pressed&PHASE&&
+ if(p.stun&&!p.flight&&!p.y&&!p.freeze&&pressed&PHASE&&
     foe.combo>=2&&!foe.superArmor&&!p.superStun){
   p.stun=p.push=0;
   p.dir=Math.sign(foe.x-p.x)||p.dir;
-  p.dash=dx||-p.dir;p.vx=p.dash*phaseSpeed;p.phaseCd=phaseCooldown;
-  p.queued=0;foe.combo=0;pose(p,'phase');effect(s,side,'phase',p.x,72);return;
+  p.dash=dx||-p.dir;p.vx=p.dash*phaseSpeed;
+  p.queued=0;foe.combo=0;pose(p,'phase');p.age=0;effect(s,side,'phase',p.x,72);return;
  }
  if(p.flight){
   if(tech&&!p.flight.uppercut&&!p.freeze&&p.vy<0&&p.flight.left>0&&!p.flight.wall&&!p.phaseCd){
-   p.flight=null;p.stun=p.push=p.queued=0;p.phaseCd=phaseCooldown;
+   p.flight=null;p.stun=p.push=p.queued=0;p.phaseCd=recoveryCooldown;
    p.doubleJump=true;p.vx=dx*7;p.vy=p.y<26?-5:p.y>143?0:4;
    pose(p,'recover');effect(s,side,'phase',p.x,p.y+45);return;
   }
@@ -428,7 +427,7 @@ function control(s,side,keys){
  if(p.action==='down'||p.action==='rise'){
   p.queued=0;p.motion=null;
   if(p.action==='down'){
-   if(tech&&!p.phaseCd){p.age=18;p.phaseCd=phaseCooldown}
+   if(tech&&!p.phaseCd){p.age=18;p.phaseCd=recoveryCooldown}
    if(p.age>=18){pose(p,'rise');p.dir=Math.sign(s.players[1-side].x-p.x)||p.dir}
    return;
   }
@@ -439,7 +438,7 @@ function control(s,side,keys){
  // Buffer only the end of recovery. Confirming a hit grants a little extra
  // time to choose a follow-up, never an automatic attack after a long stun.
  const moves=attackMask(p)|(p.cool[0]?0:QUARTER_F)|(p.cool[1]?0:QUARTER_B)|
-  (p.ultimateReady&&p.form?SPECIAL:0)|(p.energy===100&&!p.form?FORM:0)|(p.phaseCd?0:PHASE);
+  (p.ultimateReady&&p.form?SPECIAL:0)|(p.energy===100&&!p.form?FORM:0)|PHASE;
  if(now>p.until)p.queued=0;
  // A stick can cross the jump sector on the same frame as a thumb tap,
  // or while the tap is waiting for recovery. Only J/K use jumping attacks.
@@ -498,9 +497,9 @@ function control(s,side,keys){
  const steer=direction===LEFT?-1:direction===RIGHT?1:dx;
  if(!p.y&&intent&PHASE){
   p.dash=steer||p.dir;
-  p.vx=p.dash*phaseSpeed;p.phaseCd=phaseCooldown;
+  p.vx=p.dash*phaseSpeed;
   p.push=p.tap=p.queued=0;
-  pose(p,'phase');effect(s,side,'phase',p.x,72);
+  pose(p,'phase');p.age=0;effect(s,side,'phase',p.x,72);
   return;
  }
  if(!p.y&&intent&FORM){
@@ -1054,7 +1053,7 @@ function tactic(s,side){
  n=Math.imul(n^(n>>>16),0x45d9f3b);
  const choice=((n^(n>>>16))>>>0)%100;
  // Phase through incoming guard-breaking shots when a guard would fail.
- if(!p.phaseCd&&!p.y&&choice<73&&s.shots.some(a=>a.side!==side&&
+ if(!p.y&&choice<73&&s.shots.some(a=>a.side!==side&&
     a.dir*(p.x-a.x)>0&&Math.abs(a.x-p.x)<185&&a.skill>=0&&styles[a.style]?.moves[a.skill]?.breaks))
   return PHASE|f;
  if(s.shots.some(a=>a.side!==side&&Math.abs(a.x-p.x)<185)&&choice<73)
@@ -1072,7 +1071,7 @@ function tactic(s,side){
  if(!p.form&&p.energy===100&&choice<71)return FORM;
  if(p.form&&p.ultimateReady&&available(skills[2])&&choice<71)return SPECIAL;
  if(p.y)return f|(d<158?KICK:0);
- if(!p.phaseCd&&choice>=94&&d<=116&&attacks[q.action])return PHASE|f;
+ if(choice>=94&&d<=116&&attacks[q.action])return PHASE|f;
  if(q.crouch&&choice<55&&d<=150)return CROUCH|KICK;
  // Briefly reset the distance between exchanges so a beginner can react.
  if(d<225&&(tick+side*53)%103<31)return d<152?b:0;
