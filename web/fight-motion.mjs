@@ -250,6 +250,17 @@ function volley(q,id,a,move,last,hit){
    blade:-.87*swing-.14-.14*side,depth:.33*swing-.14});
   layer(q,finish,{x:20,h:70,lean:.56,twist:2.24,turn:1.67,
    rear:[54,-15,6],front:[0,-22,-21],blade:-.06,depth:-.05});
+ }else if(move.type==='powerPunch'){
+  const d=a-start,f=a-last;
+  layer(q,pulse(a,0,4,start-5,start),{h:58,lean:.82,x:15,back:[-55,19,14],lead:[38,9,-16],
+   turn:.66,twist:.54,rear:[-28,-17,26],front:[45,0,-13]});
+  layer(q,pulse(d,-5,0,4,13),{h:84,lean:.06,x:14,turn:1.75,twist:2.33,
+   rear:[53,8+27*ease(d,0,5),10],front:[16,-16,-18],nod:-.24});
+  layer(q,pulse(d,6,13,22,32),{h:73,lean:.32,front:[31,5,-12],rear:[-5,-10,21],nod:-.34,twist:1.14});
+  layer(q,pulse(f,-15,-7,-4,0),{h:62,x:-10,lean:-.13,twist:.22,turn:.54,
+   rear:[-28,-16,16],front:[47,1,-17],lead:[45,10,-16]});
+  layer(q,pulse(f,-4,0,6,18),{x:24,h:69,lean:.58,turn:1.82,twist:2.47,
+   rear:[68,-15,6],front:[-8,-21,-21],lead:[55,10,-16],back:[-46,14,12]});
  }else if(id===2||id===3){
   // Boxer's short hook and monk's open palm alternate lead hands.
   const palm=id===3,near=hit*(1+side)*.5,far=hit-near;

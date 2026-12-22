@@ -134,7 +134,7 @@ test('长按 J、K、U、H 与方向派生均只出招一次，冷却结束和�
   for(const key of [16,32,128,256,512|16,512|32,1|16,2|32,4|16,4|32]){
    const s=ready(80,[id,0]),p=s.players[0];
    let starts=0;
-   for(let i=0;i<200;i++){
+   for(let i=0;i<(id===5&&key===128?610:200);i++){
     const held=i<60?key:(key&~(1|2|4|512))|(i<90?512:i<120?1:i<150?2:0);
     step(s,[held,0]);
     if(p.age===0&&moveFor(p))starts++;
@@ -251,10 +251,10 @@ test('下蹲闪过高拳和高箭，低扫能打中，蹲防减伤且不受冰�
  }
  for(const key of [512,514,520]){
   const s=ready(80,[5,0]),q=s.players[1],guard=key!==512;
-  run(s,10,[128,key]);
+  run(s,13,[512|32,key]);
   assert.equal(q.guard,guard);assert.equal(q.crouch,guard);
-  assert.equal(q.action,guard?'crouch':'hurt');assert.equal(q.hitHeight,35);
-  assert.equal(q.hp,q.maxHp-(guard?2:11));assert.equal(q.freeze,0);assert.equal(!!q.flight,!guard);
+  assert.equal(q.action,guard?'crouch':'hurt');assert.equal(q.hitHeight,moveFor(s.players[0]).height);
+  assert.equal(q.hp,q.maxHp-Math.round((guard?moveFor(s.players[0]).chip:moveFor(s.players[0]).damage)*.92));assert.equal(q.freeze,0);assert.equal(!!q.flight,!guard);
  }
  for(const key of [4,16,32,128,256]){
   const s=ready(),p=s.players[0];
@@ -382,11 +382,11 @@ function cast(style,skill,gap=80,response=0){
  return s;
 }
 test('双方九种必杀按出手节奏分段判定，末击收招，命中中途重连不重复扣血',()=>{
- const damage=[[3,3,3,3,3,3,6],[3,3,3,3,3,3,3,6],[6,6,6,12],[4,4,4,4,4,4],[4,4,4,4,4,4,7],[6,6,9],[3,3,3,3,3,3,3,7],[5,5,5,8],[3,3,3,3,3,8]];
+ const damage=[[3,3,3,3,3,3,6],[3,3,3,3,3,3,3,6],[13,18],[4,4,4,4,4,4],[4,4,4,4,4,4,7],[6,6,9],[3,3,3,3,3,3,3,7],[5,5,5,8],[3,3,3,3,3,8]];
  // First to last actual contact, in 60 Hz ticks. Ignore cinematics and residue.
- const span=[108,126,69,92,114,50,112,72,91];
+ const span=[108,126,43,92,114,50,112,72,91];
  for(const [id,expected] of damage.entries())for(const side of [0,1]){
-  let s=ready(id===2?150:390,side?[0,id]:[id,0]);
+  let s=ready(390,side?[0,id]:[id,0]);
   const mask=key=>side?[0,key]:[key,0];
   const x=s.players[side].x,times=[],losses=[],move=styles[id].moves[2];
   s.players[side].energy=100;
@@ -398,7 +398,7 @@ test('双方九种必杀按出手节奏分段判定，末击收招，命中中�
    const p=s.players[side],q=s.players[1-side];
    times.push(i);losses.push(hp-q.hp);
    assert.equal(p.combo,losses.length);
-   const beats={3:[7,7,11],4:[7,5,9,11],6:[7,5,9,5,9,11],7:[7,5,9,5,9,7,11],8:[7,5,9,5,9,5,9,11]};
+   const beats={2:[7,11],3:[7,7,11],4:[7,5,9,11],6:[7,5,9,5,9,11],7:[7,5,9,5,9,7,11],8:[7,5,9,5,9,5,9,11]};
    assert.equal(s.hitstop,beats[expected.length][losses.length-1]);
    if(move.action==='punch'){
     assert.ok(Math.abs(p.x-x)>220);
@@ -434,7 +434,7 @@ test('剑客七剑可防可闪，首剑命中后旧版在途剑气仍扣血但�
 });
 test('各流派多段必杀命中后不受冰冻、击退或抢招影响，末段出手后恢复正常',()=>{
  for(const [id,style] of styles.entries()){
-  const s=cast(id,2,id===2?150:390),[p,q]=s.players,move=style.moves[2];
+  const s=cast(id,2,390),[p,q]=s.players,move=style.moves[2];
   for(let i=0;i<60&&!q.finisherTicks;i++)step(s);
   assert.ok(q.finisherTicks);
   assert.equal(p.superArmor,move.hits>1);
@@ -459,7 +459,7 @@ test('各流派多段必杀命中后不受冰冻、击退或抢招影响，末�
   run(s,180);
   assert.equal(s.shots.length,0);
   // The next flaming punch refreshes burn before its first periodic tick.
-  assert.equal(q.maxHp-q.hp,[24,27,30,24,36,21,28,23,23][id]);
+  assert.equal(q.maxHp-q.hp,[24,27,31,24,36,21,28,23,23][id]);
  }
 });
 test('必杀起手即有保护，打空、格挡及残留弹体不影响保护',()=>{
@@ -666,7 +666,7 @@ test('Claudio 普通点燃两秒，必杀两秒半，连击刷新，每半秒扣
 });
 test('九种大招命中后余效跟随受击方，连段刷新，退变身后仍会消退，格挡与打空不触发',()=>{
  assert.equal(finisherDuration,192);
- for(const [id,duration] of [16,17,21,24,21,180,14,23,20].entries()){
+ for(const [id,duration] of [16,17,39,24,21,180,14,23,20].entries()){
   const s=cast(id,2,150),[p,q]=s.players;
   for(let i=0;i<90&&!q.finisherTicks;i++)step(s);
   assert.equal(q.finisherBy,id);
@@ -680,11 +680,11 @@ test('九种大招命中后余效跟随受击方，连段刷新，退变身后�
  }
  const guarded=run(cast(0,2,150),80,[0,8]).players[1];
  assert.ok(guarded.hp<guarded.maxHp);assert.equal(guarded.finisherTicks,0);
- const miss=run(cast(2,2,500),80).players[1];
+ const miss=run(cast(2,2,500),80,[0,4]).players[1];
  assert.equal(miss.hp,miss.maxHp);assert.equal(miss.finisherTicks,0);
 });
 test('普攻、成功格挡和护甲吸收不附带冰火状态',()=>{
- for(const [style,key] of [[4,256],[5,128]]){
+ for(const [style,key] of [[4,256],[5,256]]){
   const normal=ready(80,[style,0]);
   run(normal,12,[16,0]);
   const guard=ready(80,[style,0]);run(guard,16,[key,8]);
@@ -694,7 +694,7 @@ test('普攻、成功格挡和护甲吸收不附带冰火状态',()=>{
   for(const s of [normal,guard,armor]){
    const q=s.players[1];
    assert.ok(q.hp<q.maxHp);
-   assert.equal(q.freeze,0);assert.equal(q.burn,0);
+   assert.equal(q.freeze,0);assert.equal(q.chill,0);assert.equal(q.burn,0);
   }
  }
 });
@@ -719,6 +719,7 @@ test('九种流派的 45 个独立技能都有判定，抢攻与反击可命中'
    assert.equal(p.style,i);assert.equal(p.action,m.action);
    if(j===2)assert.equal(p.energy,0);
    else assert.equal(p.cool[j%3],m.cool);
+   if(m.shield){step(s,[0,16]);run(s,12);assert.ok(p.shield&&p.hp===p.maxHp&&q.hp===q.maxHp);continue}
    if(m.type==='counter')step(s,[0,16]);
    run(s,j===2?150:m.hits?30+7*(m.hits-1):75);
    assert.ok(q.hp<q.maxHp&&p.hp===p.maxHp,m.name);
@@ -934,8 +935,8 @@ test('射程、落点与追击不同，命中变化不依赖绘制或设备',()=
   const target=run(cast(i,j,range),180).players[1];
   return target.maxHp-target.hp;
  };
- assert.equal(lost(2,2,430),0);
- assert.equal(lost(2,2,180),30);
+ assert.equal(lost(2,2,430),31);
+ assert.equal(lost(2,2,180),31);
  assert.equal(lost(1,2,430),27);
  assert.equal(lost(3,2,430),24);
  assert.equal(lost(4,2,430),31+1);
@@ -963,7 +964,7 @@ test('按档案编号锁定职业，未知编号不分配角色',()=>{
  assert.deepEqual(ids.map(id=>styles[fighterIndex(id)].name),names);
  // Roster order: Ahrens belongs to the ice kit, Claudio to the fire kit.
  const ice=styles[fighterIndex('p-4')],fire=styles[fighterIndex('p-13')];
- assert.deepEqual([ice.basic.name,...ice.moves.map(m=>m.name)],['冰拳','冰刃扫','霜晶','冰川涌','冰裂掌','冰棱破']);
+ assert.deepEqual([ice.basic.name,...ice.moves.map(m=>m.name)],['冰拳','冰层防御','霜晶','冰川涌','冰裂掌','冰棱破']);
  assert.deepEqual([fire.basic.name,...fire.moves.map(m=>m.name)],['火拳','焰星','燃芯','火拳冲击','燎原突','焚空旋']);
  for(const id of ['','p-8','p-13 ','雷霆剑客',null,0])assert.equal(fighterIndex(id),-1);
  assert.equal(new Set(styles.map(r=>r.basic.name)).size,9);
@@ -1029,7 +1030,7 @@ test('技能、出手帧、格挡和倒地使用对应姿势',()=>{
    if(move.action!=='block')assert.ok(sequence.size>1,kit.name);
   }
  }
- assert.equal(poseFrame({style:fighterIndex('p-4'),action:'kick',skill:0,age:10},10),12);
+ assert.equal(poseFrame({style:fighterIndex('p-4'),action:'block',skill:0,age:3},3),4);
  assert.equal(poseFrame({style:fighterIndex('p-13'),action:'punch',skill:2,age:16},16),6);
 });
 test('九人双向挑空、追击、击飞及撞墙补击，落地后保护至站稳',()=>{
@@ -1173,7 +1174,7 @@ test('弓手近战 U 两段、H 挑空，切换不改出手招式及冷却',()=>
  }
 });
 test('冰人仅大招冻结，霜晶只减速且能还手，冰棱挑空',()=>{
- for(const slot of [0,1,3,4]){
+ for(const slot of [1,3,4]){
   const s=cast(5,slot,90),q=s.players[1];
   for(let n=0;n<40&&q.hp===q.maxHp;n++)step(s);
   assert.ok(q.hp<q.maxHp);assert.equal(q.freeze,0);
@@ -1216,6 +1217,39 @@ test('平射不能抵消冰川涌，错开高度的低箭不破火弹',()=>{
   b.form=480;b.ultimateReady=true;
   step(s,[key,id===4?128:64]);run(s,65+(id===5?cutinTicks:0));
   assert.ok(!a.pierceCd&&a.hp<a.maxHp);
+ }
+});
+test('冰层防御可移动反击，拦截焰星且三秒后失效，投技和必杀穿透',()=>{
+ const s=ready(155,[5,4]),[p,q]=s.players;
+ step(s,[128,128]);assert.equal(p.shield,180);assert.equal(p.cool[0],600);
+ run(s,16);assert.equal(p.hp,p.maxHp);assert.equal(p.burn,0);
+ assert.ok(s.effects.some(e=>e.kind==='shield'));
+ const x=p.x;run(s,6,[2,0]);assert.ok(p.x>x);
+ step(s,[256,0]);run(s,20);assert.ok(q.hp<q.maxHp&&p.shield>0);
+ run(s,p.shield-1);assert.equal(p.shield,1);step(s);assert.equal(p.shield,0);
+ step(s,[0,128]);run(s,28);assert.ok(p.hp<p.maxHp);
+ for(const key of [50,64]){
+  const game=ready(70,[2,5]),[attacker,defender]=game.players;
+  attacker.form=400;attacker.ultimateReady=true;
+  step(game,[key,128]);run(game,cutinTicks+34);
+  assert.ok(defender.shield>0&&defender.hp<defender.maxHp);
+ }
+});
+test('大力冲拳双向跨全场，落下时追击，贴墙不提前反弹，防住首拳不追击',()=>{
+ for(const side of [0,1])for(const guard of [0,8]){
+  const s=ready(80,side?[0,2]:[2,0]),p=s.players[side],q=s.players[1-side];
+  s.players[0].x=arenaLeft;s.players[1].x=arenaRight;
+  p.form=480;p.ultimateReady=true;
+  step(s,side?[guard,64]:[64,guard]);run(s,cutinTicks);
+  const strikes=[];let peak=0;
+  for(let i=0;i<100;i++){
+   step(s,side?[guard,0]:[0,guard]);
+   peak=Math.max(peak,q.y);
+   if(s.effects.some(e=>!e.age&&e.kind==='hit'))strikes.push([p.age,q.y,q.flight.speed*p.dir]);
+   if(q.flight?.uppercut)assert.ok(!q.flight.bounced);
+  }
+  assert.deepEqual(strikes,guard?[]:[[23,0,5],[59,24,24]]);
+  assert.equal(peak,guard?0:190);
  }
 });
 console.log('Verified '+n+' fighting groups.');

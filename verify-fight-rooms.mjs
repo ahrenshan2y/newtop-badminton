@@ -251,8 +251,8 @@ try{
   assert.deepEqual((await call('again',1,code)).state,initial());
  });
  await check('九种必杀在双方房间逐击扣血，中途重连不漏击、不重复结算',async()=>{
-  const counts=[7,8,4,6,7,3,8,4,6];
-  const pauses={3:[7,7,11],4:[7,5,9,11],6:[7,5,9,5,9,11],7:[7,5,9,5,9,7,11],8:[7,5,9,5,9,5,9,11]};
+  const counts=[7,8,2,6,7,3,8,4,6];
+  const pauses={2:[7,11],3:[7,7,11],4:[7,5,9,11],6:[7,5,9,5,9,11],7:[7,5,9,5,9,7,11],8:[7,5,9,5,9,5,9,11]};
   for(const [style,expected] of counts.entries()){
    const opponent=style===0?1:0;
    const {code}=await call('create',0,null,entry(style));

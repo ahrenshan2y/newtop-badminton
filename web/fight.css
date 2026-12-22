@@ -91,7 +91,7 @@ body[data-game=fight]{
 }
 .ft-status .ft-hitname{color:#ffeac0;background:#412e18ed;border-left:2px solid #ffc67a}
 .ft-pierceCd{color:#ffe8b6;background:#573410ec}
-.ft-chill,.ft-freeze{color:#d8f6ff;background:#133e56f5}
+.ft-shield,.ft-chill,.ft-freeze{color:#d8f6ff;background:#133e56f5}
 .ft-burn{color:#ffdebc;background:#672911f5}
 .ft-stance{color:#fff3dc;background:#202529ed;border-inline-start:2px solid var(--team)}
 .ft-p1 .ft-stance{border-left:0;border-right:2px solid var(--team)}

@@ -24,7 +24,7 @@ for(const [id,kit] of styles.entries()){
  idleHeights.push(total/120);
  const m=kit.moves[2];
  if(m.interval){
-  const casting=age=>({...actor,action:m.action,skill:2,age});
+  const casting=age=>({...actor,action:m.action,skill:2,age,clean:age>m.start});
   const at=age=>poseFrame(casting(age),age);
   const hands=age=>skeleton(casting(age),age).hands.flat();
   for(let i=0;i<m.hits;i++){

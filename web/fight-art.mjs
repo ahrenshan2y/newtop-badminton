@@ -207,6 +207,12 @@ export function poseFrame(p,t){
  const move=moveFor(p);
  const start=move?.start??9,end=move?.end??13,length=move?.length??29;
  const type=move?.type;
+ if(type==='powerPunch'){
+  const d=age-start,f=d-move.interval;
+  if(d<0)return age<5?10:d< -4?3:5;
+  if(!p.clean&&d>5)return 4;
+  return d<7?13:d<20?3:f< -6?4:f<0?5:f<9?6:4;
+ }
  if(type==='bowRush')return age<4?3:age<start?5:age<start+5?7:age<start+9?4:age<=end+4?7:5;
  if(type==='bowRise')return age<4?1:age<start?10:age<end+5?7:5;
  if(type==='fireRush'&&age<start-4)return age<5?10:3;
@@ -418,6 +424,13 @@ function weight(p,t,side,frame,opponent){
    const committing=kick?12:p.skill>=0?9:6;
    drive=-5.4*load+(committing-short*15)*extend;
    lean=-.038*load+extend*(punch?.024:.016);
+   if(move?.type==='powerPunch'){
+    const d=a-start,f=d-gapTicks;
+    const rise=ramp(-4,1,d)*(1-ramp(5,13,d));
+    const blast=ramp(-4,0,f)*(1-ramp(6,16,f));
+    lift+=13*rise;lean+=-.18*rise+.24*blast;
+    drive+=15*rise+27*blast-13*ramp(-12,-6,f)*(1-ramp(-5,0,f));
+   }
    if(move?.type==='fireRush'){
     const final=impact===start+6*gapTicks;
     drive+=(final?20:11)*extend-8*load;

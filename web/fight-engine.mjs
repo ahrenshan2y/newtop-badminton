@@ -76,7 +76,7 @@ export const styles=[
   moves:[
    punch('锁肘','近身擒拿，穿透防守','grab',15,{reach:94,height:96,breaks:true,push:10,cool:126}),
    punch('铆肩','硬扛来袭向前撞击','armor',13,{speed:8,push:9,length:39,cool:150}),
-   superMove(shot('震炉','近身四重炮，无视防守','blast',6,{speed:18,range:255,breaks:true,push:2,stun:21}),4,16,{damage:11,push:14,stun:28})]},
+   superMove(punch('大力冲拳','全场冲刺挑空，落下时重拳轰飞','powerPunch',12,{start:23,speed:82,reach:146,height:96,chip:2,push:0,launch:15,stun:21}),2,36,{damage:17,height:101,heavy:true,force:24,stun:28})]},
  {name:'潮汐武僧',stats:stats(104,96,108,102),
   basic:basic('掌击','将对手推开',{reach:130,push:8,length:23,link:15,stop:4}),
   moves:[
@@ -92,7 +92,7 @@ export const styles=[
  {name:'极寒冰人',stats:stats(105,92,110,90),
   basic:basic('冰拳','命中延长硬直',{stun:17,push:4,damage:5,start:6,end:9,length:27,link:17,stop:5}),
   moves:[
-   kick('冰刃扫','弧形冰刃扫腿，击倒对手','sweep',12,{height:35,reach:167,stun:16,trip:true}),
+   {name:'冰层防御',hint:'3 秒挡下普通攻击和技能，投技及必杀可穿透',action:'block',type:'shield',start:0,end:7,length:8,shield:180,cool:600,reach:0},
    shot('霜晶','减速 25%，持续 1.5 秒，不影响出招','bolt',9,{start:8,end:8,length:31,speed:16,stun:14,push:2,cool:35,chill:90}),
    superMove(shot('冰川涌','三重冰浪，冻结 3 秒','wave',7,{height:28,speed:21,chip:1,stun:180,push:1,freeze:true}),3,18,{damage:10,chip:3})]},
  {name:'暗影刺客',stats:stats(92,108,90,132),
@@ -305,6 +305,12 @@ function air(p){
 function motion(p,m,target){
  const {type,end,speed}=m;
  const t=p.age;
+ if(type==='powerPunch'){
+  const gap=(target.x-p.x)*p.dir;
+  if(t>=5&&t<=m.start)p.vx=p.dir*Math.min(speed,Math.max(0,Math.ceil((gap-96)/(m.start-t+1))))||0;
+  else if(target.flight?.uppercut&&t>m.start+6)p.vx=p.dir*Math.min(11,Math.max(0,gap-94))||0;
+  return;
+ }
  if(type==='fade'&&t<12)p.vx=-p.dir*8;
  else if(type==='retreat'&&t<6)p.vx=-p.dir*6;
  else if(type==='rise'){
@@ -397,7 +403,7 @@ function control(s,side,keys){
   p.queued=0;foe.combo=0;pose(p,'phase');effect(s,side,'phase',p.x,72);return;
  }
  if(p.flight){
-  if(tech&&!p.freeze&&p.vy<0&&p.flight.left>0&&!p.flight.wall&&!p.phaseCd){
+  if(tech&&!p.flight.uppercut&&!p.freeze&&p.vy<0&&p.flight.left>0&&!p.flight.wall&&!p.phaseCd){
    p.flight=null;p.stun=p.push=p.queued=0;p.phaseCd=phaseCooldown;
    p.doubleJump=true;p.vx=dx*7;p.vy=p.y<26?-5:p.y>143?0:4;
    pose(p,'recover');effect(s,side,'phase',p.x,p.y+45);return;
@@ -460,8 +466,9 @@ function control(s,side,keys){
  const cancel=flourishCancel||superCancel||p.skill===-1&&!p.variant&&p.action==='punch'&&p.age<move.length&&
   (route===styles[p.style].follow?p.linkAt>0&&p.age>=p.linkAt:
    p.landed&&p.age>=move.link&&((intent&(KICK|GROUND_SKILLS))||(intent&PUNCH&&p.chain<(p.style===6?3:2))));
- if(move&&p.age<move.length&&!cancel&&!pursuit){
-  p.guard=p.action==='block';
+ const missed=move?.type==='powerPunch'&&!p.clean&&p.age>=move.start+19;
+ if(move&&!missed&&p.age<move.length&&!cancel&&!pursuit){
+  p.guard=p.action==='block'&&!move.shield;
   if(p.skill>=0)motion(p,move,s.players[1-side]);
   else if(p.variant)commandMotion(p,move,dx,other);
   else if(p.y)p.vx=dx*4;
@@ -522,7 +529,8 @@ function control(s,side,keys){
   if(skill){
    p.skill=index;
    if(p.style===1)p.closeCast=!!closeMove;
-   p.guard=action==='block';
+   p.guard=action==='block'&&!skill.shield;
+   if(skill.shield)p.shield=skill.shield;
    if(index===2){
     p.superArmor=true;
     p.ultimateReady=false;
@@ -570,8 +578,16 @@ function movePair(s){
  for(const p of [a,b]){
   p.x=clampX(p.x+p.vx+p.push);
   p.push-=Math.sign(p.push);
-  air(p);
   const f=p.flight;
+  if(f?.uppercut){
+   // Bring even an airborne opponent back into the follow-up lane.
+   const u=Math.min(1,++f.elapsed/styles[2].moves[2].interval);
+   const y=Math.round((1-u)*f.from+u*24+4*u*(1-u)*(178-f.from*.55));
+   p.vy=y-p.y;p.y=y;
+   if(u===1)f.uppercut=false;
+   continue;
+  }
+  air(p);
   if(!f)continue;
   if(f.toss>0&&!--f.toss)p.dir=Math.sign((p===a?b:a).x-p.x)||p.dir;
   const side=p===a?0:1;
@@ -624,7 +640,8 @@ function strike(s,side,hits){
  const p=s.players[side],target=s.players[1-side],move=moveFor(p);
  // Protect startup and every active frame, including a simultaneous final
  // exchange. Projectiles already launched travel independently in recovery.
- p.superArmor=p.skill===2&&!!move&&p.age<=move.end;
+ p.superArmor=p.skill===2&&!!move&&p.age<=move.end&&
+  (move.type!=='powerPunch'||p.age<=move.start||p.clean);
  if(!move||p.age<move.start||p.age>move.end||p.action==='block')return;
  const since=p.age-move.start;
  if(!since&&move.type==='launcher'){
@@ -634,6 +651,10 @@ function strike(s,side,hits){
  }
  const index=move.interval?Math.floor(since/move.interval):0;
  const last=move.finish&&index===move.hits-1;
+ if(move.type==='powerPunch'){
+  if(!last&&since>0)return;
+  if(last&&!p.clean)return;
+ }
  if(p.action==='special'||move.type==='arrow'||move.projectile){
   const fire=move.interval?since%move.interval===0:since===0||(move.type==='echo'&&p.age===27);
   if(!fire)return;
@@ -742,6 +763,10 @@ function hit(s,{side,dir,y,move,skill=-1,last,blocked,armor,index,released,age})
  if(skill===2&&move.freeze&&target.freeze&&target.finisherTicks&&target.finisherBy===attacker.style){
   move={...move,stun:target.freeze};
  }
+ if(target.shield&&skill!==2&&move.type!=='grab'){
+  effect(s,1-side,'shield',target.x-dir*49,y,-1);
+  return;
+ }
  const defense=moveFor(target);
  const base=blocked?move.chip:armor?Math.ceil(move.damage/2):move.damage;
  const damage=Math.round(base*styles[attacker.style].stats.attack/styles[target.style].stats.defense);
@@ -800,8 +825,11 @@ function hit(s,{side,dir,y,move,skill=-1,last,blocked,armor,index,released,age})
   target.guard=target.crouch=false;
   target.action='hurt';target.age=0;target.vx=0;target.skill=-1;target.variant='';
   const f=target.flight;
-  const sweep=move.trip||move===commandSets[attacker.style].low.kick;
-  if(f&&skill===2){
+  const sweep=move===commandSets[attacker.style].low.kick;
+  if(move.type==='powerPunch'&&!last){
+   target.flight={uppercut:true,elapsed:0,from:target.y,left:1,bounced:false,wall:false,speed:dir*5};
+   target.vy=19;target.push=0;
+  }else if(f&&skill===2&&move.type!=='powerPunch'){
    target.flight=null;target.vy=0;
   }else if(f||move.launch||sweep){
    const heavy=move.heavy||move.throw;
@@ -845,7 +873,7 @@ function finishRound(s){
  s.shots=[];s.hitstop=0;s.cutin=null;
  s.players.forEach((p,i)=>{
   p.flight=p.reply=null;
-  p.vx=p.push=p.stun=p.freeze=p.chill=p.burn=p.form=0;p.skill=-1;
+  p.vx=p.push=p.stun=p.freeze=p.chill=p.burn=p.shield=p.form=0;p.skill=-1;
   p.finisherTicks=0;p.finisherBy=-1;
   p.guard=p.crouch=false;p.keys=p.buffered=p.queued=0;
   p.variant='';p.phaseCd=0;p.ultimateReady=p.superArmor=false;
@@ -909,6 +937,7 @@ export function step(s,masks=[0,0]){
   for(const p of s.players){
    if(p.finisherTicks>0&&--p.finisherTicks===0)p.finisherBy=-1;
    if(p.chill>0)p.chill--;
+   if(p.shield>0)p.shield--;
    if(p.freeze>0){
     p.freeze--;
     if(s.hitstop&&p.stun>0)p.stun--;
@@ -953,7 +982,9 @@ function tactic(s,side){
  n=Math.imul(n^(n>>>16),0x45d9f3b);
  n=Math.imul(n^(n>>>16),0x45d9f3b);
  const choice=((n^(n>>>16))>>>0)%100;
- if(s.shots.some(a=>a.side!==side&&Math.abs(a.x-p.x)<185)&&choice<73)return GUARD;
+ if(s.shots.some(a=>a.side!==side&&Math.abs(a.x-p.x)<185)&&choice<73)
+  return p.style===5&&!p.cool[0]&&!p.y?128:GUARD;
+ if(p.style===5&&!p.cool[0]&&!p.y&&d<160&&attacks[q.action]&&choice<60)return 128;
  const available=m=>m.action==='special'?(!m.range||d<m.range):d<(m.reach+(m.speed||0)*(m.interval?m.start:m.end));
  const skills=styles[p.style].moves;
  if(q.flight&&!q.flight.wall&&q.flight.left&&d<215)
