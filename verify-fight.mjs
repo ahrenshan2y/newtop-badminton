@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {initial,step,bot,styles,fighterIndex,barCount,roundSeconds,formTicks,formNames,cutinTicks,
- moveFor,commandNames,phaseTicks,phaseCooldown,arenaLeft,arenaRight} from './web/fight-engine.mjs';
+ moveFor,commandNames,phaseTicks,phaseCooldown,arenaLeft,arenaRight,finisherDuration} from './web/fight-engine.mjs';
 import {readFileSync} from 'node:fs';
 import {frames} from './web/fight-frames.mjs';
 import {poseFrame} from './web/fight-art.mjs';
@@ -145,6 +145,39 @@ test('长按 J、K、U、H 与方向派生均只出招一次，冷却结束和�
    step(s);step(s,[key,0]);assert.ok(moveFor(p));
   }
  }
+});
+test('斜推摇杆和技能同时输入时优先出招，不影响跳拳跳踢',()=>{
+ for(const id of styles.keys())for(const direction of [1,2,1|512,2|512,1|4,2|4]){
+  for(const [key,skill] of [[128,0],[256,1],[64,2]]){
+   const s=ready(550,[id,0]),p=s.players[0];
+   if(key===64){p.energy=100;step(s,[2048,0])}
+   step(s,[direction|key,0]);
+   assert.equal(p.skill,skill,id+' / '+direction+' / '+key);
+   assert.equal(p.y,0);assert.equal(p.queued,0);
+   if(key===64)assert.equal(p.ultimateReady,false);
+  }
+ }
+ for(const key of [16,32]){
+  const s=ready(500);step(s,[2|4|key,0]);
+  assert.equal(s.players[0].variant,'air');assert.ok(s.players[0].y>0);
+ }
+});
+test('虚化接技能时上推不会顶掉指令，跳起后点按则落地出招一次',()=>{
+ for(const key of [128,256,64]){
+  for(const jump of [false,true]){
+   const s=ready(550),p=s.players[0];
+   if(key===64){p.energy=100;step(s,[2048,0])}
+   step(s,[2|(jump?4:1024),0]);step(s,[2|key,0]);
+   step(s,[2|4,0]);
+   const skill=[128,256,64].indexOf(key);
+   for(let i=0;i<42&&p.skill!==skill;i++)step(s,[2,0]);
+   assert.equal(p.skill,skill);assert.equal(p.y,0);assert.equal(p.queued,0);
+   run(s,230);assert.equal(p.skill,-1);assert.equal(p.action,'idle');
+  }
+ }
+ const interrupted=ready(500),p=interrupted.players[0];
+ step(interrupted,[4,0]);step(interrupted,[128,0]);run(interrupted,6);step(interrupted,[32,0]);
+ assert.equal(p.variant,'air');run(interrupted,50);assert.equal(p.cool[0],0);
 });
 test('连续极快交替按键不储存攻击，松开后再按能正常出腿',()=>{
  const s=ready(80,[6,0]),[a,b]=s.players;
@@ -349,13 +382,15 @@ function cast(style,skill,gap=80,response=0){
 }
 test('双方九种必杀按出手节奏分段判定，末击收招，命中中途重连不重复扣血',()=>{
  const damage=[[4,4,4,4,8],[4,4,4,4,4,7],[9,9,12],[6,6,6,6],[6,6,6,6,7],[21],[4,4,4,4,4,8],[6,6,11],[5,5,5,8]];
+ // First to last actual contact, in 60 Hz ticks. Ignore cinematics and residue.
+ const span=[108,120,68,91,112,0,110,70,91];
  for(const [id,expected] of damage.entries())for(const side of [0,1]){
   let s=ready(id===2?150:390,side?[0,id]:[id,0]);
   const mask=key=>side?[0,key]:[key,0];
   const x=s.players[side].x,times=[],losses=[],move=styles[id].moves[2];
   s.players[side].energy=100;
   step(s,mask(2048));step(s,mask(64));run(s,cutinTicks);
-  for(let i=1;i<=150;i++){
+  for(let i=1;i<=180;i++){
    const hp=s.players[1-side].hp;
    step(s);
    if(!s.effects.some(e=>e.age===0&&e.kind==='hit'&&e.skill===2))continue;
@@ -373,7 +408,7 @@ test('双方九种必杀按出手节奏分段判定，末击收招，命中中�
    s=restored;
   }
   assert.deepEqual(losses,expected,move.name);
-  if(expected.length>1)assert.ok(times.at(-1)-times[0]>=48);
+  assert.equal(times.at(-1)-times[0],span[id],move.name);
   assert.equal(s.players[side].skill,-1);assert.equal(s.players[side].ultimateReady,false);
   assert.equal(s.shots.length,0);
  }
@@ -421,7 +456,9 @@ test('各流派多段必杀命中后不受冰冻、击退或抢招影响，末�
   assert.equal(p.skill,-1);assert.equal(p.freeze,39);assert.equal(p.action,'hurt');
   run(s,180);
   assert.equal(s.shots.length,0);
-  assert.equal(q.maxHp-q.hp,[24,27,30,24,36,21,28,23,23][id]);
+  // Both incoming bolts pause the meteors for five ticks. Burn keeps
+  // ticking during hitstop, crossing 30 ticks twice before the final hit.
+  assert.equal(q.maxHp-q.hp,[24,27,30,24,38,21,28,23,23][id]);
  }
 });
 test('打空、格挡和旧轮次残留的弹体不能保护新一轮必杀',()=>{
@@ -463,7 +500,7 @@ test('双方同帧命中同时获得保护，任一方体力耗尽立即结束�
   for(const p of s.players){p.energy=100;if(lethal)p.hp=6}
   step(s,[2048,2048]);step(s,[64,64]);run(s,cutinTicks+15);
   assert.ok(s.players.every(p=>p.superArmor&&p.skill===2&&p.stun===0));
-  run(s,lethal?19:76);
+  run(s,lethal?27:108);
   assert.ok(s.players.every(p=>!p.superArmor&&p.hp===(lethal?0:p.maxHp-24)));
   if(lethal){
    assert.equal(s.phase,'break');assert.equal(s.roundWinner,-1);
@@ -565,7 +602,7 @@ test('九种形态用 O 开启，I 释放一次必杀，十秒到期，未满怒
 });
 test('形态内 U 和 H 都能使用且冷却加倍，结束后按原值回怒',()=>{
  const s=cast(0,2),[a,b]=s.players;
- run(s,140);
+ run(s,165);
  step(s,[128,0]);assert.equal(a.skill,0);assert.equal(a.cool[0],styles[0].moves[0].cool);
  run(s,33);step(s,[256,0]);assert.equal(a.skill,1);
  assert.deepEqual(a.cool,[styles[0].moves[0].cool-68,styles[0].moves[1].cool]);
@@ -578,7 +615,7 @@ test('形态内 U 和 H 都能使用且冷却加倍，结束后按原值回怒',
 });
 test('格挡、受击和冻结不暂停形态倒计时，也不增加怒气',()=>{
  const s=ready(80,[0,5]),[a,b]=s.players;
- a.energy=100;step(s,[2048,0]);step(s,[64,0]);run(s,140+cutinTicks);
+ a.energy=100;step(s,[2048,0]);step(s,[64,0]);run(s,165+cutinTicks);
  b.x=a.x+80;
  run(s,8,[8,16]);assert.equal(a.energy,0);assert.equal(a.hp,a.maxHp);
  run(s,28);step(s,[0,128]);run(s,10);
@@ -590,7 +627,7 @@ test('格挡、受击和冻结不暂停形态倒计时，也不增加怒气',()=
  run(s,s.wait);assert.ok(s.players.every(p=>p.form===0&&p.energy===0));
 });
 test('Ahrens 三招冰冻与硬直同步，解冻后可行动',()=>{
- for(const [j,duration] of [28,39,132].entries()){
+ for(const [j,duration] of [28,39,180].entries()){
   const s=cast(fighterIndex('p-4'),j),q=s.players[1];
   for(let i=0;i<60&&!q.freeze;i++)step(s);
   assert.equal(q.freeze,duration);assert.equal(q.stun,duration);
@@ -613,7 +650,7 @@ test('Claudio 普通点燃两秒，必杀两秒半，连击刷新，每半秒扣
   }
   if(j===2){
    for(let hit=2;hit<=5;hit++){
-    run(s,19);assert.equal(q.burn,131);
+    run(s,27);assert.equal(q.burn,123);
     step(s);assert.equal(q.burn,150);assert.equal(s.players[0].combo,hit);
    }
   }
@@ -626,15 +663,16 @@ test('Claudio 普通点燃两秒，必杀两秒半，连击刷新，每半秒扣
  }
 });
 test('九种大招命中后余效跟随受击方，连段刷新，退变身后仍会消退，格挡与打空不触发',()=>{
- for(const [id,duration] of [16,17,21,24,21,132,14,23,20].entries()){
+ assert.equal(finisherDuration,192);
+ for(const [id,duration] of [23,20,30,26,24,180,18,31,26].entries()){
   const s=cast(id,2,150),[p,q]=s.players;
   for(let i=0;i<90&&!q.finisherTicks;i++)step(s);
   assert.equal(q.finisherBy,id);
-  assert.equal(q.finisherTicks,168);assert.equal(q.stun,duration);
-  p.form=1;run(s,140);
+  assert.equal(q.finisherTicks,finisherDuration);assert.equal(q.stun,duration);
+  p.form=1;run(s,180);
   assert.equal(p.form,0);assert.equal(q.stun,0);
   assert.equal(q.finisherBy,id);
-  assert.ok(q.finisherTicks>=28&&q.finisherTicks<168);
+  assert.ok(q.finisherTicks>=12&&q.finisherTicks<finisherDuration);
   run(s,q.finisherTicks-1);assert.equal(q.finisherTicks,1);
   step(s);assert.equal(q.finisherTicks,0);assert.equal(q.finisherBy,-1);
  }
@@ -786,7 +824,7 @@ test('满怒仍需 O，再按 I 只释放一次，长按、同帧和过期均不
   run(s,48,[64,0]);assert.equal(p.ultimateReady,true);assert.equal(p.skill,-1);
   step(s);step(s,[64,0]);
   assert.equal(p.skill,2);assert.equal(p.form,formTicks-50);assert.equal(p.ultimateReady,false);
-  run(s,140+cutinTicks);step(s,[64,0]);assert.equal(p.skill,-1);assert.ok(p.form>0);
+  run(s,165+cutinTicks);step(s,[64,0]);assert.equal(p.skill,-1);assert.ok(p.form>0);
  }
  const s=ready(),p=s.players[0];p.energy=100;step(s,[2048,0]);
  run(s,formTicks-1);assert.equal(p.ultimateReady,true);assert.equal(p.form,1);
@@ -804,7 +842,7 @@ test('擒拿可破防，滑铲能避高拳，肩撞抗打，反击有空窗',()=
 });
 test('射程、落点与追击不同，命中变化不依赖绘制或设备',()=>{
  const lost=(i,j,range)=>{
-  const target=run(cast(i,j,range),150).players[1];
+  const target=run(cast(i,j,range),180).players[1];
   return target.maxHp-target.hp;
  };
  assert.equal(lost(2,2,430),0);

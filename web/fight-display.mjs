@@ -91,8 +91,11 @@ export function watchRotation(parent,online,release){
   const mobile=compact(width,height),turned=mobile&&width<height;
   const layout=mobile?width+'x'+height:'desktop';
   if(layout===previous)return;
+  // Address bars can resize the visual viewport during a two-thumb input.
+  // Drop contacts only when the axes or the control layout actually switch.
+  if(!previous||mobile!==body.classList.contains('ft-mobile')||
+     turned!==body.classList.contains('ft-turned'))release();
   previous=layout;
-  release();
   if(!mobile){clear();return}
   // Logical viewport before #ft-screen rotates clockwise around (0,0).
   // A logical (x,y) then appears at physical (width-y,x), in CSS pixels.
@@ -106,7 +109,7 @@ export function watchRotation(parent,online,release){
   fit();
  }
  // Some embedded browsers still try to zoom after rapid taps. Only the
- // arena and its controls use pointer events exclusively. Keep native
+ // arena and its controls consume direct touch input. Keep native
  // clicks, scrolling and text editing in the surrounding UI untouched.
  function preventZoom(event){
   if(body.classList.contains('ft-mobile')&&event.cancelable)event.preventDefault();

@@ -2,6 +2,8 @@
 // All physics and timers use integers. The entire match fits in a JSON snapshot.
 const LEFT=1,RIGHT=2,JUMP=4,GUARD=8,PUNCH=16,KICK=32,SPECIAL=64,CROUCH=512,PHASE=1024,FORM=2048;
 const STRIKES=PUNCH|KICK|128|256;
+const GROUND_SKILLS=128|256|SPECIAL;
+const GROUND_KEYS=GROUND_SKILLS|FORM|PHASE;
 export const arenaLeft=-242,arenaRight=1202;
 export const phaseTicks=10,phaseCooldown=72;
 const phaseSpeed=18;
@@ -10,7 +12,7 @@ export const roundSeconds=150;
 export const formTicks=10*60;
 export const formNames=['雷神剑体','风隼化身','熔钢铁躯','潮汐真身','烈焰真身','极寒真身','夜影化身','磐岩战甲','星辉圣体'];
 const burnDuration=120,burnInterval=30;
-export const finisherDuration=168;
+export const finisherDuration=192;
 export const cutinTicks=54;
 // tick counts network frames. Timed input windows and AI decisions use
 // the combat frame so a cinematic neither expires nor extends a combo.
@@ -34,6 +36,12 @@ const shot=(name,hint,type,damage,extra={})=>({...attacks.special,name,hint,type
 // launches or pushes hard, so a standing target stays in reach throughout.
 function superMove(m,hits,interval,finish){
  const end=m.start+(hits-1)*interval+(m.action==='special'?0:3);
+ // Cover the gap through the next blow, including the small extra flight
+ // time caused by pushback. The last strike keeps its own recovery window.
+ if(hits>1){
+  finish={stun:m.stun,...finish};
+  m={...m,stun:Math.max(m.stun,interval+3)};
+ }
  return {...m,gain:0,cool:0,hits,interval,finish,end,length:Math.max(m.length,end+20)};
 }
 // Round each individual bar before computing total life. Damage carries
@@ -48,55 +56,55 @@ export const styles=[
   moves:[
    punch('奔雷刺','突进长剑直刺','rush',13,{speed:15,reach:162}),
    punch('弧光斩','挑剑击飞，截击跳跃','rise',14,{height:122,reach:154,launch:10,cool:120}),
-   superMove(punch('极电剑浪','突进五连斩，末剑击退','rush',4,{start:15,reach:162,height:96,speed:18,chip:1,push:2}),5,12,{damage:8,chip:2,stun:34,push:12})]},
+   superMove(punch('极电剑浪','突进五连斩，末剑击退','rush',4,{start:15,reach:162,height:96,speed:18,chip:1,push:2}),5,20,{damage:8,chip:2,stun:34,push:12})]},
  {name:'疾风弓手',stats:stats(96,100,96,118),
   basic:basic('射箭','远程射箭，可在空中释放',{type:'arrow',speed:18,height:106,start:10,end:10,length:31,damage:7,stun:13,push:6,gain:10,stop:3}),
   moves:[
    shot('破风箭','高速破防，击退敌人','arrow',11,{height:114,speed:25,push:9,breaks:true,cool:108}),
    shot('双弦','低位双箭，截击前进','echo',7,{height:68,speed:24,end:27,length:40,stun:10,gain:9,push:4,cool:138}),
-   superMove(shot('千羽阵','三路交替，六箭连发','fan',4,{speed:21,heights:[35,95,158],push:1,chip:1}),6,10,{damage:7,push:6,stun:25})]},
+   superMove(shot('千羽阵','三路交替，六箭连发','fan',4,{speed:21,heights:[35,95,158],push:1,chip:1}),6,17,{damage:7,push:6,stun:25})]},
  {name:'铁拳斗士',stats:stats(108,105,104,96),
   basic:basic('重拳','近身重拳，迅速收招',{damage:7,length:21,link:13,stop:5}),
   moves:[
    punch('锁肘','近身擒拿，穿透防守','grab',15,{reach:94,height:96,breaks:true,push:10,cool:126}),
    punch('铆肩','硬扛来袭向前撞击','armor',13,{speed:8,push:9,length:39,cool:150}),
-   superMove(shot('震炉','近身三重炮，无视防守','blast',9,{speed:18,range:255,breaks:true,push:2,stun:21}),3,17,{damage:11,push:14,stun:28})]},
+   superMove(shot('震炉','近身三重炮，无视防守','blast',9,{speed:18,range:255,breaks:true,push:2,stun:21}),3,27,{damage:11,push:14,stun:28})]},
  {name:'潮汐武僧',stats:stats(104,96,108,102),
   basic:basic('掌击','将对手推开',{reach:130,push:8,length:23,link:15,stop:4}),
   moves:[
    punch('借浪','架招后反击近身攻击','counter',16,{action:'block',reach:182,length:24,cool:136}),
    shot('退潮线','贴地慢波封路','wave',12,{height:28,speed:7}),
-   superMove(shot('潮汐叠浪','四重浪涌，逐浪击退','echo',6,{chip:1,push:3,stun:24}),4,14,{chip:3,push:9})]},
+   superMove(shot('潮汐叠浪','四重浪涌，逐浪击退','echo',6,{chip:1,push:3,stun:24}),4,23,{chip:3,push:9})]},
  {name:'烈焰火人',stats:stats(98,116,96,100),
   basic:basic('火拳','格挡仍受少量伤害',{chip:2,start:6,end:9,length:24,link:15,stop:4}),
   moves:[
    shot('焰星','破防火弹，命中点燃','bolt',10,{speed:20,cool:92,breaks:true,burn:burnDuration}),
    punch('燃芯','突进两连拳，刷新灼烧','rush',8,{hits:2,end:15,speed:10,push:4,gain:10,length:34,cool:126,burn:burnDuration}),
-   superMove(shot('星火坠','五颗陨星，连续点燃','meteor',5,{push:2,chip:1,burn:150,stun:21}),5,13,{damage:6,push:9})]},
+   superMove(shot('星火坠','五颗陨星，连续点燃','meteor',5,{push:2,chip:1,burn:150,stun:21}),5,21,{damage:6,push:9})]},
  {name:'极寒冰人',stats:stats(105,92,110,90),
   basic:basic('冰拳','命中延长硬直',{stun:17,push:4,damage:5,start:6,end:9,length:27,link:17,stop:5}),
   moves:[
    kick('白刃扫','低位扫腿，短暂冰冻','sweep',12,{height:35,reach:167,stun:28,freeze:true}),
    shot('霜晶','冰弹命中后冻结','bolt',9,{speed:10,stun:39,push:2,cool:162,freeze:true}),
-   superMove(shot('冰川涌','贴地冰浪，冻结 2.2 秒','wave',23,{height:28,speed:21,chip:5,stun:132,push:1,freeze:true}),1,0)]},
+   superMove(shot('冰川涌','贴地冰浪，冻结 3 秒','wave',23,{height:28,speed:21,chip:5,stun:180,push:1,freeze:true}),1,0)]},
  {name:'暗影刺客',stats:stats(92,108,90,132),
   basic:basic('双刃','短刀快斩，可连三击',{reach:124,start:4,end:7,length:19,link:11,stop:4,damage:5,push:3,stun:9,gain:10}),
   moves:[
    kick('潜影','滑铲突入，避开高拳','slide',12,{height:35,speed:13}),
    shot('离影','后退拉开距离再发射','fade',11,{speed:16,cool:130}),
-   superMove(punch('暗夜追袭','突进六连刺，末击重创','rush',4,{start:10,reach:133,height:98,speed:28,chip:1,stun:14,push:2}),6,9,{damage:7,push:9,stun:18})]},
+   superMove(punch('暗夜追袭','突进六连刺，末击重创','rush',4,{start:10,reach:133,height:98,speed:28,chip:1,stun:14,push:2}),6,15,{damage:7,push:9,stun:18})]},
  {name:'岩锤卫士',stats:stats(112,100,110,76),
   basic:basic('锤击','蓄势横扫，大幅击退',{reach:175,height:96,start:12,end:17,length:36,stop:6,damage:11,chip:1,push:10,stun:17,gain:18}),
   moves:[
    punch('断层','举锤挑飞，震退对手','rise',11,{height:122,reach:146,speed:9,launch:7,push:11,length:42,cool:140}),
    kick('裂台','锤击地面，震荡前方','slam',10,{height:24,reach:258,stun:22,cool:167,length:46}),
-   superMove(punch('撼山擒','破防连擒，第三击抛飞','grab',6,{start:13,speed:24,reach:106,breaks:true,push:0,height:96,stun:23}),3,18,{damage:11,launch:12,push:13,stun:25})]},
+   superMove(punch('撼山擒','破防连擒，第三击抛飞','grab',6,{start:13,speed:24,reach:106,breaks:true,push:0,height:96,stun:23}),3,28,{damage:11,launch:12,push:13,stun:25})]},
  {name:'星辉法师',stats:stats(92,108,96,94),
   basic:basic('法击','法杖横击，中距离牵制',{reach:152,start:7,end:10,push:7,length:28,link:17,stop:5}),
   moves:[
    punch('折光','法杖双击，快速收招','flurry',6,{speed:7,hits:2,end:15,push:3,gain:9,length:23,cool:84,reach:152}),
    kick('日轮','腾空两次连击','leap',8,{speed:5,hits:2,end:19,height:48,push:3,gain:11,cool:130,length:40}),
-   superMove(shot('晨光破幕','四道光束，穿透防守','pierce',5,{speed:27,push:3,breaks:true,stun:20}),4,14,{damage:7,push:10,stun:32})]}
+   superMove(shot('晨光破幕','四道光束，穿透防守','pierce',5,{speed:27,push:3,breaks:true,stun:20}),4,23,{damage:7,push:10,stun:32})]}
 ];
 export const commandNames={
  forward:['突进拳','冲膝踢'],back:['撤步拳','迎击腿'],air:['腾空拳','飞身踢'],low:['蹲直拳','扫堂腿']
@@ -236,14 +244,21 @@ function control(s,side,keys){
  // time to choose a follow-up, never an automatic attack after a long stun.
  const moves=attackMask(p)|
   (p.ultimateReady&&p.form?SPECIAL:0)|(p.energy===100&&!p.form?FORM:0)|(p.phaseCd?0:PHASE);
- if(pressed&(moves|JUMP)){
-  p.queued=(pressed&(moves|JUMP))|(keys&(LEFT|RIGHT|CROUCH));
+ if(now>p.until)p.queued=0;
+ // A stick can cross the jump sector on the same frame as a thumb tap,
+ // or while the tap is waiting for recovery. Only J/K use jumping attacks.
+ const fresh=pressed&moves;
+ if(fresh||((pressed&JUMP)&&!(p.queued&GROUND_KEYS))){
+  const jumpBit=fresh&GROUND_KEYS?0:pressed&JUMP;
+  p.queued=fresh|jumpBit|(keys&(LEFT|RIGHT|CROUCH));
   const recovery=move?move.length-p.age:p.stun;
-  const attackBuffer=buffered&STRIKES?11:5;
+  const attackBuffer=(fresh&GROUND_SKILLS)||(buffered&STRIKES)?11:5;
   const controlBuffer=buffered&p.queued?Math.max(9,recovery):9;
   p.until=now+(p.queued&STRIKES?attackBuffer:controlBuffer);
  }
- if(now>p.until)p.queued=0;
+ // Already in a normal jump? Keep one ready skill through landing, never
+ // extend it through hit stun, a launcher or another attack.
+ if(p.y&&p.action==='jump'&&(p.queued&GROUND_SKILLS))p.until=Math.max(p.until,now+1);
  if(p.stun>0){
   p.stun--;
   if(p.stun>0)return;

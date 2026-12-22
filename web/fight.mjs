@@ -1,5 +1,5 @@
 import {introFrame,introHUD} from './fight-cutin.mjs';
-import {bindStick} from './fight-stick.mjs';
+import {bindStick,bindStrike,mergePress} from './fight-stick.mjs';
 import {watchRotation} from './fight-display.mjs';
 import {initial,step,bot,styles,barCount,roundSeconds,formNames,formTicks,finisherDuration,commandNames} from './fight-engine.mjs';
 import {palette,movesFor} from './fight-picker.mjs';
@@ -17,7 +17,7 @@ export const rules=[
  '双击左或右快速冲刺。在地面按 L 虚化，配合左右键短距离移动，可穿过对手。换边后防守方向随之改变。',
  `命中、受击和格挡积攒怒气。满怒后在地面按 O 变身 ${formTicks/60} 秒，期间按 I 可释放一次必杀。必杀出招前有 0.9 秒特写，期间双方计时暂停。变身结束，未用的必杀失效。变身时 U / H 冷却速度翻倍，不再积攒怒气。`,
  `多段必杀命中后进入霸体，连招期间仍会掉血，受到攻击不会中断出招。末次命中后特效持续 ${finisherDuration/60} 秒。冰川涌冻结 ${styles[5].moves[2].stun/60} 秒。星火坠点燃 ${styles[4].moves[2].burn/60} 秒，普通点燃 2 秒，每半秒扣 1 点体力。`,
- '手机横放即可对战。内置浏览器锁定竖屏时，画面会自动转向。拖动左侧摇杆移动，上推跳跃，下拉蹲下，斜推可跳进或蹲防。右手同时点按招式。联机按 Enter 聊天，对战继续。娱乐对局不计入赛事积分。'
+ '手机横放即可对战。左手摇杆移动、上跳或下蹲，右手同时点招。斜上和技能同时按，优先放技能。已经跳起时点可用的 U、H 或 I，落地出招。联机按 Enter 聊天，对战继续。娱乐对局不计入赛事积分。'
 ];
 export function guide(g){
  const info=(g?.styles||[]).map((id,i)=>{
@@ -135,7 +135,8 @@ function gauge(parent,side,g,faces,hero){
   if(hitName.hidden===!!mark)hitName.hidden=!mark;
   if(mark)say(hitName,'必杀 · '+mark);
   const attack=commandNames[p.variant]?.[p.action==='punch'?0:p.action==='kick'?1:-1];
-  const nextPose=s.phase!=='fight'||p.freeze?'':p.action==='phase'?'虚化':p.superArmor?'霸体':attack||
+  const pending=p.action==='jump'&&((p.queued&(128|256))||(p.queued&64&&p.ultimateReady));
+  const nextPose=s.phase!=='fight'||p.freeze?'':pending?'落地出招':p.action==='phase'?'虚化':p.superArmor?'霸体':attack||
    (p.crouch?(p.guard?'蹲防':'下蹲'):p.guard?(p.action==='walk'?'后撤防守':'防守'):'');
   if(pose!==nextPose){
    pose=nextPose;
@@ -181,7 +182,7 @@ function gauge(parent,side,g,faces,hero){
   }
  };
 }
-function controls(parent,g,blocked,poke){
+export function controls(parent,g,blocked,poke){
  const abort=new AbortController(),signal=abort.signal;
  const listen=(target,name,fn)=>target.addEventListener(name,fn,{signal});
  const held=[0,0],edge=[0,0],sources=new Map(),buttons=[...parent.querySelectorAll('.ft-pad button')];
@@ -203,29 +204,20 @@ function controls(parent,g,blocked,poke){
   const old=held.slice();
   held.fill(0);
   for(const [id,b] of sources.values())held[id]|=b;
-  for(let i=0;i<2;i++)edge[i]|=held[i]&~old[i];
+  for(let i=0;i<2;i++)edge[i]=mergePress(edge[i],old[i],held[i]);
   for(const b of buttons)b.classList.toggle('down',!!(held[b.dataset.side]&b.dataset.bit));
-  if(g.online&&held[g.side]!==old[g.side]){taps|=held[g.side]&~old[g.side];poke()}
+  if(g.online&&held[g.side]!==old[g.side]){taps=mergePress(taps,old[g.side],held[g.side]);poke()}
  }
- const sticks=Array.from(parent.querySelectorAll('.ft-stick'),el=>bindStick(el,listen,()=>blocked()||g.phase==='over',set));
+ const unavailable=()=>blocked()||g.phase==='over';
+ const contacts=[
+  ...Array.from(parent.querySelectorAll('.ft-stick'),el=>bindStick(el,listen,unavailable,set)),
+  ...buttons.map(el=>bindStrike(el,listen,unavailable,set))
+ ];
  function release(){
   sources.clear();held.fill(0);edge.fill(0);taps=0;
-  sticks.forEach(reset=>reset());
+  contacts.forEach(reset=>reset());
   buttons.forEach(b=>b.classList.remove('down'));
   if(g.online&&lastSent)poke();
- }
- for(const b of buttons){
-  listen(b,'pointerdown',e=>{
-   if(b.disabled||blocked()||e.button!==0||g.phase==='over')return;
-   e.preventDefault();b.setPointerCapture(e.pointerId);
-   set(e.pointerId,Number(b.dataset.side),Number(b.dataset.bit));
-  });
-  for(const evt of ['pointerup','pointercancel','lostpointercapture'])listen(b,evt,e=>set(e.pointerId));
-  listen(b,'contextmenu',e=>e.preventDefault());
-  listen(b,'click',e=>{
-   if(e.detail||blocked()||e.pointerType)return;
-   set(b,Number(b.dataset.side),Number(b.dataset.bit));set(b);
-  });
  }
  const editing=target=>target?.isContentEditable||target?.closest?.('input,textarea,select,dialog,[role=textbox]');
  const controlKey=e=>e.key==='Control'&&!e.code?(e.location===2?'ControlRight':'ControlLeft'):e.code;

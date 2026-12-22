@@ -589,6 +589,19 @@ async function receive(g,data,decision){
   }
  }
 }
+// A tap is removed from the local queue when sampled. On an early network
+// failure retry the exact frame once. The room deduplicates by sequence,
+// so a lost response cannot cause a second cast or consume newer touches.
+async function syncFight(g){
+ const packet=g.view.packet();
+ try{return await request(g,'sync',packet)}
+ catch(err){
+  if(current!==g||g.writing||g.phase!=='playing'||document.hidden||
+    !(packet.taps&~(1|2|512))||performance.now()-g.lastSync>250||
+    (err.status&&err.status!==409&&err.status<500))throw err;
+  return request(g,'sync',packet);
+ }
+}
 function poll(g,immediate=false){
  if(current!==g)return;
  if(g.kind==='fight'&&g.phase==='playing'){
@@ -600,7 +613,7 @@ function poll(g,immediate=false){
    if(current!==g||g.writing||g.reading)return;
    g.reading=true;g.lastSync=performance.now();
    try{
-    const data=await request(g,'sync',g.view.packet());
+    const data=await syncFight(g);
     data.latency=(performance.now()-g.lastSync)*.5;
     await receive(g,data);
    }catch(err){

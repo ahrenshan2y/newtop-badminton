@@ -207,12 +207,14 @@ try{
   assert.equal(state.players[0].ultimateReady,false);
   assert.deepEqual(state.players.map(p=>p.form),[formTicks-89,0]);
   // Reconnect mid-combo, then wait for the fifth strike and its stun.
-  assert.equal(state.players[0].contacts,4);
+  assert.equal(state.players[0].contacts,3);
   assert.equal(state.players[0].superArmor,true);
   assert.deepEqual((await enter(code)).state,state);
   await checkFrame(1000,[0,0]);
   assert.equal(state.players[0].contacts,5);
   assert.equal(state.players[0].superArmor,false);
+  assert.ok(state.players[1].stun>0);
+  await checkFrame(500,[0,0]);
   assert.equal(state.players[1].stun,0);
   await sync(code,1,{seq:1,mask:0,taps:2048});
   await checkFrame(50,[0,2048]);
@@ -227,18 +229,19 @@ try{
   const [a,b]=state.players;
   assert.equal(a.skill,0);assert.equal(b.skill,2);
   assert.ok(state.players.every(p=>!p.ultimateReady));
-  assert.equal(b.form-a.form,150);
+  assert.equal(b.form-a.form,180);
   const cool=a.cool[0];await checkFrame(400,[0,0]);
   assert.equal(a.cool[0],cool-48);assert.equal(a.energy+b.energy,0);
   assert.deepEqual((await enter(code)).state,state);
-  // Activation ticks are 150 frames apart. Test the exact second at which
+  // Activation ticks are 180 frames apart. Test the exact second at which
   // each side loses its form, including a reconnect between expirations.
-  for(let second=3;second<10;second++)await checkFrame(1000,[0,0]);
-  assert.deepEqual([a.form,b.form],[1,151]);
+  await checkFrame(500,[0,0]);
+  for(let second=4;second<10;second++)await checkFrame(1000,[0,0]);
+  assert.deepEqual([a.form,b.form],[1,181]);
   await checkFrame(50,[0,0]);
-  assert.deepEqual([a.form,b.form],[0,148]);
+  assert.deepEqual([a.form,b.form],[0,178]);
   assert.deepEqual((await enter(code)).state,state);
-  await checkFrame(1000,[0,0]);await checkFrame(750,[0,0]);await checkFrame(700,[0,0]);
+  await checkFrame(1000,[0,0]);await checkFrame(1000,[0,0]);await checkFrame(950,[0,0]);
   assert.equal(b.form,1);
   await checkFrame(50,[0,0]);
   assert.equal(b.form,0);
@@ -313,6 +316,18 @@ try{
   assert.equal(full.inputs[0],4095);
   assert.equal(full.taps[0],4095);
  });
+ await check('双端斜上滑动同时点技能，重试同一包只出招一次',async()=>{
+  const {code}=await open(),{state}=await ready(code);
+  const packets=[{seq:5,mask:2,taps:4|128},{seq:9,mask:1,taps:4|256}];
+  for(const side of [0,1])await sync(code,side,packets[side]);
+  now+=17;step(state,[2|4|128,1|4|256]);
+  for(const side of [0,1]){
+   const snapshot=await sync(code,side,packets[side]);
+   assert.deepEqual(snapshot.state,state);
+   assert.deepEqual(snapshot.taps,[0,0]);
+   assert.equal(state.players[side].skill,side);assert.equal(state.players[side].y,0);
+  }
+ });
  await check('联机虚化穿身换边和方向出招可重连，双端仍与本地一致',async()=>{
   const {code}=await open();
   await ready(code);
@@ -356,7 +371,8 @@ try{
   assert.equal(first.skill,2);assert.equal(first.ultimateReady,false);
   now+=900;await sync(code,1);
   now+=1000;await sync(code,1);
-  now+=1000;
+  now+=1000;await sync(code,1);
+  now+=500;
   await sync(code,0,{seq:5,mask:0,taps:64,ultimateReady:true,energy:100});
   now+=100;
   const second=(await sync(code,1)).state.players[0];
