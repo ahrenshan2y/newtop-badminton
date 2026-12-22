@@ -122,7 +122,7 @@ test('加宽后的两端都能碰撞、射击和反向移动，出生点不变',
   const edge=dir===1?arenaRight:arenaLeft;
   b.x=edge;a.x=edge-dir*186;
   step(s,[16,0]);run(s,24);
-  assert.equal(b.hp,b.maxHp-8);assert.equal(b.x,edge);
+  assert.equal(b.hp,b.maxHp-10);assert.equal(b.x,edge);
   run(s,60,[dir===1?2:1,0]);
   assert.equal(b.x,edge);assert.equal(a.x,edge-dir*62);
   run(s,14,[dir===1?1:2,dir===1?1:2]);
@@ -182,7 +182,7 @@ test('虚化接技能时上推不会顶掉指令，跳起后点按则落地出�
 test('连续极快交替按键不储存攻击，松开后再按能正常出腿',()=>{
  const s=ready(80,[6,0]),[a,b]=s.players;
  for(let f=0;f<90;f++)step(s,[[16,32,128,256][f%4],0]);
- assert.equal(b.hp,b.maxHp-5);assert.equal(a.action,'idle');
+ assert.equal(b.hp,b.maxHp-6);assert.equal(a.action,'idle');
  assert.equal(a.queued,0);assert.equal(a.buffered,0);assert.deepEqual(a.cool,[0,0]);
  run(s,6);step(s,[32,0]);assert.equal(a.action,'kick');
 });
@@ -194,7 +194,7 @@ test('双刃按节奏三连，第四次必须等收招；挥空不能提前接�
   if(a.action==='punch'&&a.age===0)starts.push([t,a.chain]);
  }
  assert.deepEqual(starts,[[0,1],[15,2],[30,3]]);
- assert.equal(b.hp,b.maxHp-15);
+ assert.equal(b.hp,b.maxHp-18);
  const miss=ready(450,[6,0]);step(miss,[16,0]);run(miss,9);step(miss,[16,0]);
  run(miss,15);assert.equal(miss.players[0].action,'idle');
  assert.equal(miss.players[0].combo,0);
@@ -924,7 +924,7 @@ test('擒拿可破防，滑铲能避高拳，肩撞抗打，反击有空窗',()=
  const grab=cast(2,0,80,8);
  run(grab,42,[0,8]);assert.equal(grab.players[1].hp,grab.players[1].maxHp-16);
  const slip=cast(6,0,80,16);
- run(slip,18);assert.equal(slip.players[0].hp,slip.players[0].maxHp);assert.equal(slip.players[1].hp,slip.players[1].maxHp-13);
+ run(slip,18);assert.equal(slip.players[0].hp,slip.players[0].maxHp);assert.equal(slip.players[1].hp,slip.players[1].maxHp-17);
  const armor=ready(80,[2,0]);step(armor,[0,16]);step(armor,[256,0]);
  run(armor,8);assert.equal(armor.players[0].hp,armor.players[0].maxHp-3);assert.equal(armor.players[0].action,'punch');
  const counter=cast(3,0);
@@ -1182,7 +1182,7 @@ test('霜晶短冻后减速且能还手，冰棱挑空',()=>{
   if(slot===3)assert.ok(q.push>10);
   if(slot===1){
    assert.equal(q.chill,90);run(s,17);assert.equal(q.freeze,1);step(s);assert.equal(q.freeze,0);run(s,7);
-   const x=q.x;run(s,10,[0,2]);assert.ok(q.x-x>=40&&q.x-x<=41);
+   const x=q.x;run(s,10,[0,2]);assert.ok(q.x-x===42);
    step(s,[0,16]);assert.equal(q.action,'punch');run(s,60);assert.equal(q.chill,0);
   }
  }
@@ -1201,7 +1201,7 @@ test('弓手双向破弹，箭继续命中，冷却期间双方弹体各自生�
   const keys=side?[id===4?128:256,16]:[16,id===4?128:256];
   step(s,keys);
   for(let i=0;i<30&&!a.pierceCd;i++)step(s);
-  assert.equal(a.pierceCd,120);assert.equal(s.shots.length,1);
+  assert.equal(a.pierceCd,60);assert.equal(s.shots.length,1);
   assert.ok(s.shots[0].pierced);assert.equal(s.effects.at(-1).kind,'pierce');
   const copy=JSON.parse(JSON.stringify(s));
   run(s,40);run(copy,40);assert.deepEqual(s,copy);
@@ -1314,6 +1314,28 @@ test('锁肘双向贴墙抓摔，落地仅扣血一次，半途重连及致命�
    assert.equal(q.action,'idle');assert.equal(q.hp,84);
   }
  }
+});
+test('借浪、折光和潜影能应对普通冰火弹，收招后仍能受击',()=>{
+ for(const id of [3,6,8])for(const caster of [4,5]){
+  const s=ready(300,[id,caster]),p=s.players[0];
+  step(s,[0,caster===4?128:256]);run(s,10);step(s,[128,0]);run(s,22);
+  assert.equal(p.hp,p.maxHp);assert.equal(p.freeze+p.burn,0);
+  run(s,50);step(s,[0,caster===4?128:256]);run(s,40);assert.ok(p.hp<p.maxHp);
+ }
+});
+test('破风箭穿透焰星和霜晶，与平射共享破弹冷却',()=>{
+ for(const id of [4,5]){
+  const s=ready(460,[1,id]),[a,b]=s.players;
+  step(s,[128,id===4?128:256]);run(s,35);
+  assert.ok(a.pierceCd>0&&b.hp<b.maxHp);assert.equal(a.hp,a.maxHp);
+ }
+});
+test('打盾获得有限怒气，陪练保留必杀',()=>{
+ const s=ready(90,[0,5]),[a,b]=s.players;
+ step(s,[16,128]);run(s,10);assert.equal(a.energy,8);assert.equal(b.hp,b.maxHp);
+ a.form=200;a.ultimateReady=true;
+ for(let i=0;i<100;i++)step(s,[bot(s,0),0]);
+ assert.ok(a.ultimateReady&&b.shield);
 });
 test('九人各一招半秒冷却，松开重按可再发，长按不连发',()=>{
  for(const [id,style] of styles.entries()){
