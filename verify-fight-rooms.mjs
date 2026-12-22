@@ -231,7 +231,7 @@ try{
   assert.ok(state.players.every(p=>!p.ultimateReady));
   assert.equal(b.form-a.form,180);
   const cool=a.cool[0];await checkFrame(400,[0,0]);
-  assert.equal(a.cool[0],cool-48);assert.equal(a.energy+b.energy,0);
+  assert.equal(a.cool[0],Math.max(0,cool-48));assert.equal(a.energy+b.energy,0);
   assert.deepEqual((await enter(code)).state,state);
   // Activation ticks are 180 frames apart. Test the exact second at which
   // each side loses its form, including a reconnect between expirations.

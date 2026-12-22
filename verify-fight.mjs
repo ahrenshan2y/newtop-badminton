@@ -606,7 +606,7 @@ test('形态内 U 和 H 都能使用且冷却加倍，结束后按原值回怒',
  run(s,165);
  step(s,[128,0]);assert.equal(a.skill,0);assert.equal(a.cool[0],styles[0].moves[0].cool);
  run(s,33);step(s,[256,0]);assert.equal(a.skill,1);
- assert.deepEqual(a.cool,[styles[0].moves[0].cool-68,styles[0].moves[1].cool]);
+ assert.deepEqual(a.cool,[Math.max(0,styles[0].moves[0].cool-68),styles[0].moves[1].cool]);
  run(s,16);assert.equal(a.cool[0],0);assert.equal(a.energy,0);
  assert.equal(a.cool[1],styles[0].moves[1].cool-32);
  run(s,a.form-1);a.cool=[3,1];
@@ -814,12 +814,12 @@ test('雷切的挑剑判定高于第一斩，锻钢连打只在末拳破防',()=
  assert.deepEqual(heights,[69,110]);assert.deepEqual(kinds,['guard','hit']);
 });
 test('技能冷却独立，换局保留流派并恢复技能',()=>{
- const s=cast(6,0,410),p=s.players[0];
+ const s=cast(5,0,410),p=s.players[0];
  run(s,45);step(s,[128,0]);assert.equal(p.skill,-1);
  step(s,[256,0]);assert.equal(p.skill,1);
- assert.ok(p.cool[1]>p.cool[0]&&p.cool[0]>0);
+ assert.ok(p.cool[0]>p.cool[1]&&p.cool[1]>0);
  s.clock=1;step(s);run(s,s.wait);
- assert.deepEqual(s.players.map(p=>p.style),[6,0]);
+ assert.deepEqual(s.players.map(p=>p.style),[5,0]);
  assert.deepEqual(s.players[0].cool,[0,0]);
  assert.deepEqual(initial([10,null]).players.map(p=>p.style),[0,1]);
 });
@@ -1162,14 +1162,14 @@ test('弓手近战 U 两段、H 挑空，切换不改出手招式及冷却',()=>
   const move=styles[1].closeMoves[j];
   assert.equal(moveFor(p),move);
   step(s);step(s,[16384,0]);assert.equal(p.closeBow,false);
-  assert.equal(moveFor(p),move);assert.ok(p.cool[j]>0);
+  assert.equal(moveFor(p),move);assert.equal(p.cool[j],move.cool-2);
   let hits=0;
   for(let i=0;i<32;i++){
    step(s);assert.equal(s.shots.length,0);
    if(s.effects.some(e=>e.age===0&&e.kind==='hit'))hits++;
   }
   assert.equal(hits,j?1:2);if(j)assert.ok(q.flight);
-  run(s,25);step(s,[key,0]);assert.equal(p.skill,-1);
+  run(s,25);step(s,[key,0]);assert.equal(p.skill,j?-1:0);
   run(s,150);step(s,[key,0]);assert.equal(moveFor(p),styles[1].moves[j]);
  }
 });
@@ -1292,7 +1292,7 @@ test('铁拳 H 抗打突进双向贴身，命中可接 U，贴墙不越位',()=>
   assert.ok((q.x-p.x)*p.dir>=62&&(q.x-p.x)*p.dir<=92);
   step(s,input(128));run(s,14);
   assert.equal(p.skill,0);assert.ok(p.grip);run(s,35);assert.equal(p.combo,2);
-  assert.ok(p.cool[1]>0);
+  assert.equal(p.cool[1],0);assert.ok(p.cool[0]>0);
  }
 });
 test('锁肘双向贴墙抓摔，落地仅扣血一次，半途重连及致命摔均正常',()=>{
@@ -1312,6 +1312,21 @@ test('锁肘双向贴墙抓摔，落地仅扣血一次，半途重连及致命�
   if(hp>1){
    assert.equal(s.hitstop,10);run(s,55);
    assert.equal(q.action,'idle');assert.equal(q.hp,84);
+  }
+ }
+});
+test('九人各一招半秒冷却，松开重按可再发，长按不连发',()=>{
+ for(const [id,style] of styles.entries()){
+  const slot=[0,0,1,1,0,1,0,1,0][id],key=128<<slot;
+  for(const close of style.closeMoves?[false,true]:[false]){
+   const s=ready(740,[id,0]),p=s.players[0];
+   if(close)p.closeBow=true;
+   const moves=close?style.closeMoves:style.moves;
+   assert.equal(moves.slice(0,2).filter(m=>m.cool===30).length,1);
+   step(s,[key,0]);assert.equal(p.cool[slot],30,moves[slot].name);
+   run(s,29);assert.equal(p.cool[slot],1);
+   step(s,[key,0]);assert.equal(p.cool[slot],30,moves[slot].name);
+   run(s,65,[key,0]);assert.equal(p.cool[slot],0);assert.equal(p.skill,-1);
   }
  }
 });

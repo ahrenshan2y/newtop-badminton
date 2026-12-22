@@ -64,18 +64,18 @@ export const styles=[
    superMove(punch('极电剑浪','突进七连斩，末剑击退','rush',3,{start:15,reach:162,height:96,speed:18,chip:1,push:2}),7,11,{damage:6,chip:2,stun:34,push:12})]},
  {name:'疾风弓手',stats:stats(96,100,96,118),
   closeMoves:[
-   sequence(punch('穿风撞','踏步弓撞，反手横扫击退','bowRush',6,{start:7,reach:132,height:96,speed:14,chip:1,push:1,gain:8,cool:108}),2,10,{damage:9,push:9,height:114}),
+   sequence(punch('穿风撞','踏步弓撞，反手横扫击退','bowRush',6,{start:7,reach:132,height:96,speed:14,chip:1,push:1,gain:8}),2,10,{damage:9,push:9,height:114}),
    punch('弦月挑','压低弓梢上挑，浮空可接拳追击','bowRise',13,{start:9,end:14,length:36,reach:148,height:107,speed:4,launch:10,cool:138})],
   basic:basic('射箭','平射可穿透普通火弹或冰弹，破弹冷却 2 秒',{type:'arrow',speed:23,height:106,start:9,end:9,length:30,damage:8,stun:13,push:6,gain:10,stop:3}),
   moves:[
-   shot('破风箭','高速破防，击退敌人','arrow',11,{height:114,speed:25,push:9,breaks:true,cool:108}),
+   shot('破风箭','高速破防，击退敌人','arrow',11,{height:114,speed:25,push:9,breaks:true}),
    shot('双弦','低位双箭，截击前进','echo',7,{height:68,speed:24,end:27,length:40,stun:10,gain:9,push:4,cool:138}),
    superMove(shot('千羽阵','三路交替，八箭连发','fan',3,{speed:21,heights:[35,95,158],push:1,chip:1}),8,11,{damage:6,push:6,stun:25})]},
  {name:'铁拳斗士',stats:stats(108,105,110,96),
   basic:basic('重拳','近身重拳，迅速收招',{damage:7,length:21,link:13,stop:5}),
   moves:[
    punch('锁肘','扣住对手抡起砸地，破防倒地','grab',15,{reach:94,height:96,breaks:true,push:0,cool:126,elbow:true}),
-   punch('铆肩','抗打突进到对手面前，肩撞后可接锁肘','armor',13,{speed:55,reach:92,end:11,height:103,push:3,length:29,cool:150,approach:true}),
+   punch('铆肩','抗打突进到对手面前，肩撞后可接锁肘','armor',13,{speed:55,reach:92,end:11,height:103,push:3,length:29,approach:true}),
    superMove(punch('大力冲拳','全场冲刺挑空，落下时重拳轰飞','powerPunch',12,{start:23,speed:82,reach:146,height:96,chip:2,push:0,launch:15,stun:21}),2,36,{damage:17,height:101,heavy:true,force:24,stun:28})]},
  {name:'潮汐武僧',stats:stats(104,96,108,102),
   basic:basic('掌击','将对手推开',{reach:130,push:8,length:23,link:15,stop:4}),
@@ -86,14 +86,14 @@ export const styles=[
  {name:'烈焰火人',stats:stats(101,116,101,103),
   basic:basic('火拳','格挡仍受少量伤害',{chip:2,start:6,end:9,length:24,link:15,stop:4}),
   moves:[
-   shot('焰星','破防火弹，命中点燃','bolt',10,{start:8,end:8,length:28,speed:20,cool:31,breaks:true,burn:burnDuration}),
+   shot('焰星','破防火弹，命中点燃','bolt',10,{start:8,end:8,length:28,speed:20,breaks:true,burn:burnDuration}),
    punch('燃芯','突进两连拳，刷新灼烧','rush',8,{hits:2,end:15,speed:10,push:4,gain:10,length:34,cool:126,burn:burnDuration}),
    superMove(punch('火拳冲击','聚火突进，六拳连打后爆燃击飞','fireRush',3.5,{start:16,speed:30,reach:147,height:104,push:2,chip:1,burn:150,stun:21}),7,12,{damage:6,heavy:true,launch:10,force:17,push:9})]},
  {name:'极寒冰人',stats:stats(105,92,110,90),
   basic:basic('冰拳','命中延长硬直',{stun:17,push:4,damage:5,start:6,end:9,length:27,link:17,stop:5}),
   moves:[
    {name:'冰层防御',hint:'持续 3 秒，挡下所有攻击，包括投技与必杀',action:'block',type:'shield',start:0,end:7,length:8,shield:180,cool:600,reach:0},
-   shot('霜晶','短冻 0.3 秒，寒霜减速 25% 共 1.5 秒','bolt',9,{start:8,end:8,length:31,speed:16,stun:18,push:2,cool:35,chill:90,freeze:true}),
+   shot('霜晶','短冻 0.3 秒，寒霜减速 25% 共 1.5 秒','bolt',9,{start:8,end:8,length:31,speed:16,stun:18,push:2,chill:90,freeze:true}),
    superMove(shot('冰川涌','三重冰浪，冻结 3 秒','wave',7,{height:28,speed:21,chip:1,stun:180,push:1,freeze:true}),3,18,{damage:10,chip:3})]},
  {name:'暗影刺客',stats:stats(92,108,90,132),
   basic:basic('双刃','短刀快斩，可连三击',{reach:124,start:4,end:7,length:19,link:11,stop:4,damage:5,push:3,stun:9,gain:10}),
@@ -105,12 +105,12 @@ export const styles=[
   basic:basic('锤击','蓄势横扫，大幅击退',{reach:175,height:96,start:12,end:17,length:36,stop:6,damage:11,chip:1,push:10,stun:17,gain:18}),
   moves:[
    punch('断层','举锤挑飞，震退对手','rise',11,{height:122,reach:146,speed:9,launch:7,push:11,length:42,cool:140}),
-   kick('裂台','锤击地面，震荡前方','slam',10,{height:24,reach:258,stun:22,cool:167,length:46}),
+   kick('裂台','锤击地面，震荡前方','slam',10,{height:24,reach:258,stun:22,length:46}),
    superMove(punch('撼山擒','破防连擒，第四击抛飞','grab',5,{start:13,speed:24,reach:106,breaks:true,push:0,height:96,stun:23}),4,17,{damage:8,launch:12,push:13,stun:25})]},
  {name:'星辉法师',stats:stats(92,108,96,94),
   basic:basic('法击','法杖横击，中距离牵制',{reach:152,start:7,end:10,push:7,length:28,link:17,stop:5}),
   moves:[
-   punch('折光','法杖双击，快速收招','flurry',6,{speed:7,hits:2,end:15,push:3,gain:9,length:23,cool:84,reach:152}),
+   punch('折光','法杖双击，快速收招','flurry',6,{speed:7,hits:2,end:15,push:3,gain:9,length:23,reach:152}),
    kick('日轮','腾空两次连击','leap',8,{speed:5,hits:2,end:19,height:48,push:3,gain:11,cool:130,length:40}),
    superMove(shot('晨光破幕','六道光束，穿透防守','pierce',3,{speed:27,push:3,breaks:true,stun:20}),6,11,{damage:7,push:10,stun:32})]}
 ];
@@ -138,10 +138,17 @@ const techniques=[
 ];
 // Only this route may cancel a clean hit early. A block, armored contact
 // or whiff leaves time for retaliation. Keep one source for the move book.
+const quickCooldown=30; // 60 Hz
 const followUps=[3,3,3,3,4,3,3,1,0];
 styles.forEach((style,i)=>{
  style.moves.push(...techniques[i]);
  style.follow=followUps[i];
+ const slot=[0,0,1,1,0,1,0,1,0][i];
+ for(const move of [style.moves[slot],style.closeMoves?.[slot]]){
+  if(!move)continue;
+  move.cool=quickCooldown;
+  move.hint='0.5s · '+move.hint;
+ }
 });
 export const commandNames={
  forward:['突进拳','冲膝踢'],back:['撤步拳','专属挑空'],air:['腾空拳','飞身踢'],low:['蹲直拳','扫堂腿']
@@ -469,7 +476,9 @@ function control(s,side,keys){
  const superCancel=route===2&&p.skill!==2&&p.clean&&p.landed&&!p.y&&move&&p.age>=p.contactAt+2;
  const flourishCancel=move?.flourish&&p.age>=move.length-move.flourish&&(intent||p.queued&JUMP);
  const shoulderLink=move?.approach&&p.clean&&p.landed&&route===0&&p.age>=p.contactAt+5;
- const cancel=shoulderLink||flourishCancel||superCancel||p.skill===-1&&!p.variant&&p.action==='punch'&&p.age<move.length&&
+ // A fresh press after cooldown can skip the cosmetic recovery tail.
+ const repeatQuick=route>=0&&route===p.skill&&move?.cool===quickCooldown&&p.age>move.end&&!p.y;
+ const cancel=repeatQuick||shoulderLink||flourishCancel||superCancel||p.skill===-1&&!p.variant&&p.action==='punch'&&p.age<move.length&&
   (route===styles[p.style].follow?p.linkAt>0&&p.age>=p.linkAt:
    p.landed&&p.age>=move.link&&((intent&(KICK|GROUND_SKILLS))||(intent&PUNCH&&p.chain<(p.style===6?3:2))));
  const missed=move?.type==='powerPunch'&&!p.clean&&p.age>=move.start+19;
@@ -528,7 +537,7 @@ function control(s,side,keys){
   else if(pursuit)p.variant=intent===KICK?'drive':'lift';
   else if(grab)p.variant='throw';
   else if(!skill)p.variant=airborne?'air':(keys|p.queued)&CROUCH?'low':steer===p.dir?'forward':steer?'back':'';
-  p.chain=cancel?p.chain+1:1;
+  p.chain=cancel&&!repeatQuick?p.chain+1:1;
   p.action=action;p.age=0;
   if(p.style===1)p.bash=!!(p.closeBow&&!skill&&!grab&&!pursuit&&!launcher&&action==='punch');
   p.queued=0;p.landed=p.clean=false;p.contacts=0;p.contactAt=0;p.linkAt=0;
