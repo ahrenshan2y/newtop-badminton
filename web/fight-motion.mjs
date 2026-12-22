@@ -446,11 +446,11 @@ function archery(q,a,move,variant){
  let pull=0,loose=0,height=move.height??96;
  for(let i=0;i<count;i++){
   const at=release+i*interval;
-  pull=Math.max(pull,pulse(a,i?at-interval+4:1,at-1,at+.35,at+5));
+  pull=Math.max(pull,pulse(a,i?at-interval+3:0,at-3,at+.12,at+3));
   loose=Math.max(loose,pulse(a,at,at+1.6,at+2,at+6));
   if(fan)height=mix(height,fan[i%fan.length],ease(a,at-interval+1,at-1));
  }
- const hold=pulse(a,0,release-2,last+4,last+14);
+ const hold=pulse(a,0,release-3,last+4,last+14);
  const low=variant==='low'||!fan&&height<=40,flying=variant==='air';
  const retreat=variant==='back'||move.type==='fade',rush=variant==='forward';
  // On the low lane drop the hips and cant the bow clear of the floor.
@@ -465,7 +465,7 @@ function archery(q,a,move,variant){
   {back:[-45,17,14],backToe:-.86,lead:[23,9,-16]});
  layer(q,hold,{x:retreat?-9:-1,h,lean,turn:.75,twist:.37,yaw:1.38,
   lead:flying?[30,63,-13]:[rush?46:36,9,-13],bow:1.57,tip:low?-2.36:Math.min(level,0)*.56-1.18*drop,
-  front:[grip,y,-2],rear:[grip-mix(22,65,pull),y,8]});
+  front:[grip,y,-2],rear:[grip-mix(14,79,pull),y,8]});
  if(variant)layer(q,hold,{back:flying?[-24,41,12]:[rush?-41:-26,retreat?9:15,12],
   backToe:retreat?-.38:-.78,nod:low?-.15:.07});
  layer(q,loose,{rear:[-13,y+4,16],bow:1.42,lean:fan?lean-.065:-.024,tilt:.05});
@@ -730,7 +730,14 @@ function action(q,p,id,a,air){
   if(move&&(variant||move.type==='retreat'))directionalKick(q,id,a,move,variant||'back');
   else kick(q,id,a,move,air);
  }else if(move&&(name==='punch'||name==='special')){
-  if(id===1)archery(q,a,move,variant);
+  if(move.type==='bowStrike'){
+   const low=variant==='low',up=variant==='back',airborne=variant==='air';
+   const f=a-move.start;
+   layer(q,pulse(f,-9,-3,-2,1),{turn:1.55,twist:1.84,front:[6,6,-29],rear:[-32,15,12],bow:up?-.33:2.4});
+   layer(q,pulse(f,-3,0,3,14),{x:12,h:low?40:76,lean:up?-.16:low?.68:.38,
+    turn:.7,twist:.24,lead:airborne?[38,48,-12]:[49,10,-16],
+    front:[56,low?-36:up?2:airborne?-49:-17,-8],rear:[-15,-22,27],bow:low?.18:up?.88:airborne?-.54:.39});
+  }else if(id===1)archery(q,a,move,variant);
   else{
    strike(q,p,id,a,move,air);
    if(variant)directionalPunch(q,id,a,move,variant);
@@ -812,6 +819,8 @@ export function skeleton(p,t,preview=false,memory){
   const air=ease(p.y||0,0,50);
   if(p.action!=='idle')ready(q,id,1);
   travel(q,p,id,age,air);
+  if(id===1&&p.closeBow&&(p.action==='idle'||p.action==='walk'))
+   layer(q,.92,{h:71,lean:.19,front:[36,-25,-18],rear:[10,-12,14],bow:.47,twist:1.23});
   action(q,p,id,age,air);
  }
  // Only the renderer retains a short history. Snapshots and contact

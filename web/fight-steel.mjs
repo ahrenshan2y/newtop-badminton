@@ -51,10 +51,12 @@ function forge(c,x,y,u,v,short,limit,t,active){
   c.fillStyle='#f9ecc4';c.fillRect(.5,-4,1.6,3);
  }
  c.restore();
+ if(!short)return [x+.33*len*dx/Math.hypot(dx,dy),y+.33*len*dy/Math.hypot(dx,dy),x+len*dx/Math.hypot(dx,dy),y+len*dy/Math.hypot(dx,dy)];
 }
 export function blades(c,id,frame,floor,t,active){
  const points=(id===0?longsword:daggers)[frame];
  for(let i=0;i<points.length;i+=4){
-  forge(c,points[i],points[i+1],points[i+2],points[i+3],id===6,floor,t,active);
+  const edge=forge(c,points[i],points[i+1],points[i+2],points[i+3],id===6,floor,t,active);
+  if(edge)return edge;
  }
 }

@@ -166,7 +166,8 @@ async function fighterName(DB,playerId,name,waiting){
 const fightClock=previous=>({at:Date.now()*60,expires:[0,0],seq:previous?.seq||[-1,-1]});
 function validControls({mask,taps,seq}){
  if(mask===undefined&&taps===undefined&&seq===undefined)return true;
- return duelInt(mask,0,4095)&&(taps===undefined||duelInt(taps,0,4095))&&Number.isSafeInteger(seq)&&seq>=0;
+ const validFightBits=n=>duelInt(n,0,20479)&&!(n&12288);
+ return validFightBits(mask)&&(taps===undefined||validFightBits(taps))&&Number.isSafeInteger(seq)&&seq>=0;
 }
 function clearFightControls(game){
  game.inputs=[0,0];game.taps=[0,0];game.state.hitstop=0;game.state.cutin=null;

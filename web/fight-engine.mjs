@@ -83,14 +83,14 @@ export const styles=[
  {name:'烈焰火人',stats:stats(101,116,96,103),
   basic:basic('火拳','格挡仍受少量伤害',{chip:2,start:6,end:9,length:24,link:15,stop:4}),
   moves:[
-   shot('焰星','破防火弹，命中点燃','bolt',10,{speed:20,cool:92,breaks:true,burn:burnDuration}),
+   shot('焰星','破防火弹，命中点燃','bolt',10,{start:8,end:8,length:28,speed:20,cool:31,breaks:true,burn:burnDuration}),
    punch('燃芯','突进两连拳，刷新灼烧','rush',8,{hits:2,end:15,speed:10,push:4,gain:10,length:34,cool:126,burn:burnDuration}),
    superMove(shot('星火坠','七颗陨星，连续点燃','meteor',3.5,{push:2,chip:1,burn:150,stun:21}),7,12,{damage:6,push:9})]},
  {name:'极寒冰人',stats:stats(105,92,110,90),
   basic:basic('冰拳','命中延长硬直',{stun:17,push:4,damage:5,start:6,end:9,length:27,link:17,stop:5}),
   moves:[
    kick('白刃扫','低位扫腿，短暂冰冻','sweep',12,{height:35,reach:167,stun:28,freeze:true}),
-   shot('霜晶','冰弹命中后冻结','bolt',9,{speed:10,stun:39,push:2,cool:162,freeze:true}),
+   shot('霜晶','冰弹命中后冻结','bolt',9,{start:8,end:8,length:31,speed:16,stun:23,push:2,cool:35,freeze:true}),
    superMove(shot('冰川涌','三重冰浪，冻结 3 秒','wave',7,{height:28,speed:21,chip:1,stun:180,push:1,freeze:true}),3,18,{damage:10,chip:3})]},
  {name:'暗影刺客',stats:stats(92,108,90,132),
   basic:basic('双刃','短刀快斩，可连三击',{reach:124,start:4,end:7,length:19,link:11,stop:4,damage:5,push:3,stun:9,gain:10}),
@@ -227,7 +227,13 @@ export function poseAge(m,t){
  return m.end+(t-m.end)*(1-m.flourish/(m.length-m.end));
 }
 const legacyBlade=shot('极电剑浪','','bolt',24,{gain:0,chip:6,stun:34,push:12});
+const bowBlows=Object.fromEntries([
+ ['','弓背横击',117,104,6,8],['forward','踏步弓撞',145,97,8,10],
+ ['back','回身弓挑',136,125,7,8],['air','落弓击',126,43,7,8],['low','弓梢扫',124,37,6,7]
+].map(([key,name,reach,height,start,damage])=>[key,{...attacks.punch,name,action:'punch',
+ type:'bowStrike',reach,height,start,end:start+5,damage,length:25,link:15,stop:5}]));
 export function moveFor(p){
+ if(p.style===1&&p.bash&&p.action==='punch'&&p.skill<0&&Object.hasOwn(bowBlows,p.variant))return bowBlows[p.variant];
  if(p.variant==='launcher'||p.variant==='back'&&p.action==='kick')return styles[p.style].launcher;
  if(p.style===0&&p.action==='special'&&p.skill===2)return legacyBlade;
  if(p.skill>=0)return styles[p.style].moves[p.skill];
@@ -321,7 +327,7 @@ const skillIndex=intent=>intent&SPECIAL?2:intent&128?0:intent&256?1:intent&QUART
 // A key down is one attack, even during impact. Ignore overlapping presses
 // less than 100 ms apart instead of turning a flurry into a stored combo.
 function press(s,p,keys){
- keys&=4095;
+ keys&=4095|16384;
  let edge=keys&~p.keys;
  p.keys=keys;
  const now=combatTick(s);
@@ -360,6 +366,8 @@ function control(s,side,keys){
  const now=combatTick(s);
  const buffered=p.buffered;
  const pressed=press(s,p,keys)|buffered;
+ // Snapshot stance at attack startup. Switching never converts a flying arrow.
+ if(p.style===1&&pressed&16384)p.closeBow=!p.closeBow;
  keys|=buffered;
  p.buffered=0;
  const dx=Number(!!(keys&RIGHT))-Number(!!(keys&LEFT));
@@ -505,6 +513,7 @@ function control(s,side,keys){
   else if(!skill)p.variant=airborne?'air':(keys|p.queued)&CROUCH?'low':steer===p.dir?'forward':steer?'back':'';
   p.chain=cancel?p.chain+1:1;
   p.action=action;p.age=0;
+  if(p.style===1)p.bash=!!(p.closeBow&&!skill&&!grab&&!pursuit&&!launcher&&action==='punch');
   p.queued=0;p.landed=p.clean=false;p.contacts=0;p.contactAt=0;p.linkAt=0;
   if(skill){
    p.skill=index;
@@ -736,7 +745,7 @@ function hit(s,{side,dir,y,move,skill=-1,last,blocked,armor,index,released,age})
   // Contact belongs to this swing only. In particular a distant arrow
   // fired on the previous attack cannot unlock a later, unrelated shot.
   const style=styles[attacker.style];
-  if(move===style.basic&&moveFor(attacker)===move&&!attacker.y&&!target.y&&
+  if((move===style.basic||move.type==='bowStrike')&&moveFor(attacker)===move&&!attacker.y&&!target.y&&
    (move.type!=='arrow'||attacker.age===move.start+age-1)){
    const next=style.moves[style.follow];
    // Keep the impact pose before cancelling recovery. Leave at least one

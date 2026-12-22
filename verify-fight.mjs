@@ -455,7 +455,7 @@ test('各流派多段必杀命中后不受冰冻、击退或抢招影响，末�
   }
   // The final projectile still lands when its caster is hit in recovery.
   ice();
-  assert.equal(p.skill,-1);assert.equal(p.freeze,39);assert.equal(p.action,'hurt');
+  assert.equal(p.skill,-1);assert.equal(p.freeze,23);assert.equal(p.action,'hurt');
   run(s,180);
   assert.equal(s.shots.length,0);
   // The next meteor refreshes burn before its first periodic tick.
@@ -628,7 +628,7 @@ test('格挡、受击和冻结不暂停形态倒计时，也不增加怒气',()=
  run(s,s.wait);assert.ok(s.players.every(p=>p.form===0&&p.energy===0));
 });
 test('Ahrens 三招冰冻与硬直同步，解冻后可行动',()=>{
- for(const [j,duration] of [28,39,180].entries()){
+ for(const [j,duration] of [28,23,180].entries()){
   const s=cast(fighterIndex('p-4'),j),q=s.players[1];
   for(let i=0;i<60&&!q.freeze;i++)step(s);
   assert.equal(q.freeze,duration);assert.equal(q.stun,duration);
@@ -940,7 +940,7 @@ test('射程、落点与追击不同，命中变化不依赖绘制或设备',()=
  assert.equal(lost(3,2,430),24);
  assert.equal(lost(4,2,430),31+1);
  const escape=cast(4,2,230);run(escape,52,[0,2]);assert.equal(escape.players[1].hp,escape.players[1].maxHp);
- const freeze=cast(5,1,202);run(freeze,31);assert.ok(freeze.players[1].stun>30);
+ const freeze=cast(5,1,202);run(freeze,18);assert.ok(freeze.players[1].stun>0&&freeze.players[1].freeze>0);
 });
 test('电脑使用技能，九种流派均可在联机快照间继续模拟',()=>{
  for(let i=0;i<styles.length;i++){
@@ -1131,6 +1131,27 @@ test('九种挑空独立触发特效，九人必杀起手即有霸体',()=>{
   const game=ready(95,[id,0]);
   step(game,[33,0]);run(game,styles[id].launcher.start);
   assert.ok(game.effects.some(e=>e.kind==='launch'&&e.style===id));
+ }
+});
+test('弓手五种近身攻击不发箭，切换不改已出手的箭',()=>{
+ for(const dir of [0,1,2,4,512]){
+  const game=ready(80,[1,0]),[p,q]=game.players;
+  step(game,[16384|16|dir,0]);
+  assert.equal(moveFor(p).type,'bowStrike');
+  for(let i=0;i<32;i++){step(game,[16384,0]);assert.equal(game.shots.length,0)}
+  assert.ok(q.hp<q.maxHp&&p.closeBow,'bow '+dir);
+ }
+ const s=ready(480,[1,0]),p=s.players[0];
+ step(s,[16,0]);step(s,[16384,0]);run(s,10);
+ assert.equal(s.shots[0].type,'arrow');assert.ok(p.closeBow);
+ run(s,30);step(s,[16384|16,0]);assert.equal(moveFor(p).type,'arrow');
+});
+test('焰星和霜晶起手略慢于普攻，冰冻短于连发间隔',()=>{
+ for(const id of [4,5]){
+  const s=ready(420,[id,1]),style=styles[id],m=style.moves[id-4];
+  assert.equal(m.start,style.basic.start+2);assert.ok(m.cool<=style.basic.length+8);
+  step(s,[id===4?128:256,0]);run(s,m.start-1);assert.equal(s.shots.length,0);
+  step(s);assert.equal(s.shots.length,1);assert.ok(m.length>m.stun);
  }
 });
 console.log('Verified '+n+' fighting groups.');

@@ -17,7 +17,7 @@ export const rules=[
  '<strong>1P / 联机</strong>　A D 移动，W 上跳，S 下蹲。J 拳击，K 腿击，L 虚化，U / H 技能，O 变身，I 必杀。',
  '<strong>同屏 2P</strong>　← → 移动，↑ 上跳，↓ 下蹲。1 拳击，2 腿击，3 虚化，4 / 7 技能，6 变身，5 必杀。支持小键盘。',
  '攻击键每按一次出一招，松开再按可衔接下一招。后退自动防守，下蹲加后退可蹲防。也可用 Ctrl 下蹲，同屏时 1P 用左 Ctrl，2P 用右 Ctrl。',
- '<strong>方向招式</strong>　配合方向按拳或腿，弓手的拳击键会射箭。<br>'+
+ '<strong>方向招式</strong>　配合方向按拳或腿，弓手按 P（同屏 2P 按 8）切换射箭与弓击，技能仍可射箭。<br>'+
   [['前进','forward'],['后退','back'],['空中','air'],['下蹲','low']].map(([label,key])=>label+'　'+commandNames[key].join(' / ')).join('<br>'),
  '双击左或右快速冲刺。在地面按 L 虚化，配合左右键短距离移动，可穿过对手。换边后防守方向随之改变。',
  `命中、受击和格挡积攒怒气。满怒后在地面按 O 变身 ${formTicks/60} 秒，期间按 I 可释放一次必杀。必杀出招前有 0.9 秒特写，期间双方计时暂停。变身结束，未用的必杀失效。变身时 U / H 冷却速度翻倍，不再积攒怒气。`,
@@ -43,8 +43,8 @@ export function guide(g){
 }
 
 // Bit 8 remains reserved for older clients. Walking back now guards.
-const labels=['左移','右移','上跳',null,'拳击','腿击','必杀','技能一','技能二','下蹲','虚化','变身'];
-const keys=['A','D','W',null,'J','K','I','U','H','S','L','O'],digits=['←','→','↑',null,'1','2','5','4','7','↓','3','6'];
+const labels=['左移','右移','上跳',null,'拳击','腿击','必杀','技能一','技能二','下蹲','虚化','变身',null,null,'切近战'];
+const keys=['A','D','W',null,'J','K','I','U','H','S','L','O',null,null,'P'],digits=['←','→','↑',null,'1','2','5','4','7','↓','3','6',null,null,'8'];
 const codes=keys.map(key=>key&&'Key'+key);
 const second=['ArrowLeft','ArrowRight','ArrowUp',null,...digits.slice(4).map(key=>key==='↓'?'ArrowDown':'Digit'+key)];
 const fps=1000/60;
@@ -62,7 +62,7 @@ function deck(side,local,id){
  };
  return `<div class="ft-pad ft-p${side}" style="--tech:${palette[id]}"><b>${side+1}P</b>
  <span class="ft-stick" data-side="${side}" role="group" aria-label="${side+1}P 移动摇杆，上跳下蹲，左右移动"><i></i><i></i><i></i><i></i><b></b></span>
- <div class="ft-arrows">${[0,1,2,9].map(command).join('')}</div><div>${[4,5,10,7,8,11,6].map(command).join('')}</div></div>`;
+ <div class="ft-arrows">${[0,1,2,9].map(command).join('')}</div><div>${[4,5,10,7,8,11,6].map(command).join('')}${id===1?command(14):''}</div></div>`;
 }
 function gauges(i){
  return `<div class="ft-person ft-p${i}">
@@ -110,6 +110,9 @@ function gauge(parent,side,g,faces,hero){
   available().then(players=>{if(root.isConnected)portrait(players.find(p=>p.id===g.playerIds[side]))});
  }
  const pad=parent.querySelector('.ft-pad.ft-p'+side);
+ const swap=pad?.querySelector('[data-bit="16384"]');
+ const jab=swap&&pad.querySelector('[data-bit="16"]');
+ let lastBow;
  const ultimateKey=pad?.querySelector('[data-bit="64"]');
  const stance=root.querySelector('.ft-stance'),hitName=root.querySelector('.ft-hitname');
  const skills=[128,256,1024].map(bit=>pad?.querySelector('[data-bit="'+bit+'"]'));
@@ -120,6 +123,16 @@ function gauge(parent,side,g,faces,hero){
  let life,capacity,energy,form,ultimate,wins,hits,pose='',lock;
  return s=>{
   const p=s.players[side];
+  if(swap&&lastBow!==!!p.closeBow){
+   lastBow=!!p.closeBow;
+   const mode=lastBow?'切远程':'切近战',hit=lastBow?'弓击':'射箭';
+   for(const [button,label] of [[swap,mode],[jab,hit]]){
+    say(button.querySelector('span'),label);
+    button.setAttribute('aria-label',(side+1)+'P '+label);
+    button.title=button.querySelector('kbd').textContent+' · '+label;
+   }
+   swap.setAttribute('aria-pressed',String(lastBow));
+  }
   const remaining=s.phase==='fight'?(p.form||0):0;
   skills.forEach((button,j)=>{
    if(!button)return;
@@ -147,7 +160,7 @@ function gauge(parent,side,g,faces,hero){
   const mark=p.finisherTicks>0?styles[p.finisherBy]?.moves[2]?.name:'';
   if(hitName.hidden===!!mark)hitName.hidden=!mark;
   if(mark)say(hitName,'必杀 · '+mark);
-  const attack=['launcher','drive','lift','throw'].includes(p.variant)?moveFor(p)?.name:
+  const attack=moveFor(p)?.type==='bowStrike'?moveFor(p).name:['launcher','drive','lift','throw'].includes(p.variant)?moveFor(p)?.name:
    p.skill===3||p.skill===4?styles[p.style].moves[p.skill]?.name:
    commandNames[p.variant]?.[p.action==='punch'?0:p.action==='kick'?1:-1];
   const pending=p.action==='jump'&&((p.queued&(128|256))||(p.queued&64&&p.ultimateReady));

@@ -659,6 +659,13 @@ body.ft-turned{
 .ft-mobile .ft-keys.duo .ft-pad>div:last-child{grid-template-columns:repeat(8,minmax(0,1fr));height:var(--deck);gap:4px;flex:1}
 .ft-mobile .ft-keys.duo .ft-pad>div:last-child button{grid-column:span 2;min-height:0;font-size:clamp(10px,calc(var(--w)*.0176),15px)}
 .ft-mobile .ft-keys.duo .ft-pad>div:last-child button:nth-last-child(-n+2){grid-column:span 3}
+.ft-pad [data-bit="16384"]{color:#ffe49e}
+.ft-pad [data-bit="16384"][aria-pressed="true"]{box-shadow:inset 0 0 0 1px #ecc16e}
+.ft-keys .ft-pad>div:last-child:has([data-bit="16384"]){grid-template-columns:repeat(4,minmax(0,1fr))}
+.ft-keys .ft-pad>div:last-child:has([data-bit="16384"]) button:nth-child(n){grid-column:span 1;order:0}
+.ft-mobile .ft-keys .ft-pad>div:last-child:has([data-bit="16384"]) button:nth-child(n){grid-column:span 1;order:0}
+.ft-mobile .ft-keys .ft-pad>div:last-child:has([data-bit="16384"]){grid-template-columns:repeat(4,minmax(0,1fr))}
+.ft-mobile .ft-keys .ft-pad [data-bit="16384"]{font-size:clamp(10px,1.35vw,14px)}
 
 /* An elemental flash runs along the activating player's edge. Keep
    names outside the central sight line, including simultaneous forms. */

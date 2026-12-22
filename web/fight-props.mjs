@@ -231,14 +231,15 @@ function equipBow(root){
   pack.position.fromArray(pose.neck);pack.quaternion.copy(torso);
   if(p.action==='ko')pack.quaternion.slerp(resting,clamp((75-pack.position.y)/50));
   const firing=p.action==='punch'||p.action==='special',f=p.age;
-  const shot=firing?moveFor(p.style===1?p:{...p,style:1}):null;
+  const move=firing?moveFor(p.style===1?p:{...p,style:1}):null;
+  const shot=move&&(move.type==='arrow'||move.action==='special'||move.projectile)?move:null;
   // Return the string to the bow for four frames after every release,
   // then pick up the next arrow in the low pair or the full volley.
   const interval=shot?.interval||(shot?.type==='echo'?shot.end-shot.start:0);
   const next=interval&&f>=shot.start+4;
   const start=next?Math.min(shot.end,shot.start+interval*(1+Math.floor((f-shot.start-4)/interval))):shot?.start;
   const phase=next?f-(start-interval+4):f;
-  const notch=shot&&f<start?clamp(phase/3):0;
+  const notch=shot&&f<start?clamp(phase/Math.max(1,(next?interval-4:start)-3)):0;
   grip.fromArray(pose.hands[1]);
   y.fromArray(pose.aim[1]).normalize();
   x.set(1,0,.12);
@@ -249,7 +250,7 @@ function equipBow(root){
   z.crossVectors(x,y);
   if(z.lengthSq()<.001)z.copy(zAxis);
   z.normalize();x.crossVectors(y,z).normalize();
-  const stretch=notch*clamp((grip.distanceTo(u)+tipX)/(65+tipX));
+  const stretch=notch*clamp((grip.distanceTo(u)+tipX)/(79+tipX));
   // Bend wood under tension. After release the string settles around the
   // braced position with a small damped oscillation.
   const recoil=shot&&f>=start?4*Math.cos((f-start)*1.79)*Math.exp(-(f-start)*.59):0;
@@ -259,7 +260,7 @@ function equipBow(root){
   for(let i=0;i<2;i++){
    const arm=arms[i],cord=strings[i],sign=i?-1:1;
    arm.position.copy(grip);arm.quaternion.setFromRotationMatrix(M);
-   arm.rotateZ(sign*(stretch*.29-recoil*.008));
+   arm.rotateZ(sign*(stretch*.39-recoil*.008));
    end.set(tipX,tipY*sign,0).applyQuaternion(arm.quaternion).add(grip);
    d.subVectors(end,nock);
    cord.position.copy(nock).lerp(end,.5);cord.scale.y=d.length();

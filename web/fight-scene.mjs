@@ -32,7 +32,7 @@ export function studio(){
   actor.root.rotation.y=0;
   actor.root.position.set(p.x,p.y,p.action==='punch'||p.action==='kick'?6:0);
   actor.root.scale.set(p.dir,1,1);
-  actor.update(p,time,face,preview,sheet);
+  return actor.update(p,time,face,preview,sheet);
  }
  function prepare(c,preview,view){
   if(context.isContextLost())return false;
@@ -65,7 +65,16 @@ export function studio(){
   const width=960/view.scale,start=view.x-width/2;
   for(const [side,source] of s.players.entries()){
    const p={...source,age:source.age+subtick};
-   position(cast(p.style),p,time,faces[side],false,actors.get(p.style)?.sheet);
+   const pose=position(cast(p.style),p,time,faces[side],false,actors.get(p.style)?.sheet);
+   if(p.style===0&&p.action==='punch'){
+    camera.updateMatrixWorld();
+    const point=distance=>{
+     const v=new T.Vector3().fromArray(pose.hands[0]).addScaledVector(new T.Vector3().fromArray(pose.aim[0]).normalize(),distance);
+     v.set(p.x+p.dir*v.x,p.y+v.y,v.z+6).project(camera);
+     return [view.x+v.x*width/2,216*(1-v.y)];
+    };
+    source.edge=[...point(40),...point(121)];
+   }
   }
   if(focus>=0&&fade<1){
    const hero=cast(s.players[focus].style),other=cast(s.players[1-focus].style);

@@ -15,8 +15,8 @@ function layer(w,h){
  canvas.width=w;canvas.height=h;
  return canvas.getContext('2d');
 }
-export function lightPose(id,frame,rect,main,paint){
- const key=id*18+(main?frame:frame===12?16:17);
+export function lightPose(id,frame,rect,main,paint,slack=0){
+ const key=slack*200+id*18+(main?frame:frame===12?16:17);
  const found=poses.get(key);
  if(found){
   poses.delete(key);poses.set(key,found);

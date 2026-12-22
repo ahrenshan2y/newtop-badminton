@@ -359,6 +359,15 @@ try{
   assert.equal(full.inputs[0],4095);
   assert.equal(full.taps[0],4095);
  });
+ await check('弓手联机切换加出招，同一输入包不重复切换',async()=>{
+  const {code}=await open(),{state}=await ready(code);
+  const packet={seq:1,mask:0,taps:16384|16};
+  await sync(code,1,packet);now+=50;
+  step(state,[0,packet.taps]);step(state);step(state);
+  const result=await sync(code,1,packet);
+  assert.deepEqual(result.state,state);
+  assert.ok(result.state.players[1].closeBow&&result.state.players[1].bash);
+ });
  await check('双端斜上滑动同时点技能，重试同一包只出招一次',async()=>{
   const {code}=await open(),{state}=await ready(code);
   const packets=[{seq:5,mask:2,taps:4|128},{seq:9,mask:1,taps:4|256}];

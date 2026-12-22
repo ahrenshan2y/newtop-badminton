@@ -431,6 +431,9 @@ export function accent(c,p,t,side,anchored=false){
   frozen(c,t,p.freeze,p);
   c.restore();
  }
+ if(move?.type==='bowStrike'&&hit>0){
+  c.save();c.globalAlpha*=hit;sweep(c,22,-move.height,move.reach-22,dt,p.variant==='back','#ffd687');c.restore();
+ }
  if(move?.type==='slam')quake(c,dt,move.reach);
  if(style===0&&p.skill===2&&action==='punch')swordArc(c,move,index,dt);
  else if(action==='punch'&&[0,6,7,8].includes(style)){

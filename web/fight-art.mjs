@@ -207,6 +207,13 @@ export function poseFrame(p,t){
  const move=moveFor(p);
  const start=move?.start??9,end=move?.end??13,length=move?.length??29;
  const type=move?.type;
+ if(type==='bowStrike')return age<start-2?4:age<start?5:age<end+3?7:age<end+7?5:rest;
+ if(id===1&&(type==='arrow'||action==='special')){
+  const interval=move.interval||(type==='echo'?end-start:0);
+  const release=interval?start+clamp(Math.floor((age-start+interval-3)/interval),0,Math.round((end-start)/interval))*interval:start;
+  const dt=age-release;
+  return dt< -7?5:dt<0?(p.variant==='low'||type==='echo'&&release>start?12:6):dt<7?7:5;
+ }
  if(skill===2&&move?.interval&&flurries[id])return flurryFrame(id,move,age);
  if((skill===3||skill===4)&&move)return techniqueFrame(id,skill,move,age);
  if(p.variant&&type!=='arrow'){
@@ -408,6 +415,15 @@ function weight(p,t,side,frame,opponent){
    const committing=kick?12:p.skill>=0?9:6;
    drive=-5.4*load+(committing-short*15)*extend;
    lean=-.038*load+extend*(punch?.024:.016);
+   if(id===1&&move?.type==='bowStrike'){
+    const swing=ramp(start-4,start+2,a)*(1-ramp(end,end+8,a));
+    lean+=swing*(p.variant==='back'?-.42:.32)-.14*load;
+    drive+=swing*17;
+   }else if(id===1&&(move?.type==='arrow'||move?.action==='special')){
+    const tension=ramp(impact-8,impact-3,a)*(1-ramp(impact,impact+2,a));
+    lean-=.09*tension;drive-=9*tension;
+    drive-=10*ramp(impact,impact+1,a)*(1-ramp(impact+1,impact+5,a));
+   }
    if(p.variant==='forward')drive+=5*extend;
    if(p.variant==='back')lean-=.054*extend;
    if(p.variant==='air')lean+=.095*extend;
@@ -502,7 +518,7 @@ function frameStage(c,s,time,moment,screen){
  c.translate(-camera.x,-floor);
  return camera;
 }
-function paintPose(c,id,frame,sheet,rect,main){
+function paintPose(c,id,frame,sheet,rect,main,slack){
  const [x,y,w,h]=rect;
  // At full reach the tip of the sword enters the adjoining cell above
  // the other pose's trailing foot. Cut along the clear gap between them.
@@ -517,7 +533,7 @@ function paintPose(c,id,frame,sheet,rect,main){
  const body=()=>poseLayers(c,id,frame,rect,paint);
  if(!main)paint();
  else if(id===7||id===8)pole(c,sheet,id,frame,rect,body);
- else if(id===1)longbow(c,sheet,id,frame,rect,body);
+ else if(id===1)longbow(c,sheet,id,frame,rect,body,slack);
  else body();
 }
 function sprite(c,p,t,side,face,label,preview=false,opponent){
@@ -548,10 +564,28 @@ function sprite(c,p,t,side,face,label,preview=false,opponent){
  if(lean)c.rotate(lean);
  c.translate(drive,-lift);c.scale(scale,scale);c.translate(-footX,-footY);
  const main=sheet===entry.sheet,rect=[x,y,w,h];
- const lit=lightPose(id,frame,rect,main,ctx=>paintPose(ctx,id,frame,sheet,rect,main));
+ let slack=0;
+ if(id===1&&frame===6&&main&&!preview){
+  const m=moveFor(p);
+  if(m&&(m.type==='arrow'||m.action==='special'||m.projectile)){
+   const remaining=m.start-p.age;
+   const until=remaining<0&&m.interval?remaining+Math.ceil(-remaining/m.interval)*m.interval:remaining;
+   slack=clamp(Math.floor(until-3),0,4);
+  }
+ }
+ const lit=lightPose(id,frame,rect,main,ctx=>paintPose(ctx,id,frame,sheet,rect,main,slack),slack);
  const image=p.form>0?transformedSprite(lit.image,id,0,0,lit.w,lit.h,t):lit.image;
  c.drawImage(image,0,0,lit.w,lit.h,lit.x,lit.y,lit.w,lit.h);
- if(main&&(id===0||id===6))blades(c,id,frame,footY,t,p.form>0);
+ if(main&&(id===0||id===6)){
+  const edge=blades(c,id,frame,footY,t,p.form>0);
+  if(edge&&!preview&&p.action==='punch'){
+   const point=(u,v)=>{
+    const x=drive+(u-footX)*scale,y=(v-footY)*scale-lift;
+    return [p.x+dir*(x*Math.cos(lean)-y*Math.sin(lean)),floor-p.y+x*Math.sin(lean)+y*Math.cos(lean)];
+   };
+   p.edge=[...point(edge[0],edge[1]),...point(edge[2],edge[3])];
+  }
+ }
  if(id===4){
   const move=moveFor(p);
   const elapsed=p.age-(move?.start??0);
@@ -563,6 +597,35 @@ function sprite(c,p,t,side,face,label,preview=false,opponent){
  if(!preview)accent(c,p,t,side,true);
 }
 
+// Both renderers supply the projected inner blade and tip. Use combat
+// age, not render count, so hit stop holds the ribbon on fast screens.
+const wakes=[[],[]];
+function swordLight(c,p,side,opacity){
+ const history=wakes[side],age=p.age,m=moveFor(p);
+ if(!p.edge||!m||p.variant==='throw'||age<m.start-5||age>m.end+11||!opacity){
+  history.length=0;return;
+ }
+ const last=history.at(-1);
+ if(last&&(last.dir!==p.dir||last.m!==m||age<last.age||age-last.age>6))history.length=0;
+ while(history.length&&age-history[0].age>9)history.shift();
+ if(!history.length||age-history.at(-1).age>=.45)history.push({age,m,dir:p.dir,e:p.edge});
+ c.save();c.globalCompositeOperation='lighter';c.lineCap='round';
+ for(let i=1;i<history.length;i++){
+  const [a,b,x,y]=history[i-1].e,[d,e,u,v]=history[i].e;
+  if(Math.hypot(x-u,y-v)<.4)continue;
+  const k=opacity*(1-(age-history[i].age)/9)**2;
+  const g=c.createLinearGradient(d,e,u,v);
+  g.addColorStop(0,'#308eff00');g.addColorStop(.63,'#338bff58');
+  g.addColorStop(1,p.form?'#ffe79d':'#96eaff');
+  c.globalAlpha=k*.64;c.fillStyle=g;
+  c.beginPath();c.moveTo(a,b);c.lineTo(x,y);c.lineTo(u,v);c.lineTo(d,e);c.fill();
+  c.beginPath();c.moveTo(x,y);c.lineTo(u,v);
+  for(const [width,alpha,color] of [[11,.11,'#319aff'],[5,.34,'#57c6ff'],[1.65,.96,'#eaffff']]){
+   c.lineWidth=width;c.globalAlpha=k*alpha;c.strokeStyle=color;c.stroke();
+  }
+ }
+ c.restore();
+}
 export function drawFighters(c,s,faces=[],labels=[],subtick=0,moment=null,screen=null,forms=null){
  c.save();c.lineCap='round';c.lineJoin='round';
  const held=s.hitstop>0;
@@ -614,6 +677,7 @@ export function drawFighters(c,s,faces=[],labels=[],subtick=0,moment=null,screen
    c.restore();
   }
  }
+ for(const [side,p] of players.entries())swordLight(c,p,side,focus===side?1:fade);
  effects(true);
  c.save();c.globalAlpha*=fade;
  for(const ball of s.shots)energy(c,camera.trim?{...ball,x:stageX(camera,ball.x)}:ball);
